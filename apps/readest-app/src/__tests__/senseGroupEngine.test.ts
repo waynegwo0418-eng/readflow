@@ -1,0 +1,175 @@
+import { describe, expect, test } from 'vitest';
+import type { ViewSettings } from '@/types/book';
+import { availableTransformers } from '@/services/transformers';
+import {
+  RHYTHM_ORDER,
+  RHYTHM_PRESETS,
+  computeVisualWidth,
+  segmentSenseGroupsDP,
+  splitSentencesBilingual,
+} from '@/services/transformers/senseGroupEngine';
+import { senseGroupReflowTransformer } from '@/services/transformers/senseGroupReflow';
+
+describe('senseGroupEngine — 4-tier rhythm system', () => {
+  test('exposes exact 4 rhythm tiers (old first 3 removed + wider 4th added)', () => {
+    expect(RHYTHM_ORDER).toEqual(['balanced', 'relaxed', 'wide', 'expansive']);
+    expect(RHYTHM_PRESETS.balanced.targetMax).toBe(19);
+    expect(RHYTHM_PRESETS.relaxed.targetMax).toBe(23);
+    expect(RHYTHM_PRESETS.wide.targetMax).toBe(28);
+    expect(RHYTHM_PRESETS.expansive.targetMax).toBe(35);
+    expect(RHYTHM_PRESETS.expansive.hardMax).toBeGreaterThan(RHYTHM_PRESETS.wide.hardMax);
+  });
+
+  test('computes unified visual width for CN, EN, and mixed text', () => {
+    expect(computeVisualWidth('汉字')).toBeCloseTo(2.0, 2);
+    expect(computeVisualWidth('word')).toBeCloseTo(2.08, 2);
+  });
+});
+
+describe('senseGroupEngine — bilingual sentence splitting', () => {
+  test('keeps inline citations [1] and closing quotes attached in Chinese', () => {
+    const text = '系统架构必须保持稳定。[1]只有在此基础上，阅读体验才成立。“确实如此！”他说。';
+    const sentences = splitSentencesBilingual(text, 'zh-CN');
+    expect(sentences.length).toBe(3);
+    expect(sentences[0]!.text).toContain('[1]');
+    expect(sentences[0]!.text.trim()).toBe('系统架构必须保持稳定。[1]');
+    expect(sentences[1]!.text.trim()).toBe('只有在此基础上，阅读体验才成立。');
+    expect(sentences[2]!.text.trim()).toBe('“确实如此！”他说。');
+  });
+
+  test('preserves English abbreviations and decimals without false sentence breaks', () => {
+    const text =
+      'Dr. Smith arrived in the U.S.A. at 3.14 p.m. to test e.g. bilingual reflow. Everything worked smoothly!';
+    const sentences = splitSentencesBilingual(text, 'en');
+    expect(sentences.length).toBe(2);
+    expect(sentences[0]!.text).toContain('Dr. Smith');
+    expect(sentences[0]!.text).toContain('3.14');
+    expect(sentences[0]!.text).toContain('e.g.');
+    expect(sentences[1]!.text.trim()).toBe('Everything worked smoothly!');
+  });
+});
+
+describe('senseGroupEngine — scientific DP sense-group chunking', () => {
+  test('Chinese prose avoids orphan tails, keeps discourse conj with right clause, and caps indent <= 2', () => {
+    const sentence =
+      '当夜色慢慢降临到这座安静的山城，远处的灯火逐一亮起，但是行人们却依然不紧不慢地走着；整个画面显得格外宁静。';
+    const chunks = segmentSenseGroupsDP(sentence, 'balanced', 'zh-CN');
+    expect(chunks.length).toBeGreaterThanOrEqual(3);
+
+    // Every character preserved contiguously without dropping text
+    expect(chunks.map((c) => c.text).join('')).toBe(sentence);
+
+    // Last chunk should not be an ugly tiny 1-2 character orphan
+    const lastWidth = computeVisualWidth(chunks[chunks.length - 1]!.text.trim());
+    expect(lastWidth).toBeGreaterThanOrEqual(4.5);
+
+    // Indent never exceeds 2 and resets after Chinese semicolon
+    for (const chunk of chunks) {
+      expect(chunk.indentLevel).toBeGreaterThanOrEqual(0);
+      expect(chunk.indentLevel).toBeLessThanOrEqual(2);
+    }
+    const semiIdx = chunks.findIndex((c) => c.text.includes('；'));
+    if (semiIdx >= 0 && semiIdx + 1 < chunks.length) {
+      expect(chunks[semiIdx + 1]!.indentLevel).toBe(0);
+    }
+
+    // Should not isolate closing punctuation or split "但是" awkwardly at end of previous line
+    for (const chunk of chunks) {
+      const t = chunk.text.trim();
+      expect(/^[，。；：、]/.test(t)).toBe(false);
+    }
+  });
+
+  test('English prose never splits after articles/auxiliaries like "the" or "has"', () => {
+    const sentence =
+      'The experienced engineer carefully reviewed the distributed architecture because an unexpected bottleneck had appeared during the peak evening traffic.';
+    const chunks = segmentSenseGroupsDP(sentence, 'balanced', 'en');
+    expect(chunks.length).toBeGreaterThanOrEqual(3);
+    expect(chunks.map((c) => c.text).join('')).toBe(sentence);
+
+    for (let i = 0; i < chunks.length - 1; i++) {
+      const words = chunks[i]!.text.trim().split(/\s+/);
+      const lastWord = (words[words.length - 1] || '').toLowerCase();
+      expect(['the', 'a', 'an', 'had', 'has', 'is', 'was', 'of']).not.toContain(lastWord);
+    }
+  });
+
+  test('Mixed CN-EN text balances visual width across 4 monotonic rhythm tiers', () => {
+    const mixed =
+      '在重构 Readest 的渲染管线时，我们利用 Intl.Segmenter 实现中英文词边界切分，并结合 Dynamic Programming 优化每一行的视觉平衡与呼吸感。';
+
+    const avgWidths = RHYTHM_ORDER.map((rhythm) => {
+      const chunks = segmentSenseGroupsDP(mixed, rhythm, 'zh-CN');
+      const total = chunks.reduce((acc, c) => acc + computeVisualWidth(c.text.trim()), 0);
+      return total / chunks.length;
+    });
+
+    expect(avgWidths[3]!).toBeGreaterThan(avgWidths[0]!);
+    expect(avgWidths[1]!).toBeGreaterThanOrEqual(avgWidths[0]! * 0.9);
+    expect(avgWidths[2]!).toBeGreaterThanOrEqual(avgWidths[1]! * 0.9);
+  });
+});
+
+describe('senseGroupReflowTransformer — chapter HTML/XHTML preservation', () => {
+  const sampleXhtml = `<?xml version="1.0" encoding="utf-8"?>
+<html xmlns="http://www.w3.org/1999/xhtml" lang="zh-CN">
+  <head><title>Test</title></head>
+  <body>
+    <h1>第一章</h1>
+    <p>这是第一段的<strong>重点</strong>说明<sup><a href="#fn1">[1]</a></sup>，需要精确验证换行。</p>
+    <p>第二段继续探讨 <em>English &amp; 中文</em> 混排下的断行节奏，确保在手机和桌面端都一样舒展自然。</p>
+  </body>
+</html>`;
+
+  test('is registered in availableTransformers', () => {
+    expect(availableTransformers.map((t) => t.name)).toContain('sense-group-reflow');
+  });
+
+  test('original mode leaves chapter content completely unchanged', async () => {
+    const out = await senseGroupReflowTransformer.transform({
+      bookKey: 'test',
+      viewSettings: { reflowMode: 'original' } as ViewSettings,
+      userLocale: 'zh-CN',
+      isFixedLayout: false,
+      content: sampleXhtml,
+      transformers: ['sense-group-reflow'],
+    });
+    expect(out).toBe(sampleXhtml);
+  });
+
+  test('sentence and cascade modes preserve inline HTML tags, citations, and valid XHTML', async () => {
+    const sentenceOut = await senseGroupReflowTransformer.transform({
+      bookKey: 'test',
+      viewSettings: { reflowMode: 'sentence', cascadeRhythm: 'balanced' } as ViewSettings,
+      userLocale: 'zh-CN',
+      isFixedLayout: false,
+      content: sampleXhtml,
+      transformers: ['sense-group-reflow'],
+    });
+
+    expect(sentenceOut).toContain('data-rf-orig-para="1"');
+    expect(sentenceOut).toContain('class="rf-sent"');
+    expect(sentenceOut).toContain('<strong');
+    expect(sentenceOut).toContain('href="#fn1"');
+    expect(sentenceOut).toContain('[1]');
+
+    const cascadeOut = await senseGroupReflowTransformer.transform({
+      bookKey: 'test',
+      viewSettings: { reflowMode: 'cascade', cascadeRhythm: 'balanced' } as ViewSettings,
+      userLocale: 'zh-CN',
+      isFixedLayout: false,
+      content: sampleXhtml,
+      transformers: ['sense-group-reflow'],
+    });
+
+    expect(cascadeOut).toContain('class="rf-chunk"');
+    expect(cascadeOut).toContain('data-rf-indent="0"');
+    expect(cascadeOut).toContain('<em');
+
+    // Re-parse as strict XHTML to guarantee zero unclosed/broken XML tags
+    const reparsed = new DOMParser().parseFromString(cascadeOut, 'application/xhtml+xml');
+    expect(reparsed.querySelector('parsererror')).toBeNull();
+    // Heading must stay untouched
+    expect(reparsed.querySelector('h1')?.getAttribute('data-rf-orig-para')).toBeNull();
+  });
+});

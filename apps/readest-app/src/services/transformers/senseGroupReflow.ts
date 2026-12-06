@@ -1,0 +1,271 @@
+import type { Transformer } from './types';
+import {
+  type CascadeRhythm,
+  type ReflowMode,
+  segmentSenseGroupsDP,
+  splitSentencesBilingual,
+} from './senseGroupEngine';
+
+const NESTED_BLOCK_SELECTOR =
+  'p, div, ul, ol, li, blockquote, table, pre, h1, h2, h3, h4, h5, h6, section, article, aside, figure';
+
+const SKIP_ANCESTOR_SELECTOR =
+  'h1, h2, h3, h4, h5, h6, pre, code, table, figure, figcaption, svg, nav';
+
+function getRubyBaseText(ruby: Element): string {
+  let out = '';
+  for (const child of Array.from(ruby.childNodes)) {
+    if (child.nodeType === Node.TEXT_NODE) {
+      out += child.textContent || '';
+    } else if (child.nodeType === Node.ELEMENT_NODE) {
+      const tag = (child as Element).tagName.toLowerCase();
+      if (tag !== 'rt' && tag !== 'rp') {
+        out += getRubyBaseText(child as Element);
+      }
+    }
+  }
+  return out;
+}
+
+function collectPlainText(node: Node): string {
+  if (node.nodeType === Node.TEXT_NODE) {
+    return node.textContent || '';
+  }
+  if (node.nodeType !== Node.ELEMENT_NODE) {
+    return '';
+  }
+  const el = node as Element;
+  const tag = el.tagName.toLowerCase();
+  if (tag === 'script' || tag === 'style') return '';
+  if (tag === 'br') return ' ';
+  if (tag === 'ruby') return getRubyBaseText(el);
+
+  let text = '';
+  for (const child of Array.from(el.childNodes)) {
+    text += collectPlainText(child);
+  }
+  return text;
+}
+
+function nodeTextLength(node: Node): number {
+  if (node.nodeType === Node.TEXT_NODE) {
+    return (node.textContent || '').length;
+  }
+  if (node.nodeType !== Node.ELEMENT_NODE) {
+    return 0;
+  }
+  const el = node as Element;
+  const tag = el.tagName.toLowerCase();
+  if (tag === 'script' || tag === 'style') return 0;
+  if (tag === 'br') return 1;
+  if (tag === 'ruby') return getRubyBaseText(el).length;
+
+  let len = 0;
+  for (const child of Array.from(el.childNodes)) {
+    len += nodeTextLength(child);
+  }
+  return len;
+}
+
+function cloneShallowElement(doc: Document, source: Element, seenIds: Set<string>): Element {
+  const ns = source.namespaceURI;
+  const el = ns
+    ? doc.createElementNS(ns, source.localName || source.tagName.toLowerCase())
+    : doc.createElement(source.tagName.toLowerCase());
+
+  for (const attr of Array.from(source.attributes)) {
+    if (attr.name === 'id') {
+      if (seenIds.has(attr.value)) continue;
+      seenIds.add(attr.value);
+    }
+    el.setAttribute(attr.name, attr.value);
+  }
+  return el;
+}
+
+function sliceNodeInto(
+  doc: Document,
+  node: Node,
+  absStart: number,
+  sliceStart: number,
+  sliceEnd: number,
+  seenIds: Set<string>,
+  targetParent: Node,
+): void {
+  if (node.nodeType === Node.TEXT_NODE) {
+    const data = node.textContent || '';
+    const len = data.length;
+    const localStart = Math.max(0, sliceStart - absStart);
+    const localEnd = Math.min(len, sliceEnd - absStart);
+    if (localEnd > localStart) {
+      targetParent.appendChild(doc.createTextNode(data.slice(localStart, localEnd)));
+    }
+    return;
+  }
+
+  if (node.nodeType !== Node.ELEMENT_NODE) {
+    return;
+  }
+
+  const el = node as Element;
+  const tag = el.tagName.toLowerCase();
+  if (tag === 'script' || tag === 'style') return;
+
+  // Treat internal <br> in prose as a single whitespace during reflow
+  if (tag === 'br') {
+    if (absStart >= sliceStart && absStart < sliceEnd) {
+      targetParent.appendChild(doc.createTextNode(' '));
+    }
+    return;
+  }
+
+  // Keep <ruby> whole aligned to the start of its base text
+  if (tag === 'ruby') {
+    const baseLen = getRubyBaseText(el).length;
+    if (baseLen > 0 && absStart >= sliceStart && absStart < sliceEnd) {
+      targetParent.appendChild(doc.importNode(el, true));
+    }
+    return;
+  }
+
+  const totalLen = nodeTextLength(el);
+  if (totalLen === 0) {
+    // Preserve zero-width anchors/images cleanly in the containing slice
+    if (absStart >= sliceStart && absStart < sliceEnd) {
+      targetParent.appendChild(cloneShallowElement(doc, el, seenIds));
+    }
+    return;
+  }
+
+  if (sliceEnd <= absStart || sliceStart >= absStart + totalLen) {
+    return;
+  }
+
+  const wrapper = cloneShallowElement(doc, el, seenIds);
+  let cursor = absStart;
+  for (const child of Array.from(el.childNodes)) {
+    const childLen = nodeTextLength(child);
+    sliceNodeInto(doc, child, cursor, sliceStart, sliceEnd, seenIds, wrapper);
+    cursor += childLen;
+  }
+
+  if (wrapper.childNodes.length > 0) {
+    targetParent.appendChild(wrapper);
+  }
+}
+
+function createSpan(doc: Document, ns: string | null, className: string): Element {
+  return (() => {
+    const el = ns ? doc.createElementNS(ns, 'span') : doc.createElement('span');
+    el.setAttribute('class', className);
+    return el;
+  })();
+}
+
+function shouldSkipParagraph(el: Element): boolean {
+  if (el.closest(SKIP_ANCESTOR_SELECTOR)) return true;
+  if (el.querySelector(NESTED_BLOCK_SELECTOR)) return true;
+  const plain = collectPlainText(el);
+  if (!plain.trim()) return true;
+  return false;
+}
+
+export function reflowChapterDocument(
+  doc: Document,
+  mode: ReflowMode,
+  rhythm: CascadeRhythm,
+  lang?: string,
+): number {
+  const root = doc.body || doc.documentElement;
+  if (!root) return 0;
+
+  const candidates = Array.from(root.querySelectorAll('p, li'));
+  let sentIdx = 0;
+  let transformedParas = 0;
+
+  for (const el of candidates) {
+    if (shouldSkipParagraph(el)) continue;
+
+    const plainText = collectPlainText(el);
+    const sentences = splitSentencesBilingual(plainText, lang);
+    if (sentences.length === 0) continue;
+
+    const snapshot = el.cloneNode(true) as Element;
+    const seenIds = new Set<string>();
+    const ns = el.namespaceURI;
+    const frag = doc.createDocumentFragment();
+
+    for (const sSpan of sentences) {
+      const sentEl = createSpan(doc, ns, 'rf-sent');
+      sentEl.setAttribute('data-rf-sent-idx', String(sentIdx++));
+
+      if (mode === 'sentence') {
+        sliceNodeInto(doc, snapshot, 0, sSpan.start, sSpan.end, seenIds, sentEl);
+      } else {
+        const chunks = segmentSenseGroupsDP(sSpan.text, rhythm, lang);
+        for (const chunk of chunks) {
+          const chunkEl = createSpan(doc, ns, 'rf-chunk');
+          chunkEl.setAttribute('data-rf-indent', String(chunk.indentLevel));
+          sliceNodeInto(
+            doc,
+            snapshot,
+            0,
+            sSpan.start + chunk.start,
+            sSpan.start + chunk.end,
+            seenIds,
+            chunkEl,
+          );
+          if (chunkEl.childNodes.length > 0) {
+            sentEl.appendChild(chunkEl);
+          }
+        }
+      }
+
+      if (sentEl.childNodes.length > 0) {
+        frag.appendChild(sentEl);
+      }
+    }
+
+    if (frag.childNodes.length > 0) {
+      el.textContent = '';
+      el.setAttribute('data-rf-orig-para', '1');
+      el.appendChild(frag);
+      transformedParas++;
+    }
+  }
+
+  return transformedParas;
+}
+
+export const senseGroupReflowTransformer: Transformer = {
+  name: 'sense-group-reflow',
+
+  transform: async (ctx) => {
+    const mode: ReflowMode = ctx.viewSettings.reflowMode || 'original';
+    if (mode === 'original' || ctx.isFixedLayout) {
+      return ctx.content;
+    }
+
+    const rhythm: CascadeRhythm = ctx.viewSettings.cascadeRhythm || 'balanced';
+    const lang = ctx.primaryLanguage || ctx.userLocale;
+
+    const isXhtml =
+      /^\s*<\?xml\b/i.test(ctx.content) ||
+      /\bxmlns\s*=\s*["']http:\/\/www\.w3\.org\/1999\/xhtml["']/i.test(ctx.content);
+
+    const parser = new DOMParser();
+    let doc = parser.parseFromString(ctx.content, isXhtml ? 'application/xhtml+xml' : 'text/html');
+
+    if (doc.querySelector('parsererror')) {
+      doc = parser.parseFromString(ctx.content, 'text/html');
+    }
+
+    const changed = reflowChapterDocument(doc, mode, rhythm, lang);
+    if (changed === 0) {
+      return ctx.content;
+    }
+
+    const serializer = new XMLSerializer();
+    return serializer.serializeToString(doc);
+  },
+};
