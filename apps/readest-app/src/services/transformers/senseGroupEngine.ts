@@ -306,11 +306,10 @@ export function segmentSenseGroupsDP(
   lang?: string,
   viewportChars?: number,
 ): SenseGroupChunk[] {
-  const preset = RHYTHM_PRESETS[rhythm] || RHYTHM_PRESETS.balanced;
   if (!sentence.trim()) return [];
   const script = detectParagraphScript(sentence, lang);
   if (script === 'zh') {
-    return segmentChineseProsodyDP(sentence, preset, viewportChars);
+    return segmentChineseProsodyDP(sentence, rhythm, viewportChars);
   }
   return segmentEnglishVstfDP(sentence, rhythm, viewportChars);
 }

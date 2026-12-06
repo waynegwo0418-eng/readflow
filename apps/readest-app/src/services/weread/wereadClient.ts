@@ -1,4 +1,6 @@
 import { isTauriAppPlatform } from '@/services/environment';
+import type { Book } from '@/types/book';
+import { md5 } from '@/utils/md5';
 import type {
   WeReadBook,
   WeReadChapter,
@@ -462,6 +464,92 @@ export async function reportWeReadReadingTime(
   return { syncedIds };
 }
 
+/**
+ * Canonical WeRead Web Reader bookId -> bookStrId encoder (`calculate_book_str_id`).
+ * Raw numeric shelf IDs return 404 at `/web/reader/<id>`; WeRead requires this MD5-checksummed hex transform.
+ */
+export function encodeWeReadBookId(bookId: string): string {
+  const str = String(bookId).trim();
+  if (!str) return '';
+  const digest = md5(str);
+  let result = digest.slice(0, 3);
+
+  let code: string;
+  let segments: string[];
+  if (/^[0-9]+$/.test(str)) {
+    code = '3';
+    segments = [];
+    for (let i = 0; i < str.length; i += 9) {
+      const chunk = str.slice(i, Math.min(i + 9, str.length));
+      segments.push(parseInt(chunk, 10).toString(16));
+    }
+  } else {
+    code = '4';
+    let hexStr = '';
+    for (let i = 0; i < str.length; i++) {
+      hexStr += str.charCodeAt(i).toString(16);
+    }
+    segments = [hexStr];
+  }
+
+  result += `${code}2${digest.slice(-2)}`;
+  for (let i = 0; i < segments.length; i++) {
+    const seg = segments[i]!;
+    const hexLen = seg.length.toString(16).padStart(2, '0');
+    result += hexLen + seg;
+    if (i < segments.length - 1) {
+      result += 'g';
+    }
+  }
+
+  if (result.length < 20) {
+    result += digest.slice(0, 20 - result.length);
+  }
+  result += md5(result).slice(0, 3);
+  return result;
+}
+
 export function getWeReadWebReaderUrl(bookId: string): string {
-  return `${WEREAD_WEB_BASE}/web/reader/${encodeURIComponent(bookId)}`;
+  return `${WEREAD_WEB_BASE}/web/reader/${encodeURIComponent(encodeWeReadBookId(bookId))}`;
+}
+
+export function toReadFlowWeReadBooks(items: WeReadBook[]): Book[] {
+  const now = Date.now();
+  return items.map((item) => {
+    const cover = item.cover?.replace('/s_', '/t6_') || null;
+    const progressPct =
+      typeof item.progress === 'number'
+        ? Math.max(0, Math.min(100, Math.round(item.progress)))
+        : null;
+    return {
+      hash: `weread_${item.bookId}`,
+      format: 'WEREAD',
+      title: item.title || '未命名书籍',
+      author: item.author || '未知作者',
+      url: getWeReadWebReaderUrl(item.bookId),
+      coverImageUrl: cover,
+      metadata: {
+        title: item.title || '未命名书籍',
+        author: item.author || '未知作者',
+        language: 'zh-CN',
+        coverImageUrl: cover || undefined,
+      },
+      groupId: 'weread',
+      groupName: '微信读书',
+      tags: ['微信读书'],
+      primaryLanguage: 'zh-CN',
+      progress: progressPct !== null ? [progressPct, 100] : null,
+      readingStatus:
+        progressPct === 100
+          ? 'finished'
+          : progressPct !== null && progressPct > 0
+            ? 'reading'
+            : 'unread',
+      createdAt: now,
+      updatedAt: now,
+      deletedAt: null,
+      uploadedAt: null,
+      downloadedAt: null,
+    };
+  });
 }

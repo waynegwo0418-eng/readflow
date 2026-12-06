@@ -8,6 +8,10 @@ import { hasFileSyncMirror, useMakeBookAvailable } from '@/hooks/useMakeBookAvai
 import { eventDispatcher } from '@/utils/event';
 import { navigateToReader, showReaderWindow } from '@/utils/nav';
 import { isAbsEbook, isAudiobook } from '@/utils/audiobook';
+import { isTauriAppPlatform } from '@/services/environment';
+import { openWebBrowser } from '@/services/webBrowser/webBrowser';
+import { getWebBrowserOptions } from '@/services/webBrowser/webBrowserOptions';
+import { getWeReadWebReaderUrl } from '@/services/weread/wereadClient';
 
 interface UseOpenBookOptions {
   setLoading: Dispatch<SetStateAction<boolean>>;
@@ -39,6 +43,18 @@ export const useOpenBook = ({ setLoading, handleBookDownload }: UseOpenBookOptio
       // file backs `book.filePath`.
       if (isAudiobook(book)) {
         router.push(`/player?id=${book.hash}`);
+        return;
+      }
+      if (book.format === 'WEREAD') {
+        const weReadId = book.hash.startsWith('weread_') ? book.hash.slice('weread_'.length) : '';
+        const targetUrl = weReadId ? getWeReadWebReaderUrl(weReadId) : book.url;
+        if (!targetUrl) return;
+        if (isTauriAppPlatform()) {
+          const opts = getWebBrowserOptions(_, !!appService?.isEink);
+          await openWebBrowser(targetUrl, opts);
+        } else {
+          window.open(targetUrl, '_blank', 'noopener,noreferrer');
+        }
         return;
       }
       // In-place books point at a file outside Books/<hash>/ that the user (or

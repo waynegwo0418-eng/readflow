@@ -1026,10 +1026,10 @@ export const getSenseGroupStyles = (viewSettings: ViewSettings): string => {
     reflowMode === 'cascade' && viewSettings.cascadeIndent !== false
       ? `
   .rf-chunk[data-rf-indent="1"] {
-    padding-inline-start: 1.15em;
+    padding-inline-start: 0.85em;
   }
   .rf-chunk[data-rf-indent="2"] {
-    padding-inline-start: 2.1em;
+    padding-inline-start: 1.6em;
   }`
       : '';
 

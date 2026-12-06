@@ -173,20 +173,32 @@ describe('senseGroupReflowTransformer — chapter HTML/XHTML preservation', () =
     expect(reparsed.querySelector('h1')?.getAttribute('data-rf-orig-para')).toBeNull();
   });
 
-  test('Chinese screenshot regression: never splits 改变 or leads with 的, and prevents narrow phone soft-wrap', () => {
-    const sent =
-      '获得更多捐赠的关键在于以故事为工具来改变人们的心智，提高他们的注意力和信任感，并以此来提升他们的慷慨程度。';
-    const chunks = segmentSenseGroupsDP(sent, 'balanced', 'zh-CN', 15);
-    expect(chunks.map((c) => c.text).join('')).toBe(sent);
+  test('Chinese screenshot regression: never splits 改变/的/慷慨度, keeps comma clauses intact, and rebounds 相反', () => {
+    const sent1 =
+      '正像保罗·扎克的研究所发现的，获得更多捐赠的关键在于以故事为工具来改变人们的心智，提高他们的注意力和信任感，并以此来提升他们的慷慨程度。';
+    const chunks1 = segmentSenseGroupsDP(sent1, 'relaxed', 'zh-CN', 18);
+    expect(chunks1.map((c) => c.text).join('')).toBe(sent1);
+    expect(chunks1.map((c) => c.text.trim())).toContain('正像保罗·扎克的研究所发现的，');
+    expect(chunks1.map((c) => c.text.trim())).toContain('提高他们的注意力和信任感，');
+    expect(chunks1.map((c) => c.text.trim())).toContain('并以此来提升他们的慷慨程度。');
 
-    for (const chunk of chunks) {
+    for (const chunk of chunks1) {
       const t = chunk.text.trim();
       expect(t.startsWith('的')).toBe(false);
-      expect(t.startsWith('变')).toBe(false);
+      expect(t.endsWith('的')).toBe(false);
       expect(t.endsWith('改')).toBe(false);
-      const indentEm = chunk.indentLevel === 2 ? 2.1 : chunk.indentLevel === 1 ? 1.15 : 0;
-      expect(computeVisualWidth(t) + indentEm).toBeLessThanOrEqual(16.0);
+      const indentEm = chunk.indentLevel === 2 ? 1.6 : chunk.indentLevel === 1 ? 0.85 : 0;
+      expect(computeVisualWidth(t) + indentEm).toBeLessThanOrEqual(18.0);
     }
+
+    const sent2 =
+      '我跟他们解释说，在逻辑、可信度以及演讲技巧等方面，相比于往年已经没有多少提升空间了，相反，我们可以通过故事来影响人们的神经系统，而后者正是人们互相联结，以及增进信任和慷慨度之根本所在。';
+    const chunks2 = segmentSenseGroupsDP(sent2, 'relaxed', 'zh-CN', 18);
+    expect(chunks2.map((c) => c.text).join('')).toBe(sent2);
+    const oppChunk = chunks2.find((c) => c.text.trim().startsWith('相反'));
+    expect(oppChunk?.indentLevel).toBe(0);
+    expect(chunks2.some((c) => c.text.trim().startsWith('度'))).toBe(false);
+    expect(chunks2.some((c) => c.text.trim().endsWith('以及'))).toBe(false);
   });
 
   test('English VSTF reflows 9-word sentences even under Chinese userLocale and handles leaf <div> EPUBs', async () => {

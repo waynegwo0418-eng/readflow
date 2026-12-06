@@ -1,9 +1,12 @@
 import { beforeEach, describe, expect, test } from 'vitest';
 import {
   absorbSetCookies,
+  encodeWeReadBookId,
+  getWeReadWebReaderUrl,
   loadWeReadSession,
   normalizeCookieHeader,
   saveWeReadSession,
+  toReadFlowWeReadBooks,
 } from '@/services/weread/wereadClient';
 import {
   loadPendingWeReadStats,
@@ -38,6 +41,35 @@ describe('wereadClient cookie helpers (Moon cookie_login port)', () => {
     const loaded = loadWeReadSession();
     expect(loaded?.authMode).toBe('webview');
     expect(loaded?.userName).toBe('微信读书已扫码账号');
+  });
+
+  test('encodes WeRead bookId into web reader strId and maps shelf books into library Book rows', () => {
+    const numEncoded = encodeWeReadBookId('3300012345');
+    expect(numEncoded).not.toBe('3300012345');
+    expect(numEncoded.length).toBeGreaterThanOrEqual(23);
+    expect(numEncoded).toMatch(/^[0-9a-z]+$/);
+    expect(getWeReadWebReaderUrl('3300012345')).toBe(
+      `https://weread.qq.com/web/reader/${numEncoded}`,
+    );
+
+    const cbEncoded = encodeWeReadBookId('CB_12345');
+    expect(cbEncoded.length).toBeGreaterThanOrEqual(23);
+
+    const shelfBooks = toReadFlowWeReadBooks([
+      {
+        bookId: '3300012345',
+        title: '三体',
+        author: '刘慈欣',
+        cover: 'https://wfqqreader-1252317822.image.myqcloud.com/cover/t6_1.jpg',
+        progress: 42,
+      },
+    ]);
+    expect(shelfBooks).toHaveLength(1);
+    expect(shelfBooks[0]!.hash).toBe('weread_3300012345');
+    expect(shelfBooks[0]!.format).toBe('WEREAD');
+    expect(shelfBooks[0]!.groupName).toBe('微信读书');
+    expect(shelfBooks[0]!.url).toBe(`https://weread.qq.com/web/reader/${numEncoded}`);
+    expect(shelfBooks[0]!.progress).toEqual([42, 100]);
   });
 });
 

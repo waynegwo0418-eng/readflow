@@ -16,6 +16,7 @@ import Dialog from '@/components/Dialog';
 import { isTauriAppPlatform } from '@/services/environment';
 import { useEnv } from '@/context/EnvContext';
 import { useTranslation } from '@/hooks/useTranslation';
+import { useLibraryStore } from '@/store/libraryStore';
 import { eventDispatcher } from '@/utils/event';
 import { openWebBrowser } from '@/services/webBrowser/webBrowser';
 import { getWebBrowserOptions } from '@/services/webBrowser/webBrowserOptions';
@@ -27,6 +28,7 @@ import {
   loadWeReadSession,
   reportWeReadReadingTime,
   saveWeReadSession,
+  toReadFlowWeReadBooks,
   verifyWeReadCookie,
 } from '@/services/weread/wereadClient';
 import {
@@ -44,7 +46,8 @@ interface WeReadDialogProps {
 }
 
 const WeReadDialog: React.FC<WeReadDialogProps> = ({ isOpen, onClose }) => {
-  const { appService } = useEnv();
+  const { appService, envConfig } = useEnv();
+  const { updateBooks } = useLibraryStore();
   const _ = useTranslation();
 
   const [session, setSession] = useState<WeReadSession | null>(() => loadWeReadSession());
@@ -64,7 +67,9 @@ const WeReadDialog: React.FC<WeReadDialogProps> = ({ isOpen, onClose }) => {
     try {
       const list = await fetchWeReadShelf(activeSession);
       setBooks(list);
-      setStatusMsg(`已同步微信读书书架（${list.length} 本）`);
+      const libraryBooks = toReadFlowWeReadBooks(list);
+      await updateBooks(envConfig, libraryBooks);
+      setStatusMsg(`已同步 ${list.length} 本微信读书书籍至主书架（「微信读书」分组）`);
     } catch (err) {
       setError(err instanceof Error ? err.message : '拉取书架失败');
     } finally {

@@ -1216,7 +1216,6 @@ const Annotator: React.FC<{ bookKey: string; contentInsets: Insets; gridInsets?:
             annotations[existingIdx] = { ...existing, deletedAt: stamp, updatedAt: stamp };
             const updatedConfig = updateBooknotes(bookKey, annotations);
             if (updatedConfig) saveConfig(envConfig, bookKey, updatedConfig, settings);
-            eventDispatcher.dispatch('toast', { type: 'info', message: _('Quote removed') });
             return;
           }
           const style = settings.globalReadSettings.highlightStyle || 'underline';
@@ -1238,7 +1237,6 @@ const Annotator: React.FC<{ bookKey: string; contentInsets: Insets; gridInsets?:
           views.forEach((v) => v?.addAnnotation(annotation));
           const updatedConfig = updateBooknotes(bookKey, annotations);
           if (updatedConfig) saveConfig(envConfig, bookKey, updatedConfig, settings);
-          eventDispatcher.dispatch('toast', { type: 'info', message: _('Quote saved') });
           return;
         }
       }
