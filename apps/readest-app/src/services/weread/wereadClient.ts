@@ -82,7 +82,7 @@ export function loadWeReadSession(): WeReadSession | null {
     const raw = localStorage.getItem(WEREAD_SESSION_STORAGE_KEY);
     if (!raw) return null;
     const parsed = JSON.parse(raw) as WeReadSession;
-    return parsed?.cookie ? parsed : null;
+    return parsed?.authMode === 'webview' || Boolean(parsed?.cookie) ? parsed : null;
   } catch {
     return null;
   }
@@ -97,17 +97,73 @@ export function saveWeReadSession(session: WeReadSession | null): void {
   localStorage.setItem(WEREAD_SESSION_STORAGE_KEY, JSON.stringify(session));
 }
 
-async function throttledWeReadFetch(
-  url: string,
-  cookie: string,
-  init: RequestInit = {},
-): Promise<Response> {
+interface NativeBrowserResource {
+  url: string;
+  status: number;
+  contentType: string;
+  body: string;
+}
+
+export type WeReadAuthInput = string | WeReadSession;
+
+function decodeBase64Utf8(base64: string): string {
+  if (!base64) return '';
+  const bin = atob(base64);
+  const bytes = new Uint8Array(bin.length);
+  for (let i = 0; i < bin.length; i++) {
+    bytes[i] = bin.charCodeAt(i);
+  }
+  return new TextDecoder('utf-8').decode(bytes);
+}
+
+async function waitRequestGap(): Promise<void> {
   const now = Date.now();
   const waitMs = Math.max(0, MIN_REQUEST_GAP_MS - (now - lastRequestAt));
   if (waitMs > 0) {
     await new Promise((r) => setTimeout(r, waitMs));
   }
   lastRequestAt = Date.now();
+}
+
+async function invokeBrowserSessionRequest(
+  url: string,
+  method: 'GET' | 'POST' = 'GET',
+  body?: string,
+  extraHeaders: Record<string, string> = {},
+): Promise<{ ok: boolean; status: number; text: string }> {
+  await waitRequestGap();
+  const { invoke } = await import('@tauri-apps/api/core');
+  const headers: Record<string, string> = {
+    Accept: 'application/json, text/plain, */*',
+    'User-Agent':
+      'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0.0.0 Safari/537.36',
+    Referer: `${WEREAD_WEB_BASE}/`,
+    ...extraHeaders,
+  };
+  const res =
+    method === 'POST'
+      ? await invoke<NativeBrowserResource>('post_web_browser_resource', {
+          url,
+          headers: { 'Content-Type': 'application/json', ...headers },
+          body: body ?? '',
+        })
+      : await invoke<NativeBrowserResource>('fetch_web_browser_resource', {
+          url,
+          headers,
+        });
+  return {
+    ok: res.status >= 200 && res.status < 300,
+    status: res.status,
+    text: decodeBase64Utf8(res.body),
+  };
+}
+
+async function throttledWeReadFetch(
+  url: string,
+  cookie: string,
+  init: RequestInit = {},
+): Promise<Response> {
+  await waitRequestGap();
 
   const headers: Record<string, string> = {
     Accept: 'application/json, text/plain, */*',
@@ -127,6 +183,104 @@ async function throttledWeReadFetch(
     }
   }
   return await fetch(url, { ...init, headers });
+}
+
+function isWebViewAuth(auth: WeReadAuthInput): boolean {
+  return typeof auth !== 'string' && auth.authMode === 'webview';
+}
+
+function getCookieString(auth: WeReadAuthInput): string {
+  return typeof auth === 'string' ? auth : auth.cookie;
+}
+
+async function requestWeReadJson<T>(
+  urls: string[],
+  auth: WeReadAuthInput,
+  method: 'GET' | 'POST' = 'GET',
+  bodyObj?: unknown,
+): Promise<{ status: number; data: T }> {
+  const payload = bodyObj !== undefined ? JSON.stringify(bodyObj) : undefined;
+  let lastError: Error | null = null;
+
+  for (const url of urls) {
+    try {
+      let ok = false;
+      let status = 0;
+      let data: T;
+      if (isWebViewAuth(auth) && isTauriAppPlatform()) {
+        const res = await invokeBrowserSessionRequest(url, method, payload);
+        ok = res.ok;
+        status = res.status;
+        if (!ok) {
+          lastError = new Error(`HTTP ${status}`);
+          continue;
+        }
+        data = JSON.parse(res.text) as T;
+      } else {
+        const res = await throttledWeReadFetch(url, getCookieString(auth), {
+          method,
+          ...(payload !== undefined
+            ? { headers: { 'Content-Type': 'application/json' }, body: payload }
+            : {}),
+        });
+        ok = res.ok;
+        status = res.status;
+        if (!ok) {
+          lastError = new Error(`HTTP ${status}`);
+          continue;
+        }
+        data = (await res.json()) as T;
+      }
+
+      const apiErr = data as {
+        errcode?: number;
+        errCode?: number;
+        errmsg?: string;
+        errMsg?: string;
+      };
+      const code = apiErr.errcode ?? apiErr.errCode;
+      if (code && code !== 0) {
+        lastError = new Error(apiErr.errmsg || apiErr.errMsg || `微信读书接口返回错误 (${code})`);
+        continue;
+      }
+      return { status, data };
+    } catch (err) {
+      lastError = err instanceof Error ? err : new Error(String(err));
+    }
+  }
+
+  throw lastError ?? new Error('请求微信读书接口失败');
+}
+
+export async function detectWeReadBrowserSession(): Promise<WeReadSession | null> {
+  if (!isTauriAppPlatform()) return null;
+  const webViewAuth: WeReadSession = {
+    cookie: '',
+    authMode: 'webview',
+    userName: '微信读书已扫码账号',
+    verifiedAt: Date.now(),
+  };
+
+  try {
+    const { data } = await requestWeReadJson<{
+      books?: unknown[];
+      errcode?: number;
+      errCode?: number;
+    }>(
+      [
+        `${WEREAD_WEB_BASE}/web/shelf/sync`,
+        `${WEREAD_API_BASE}/shelf/sync?synckey=0&teenmode=0&album=1`,
+      ],
+      webViewAuth,
+    );
+    if (!Array.isArray(data.books)) {
+      return null;
+    }
+    saveWeReadSession(webViewAuth);
+    return webViewAuth;
+  } catch {
+    return null;
+  }
 }
 
 export async function verifyWeReadCookie(rawCookie: string): Promise<WeReadSession> {
@@ -163,14 +317,8 @@ export async function verifyWeReadCookie(rawCookie: string): Promise<WeReadSessi
   return session;
 }
 
-export async function fetchWeReadShelf(cookie: string): Promise<WeReadBook[]> {
-  const res = await throttledWeReadFetch(
-    `${WEREAD_API_BASE}/shelf/sync?synckey=0&teenmode=0&album=1`,
-    cookie,
-  );
-  if (!res.ok) throw new Error(`拉取微信读书书架失败 (HTTP ${res.status})`);
-
-  const json = (await res.json()) as {
+export async function fetchWeReadShelf(auth: WeReadAuthInput): Promise<WeReadBook[]> {
+  const { data: json } = await requestWeReadJson<{
     books?: Array<{
       bookId: string;
       title: string;
@@ -183,7 +331,18 @@ export async function fetchWeReadShelf(cookie: string): Promise<WeReadBook[]> {
       chapterIdx?: number;
       readingTime?: number;
     }>;
-  };
+  }>(
+    isWebViewAuth(auth)
+      ? [
+          `${WEREAD_WEB_BASE}/web/shelf/sync`,
+          `${WEREAD_API_BASE}/shelf/sync?synckey=0&teenmode=0&album=1`,
+        ]
+      : [
+          `${WEREAD_API_BASE}/shelf/sync?synckey=0&teenmode=0&album=1`,
+          `${WEREAD_WEB_BASE}/web/shelf/sync`,
+        ],
+    auth,
+  );
 
   const progressByBook = new Map<
     string,
@@ -209,19 +368,17 @@ export async function fetchWeReadShelf(cookie: string): Promise<WeReadBook[]> {
 }
 
 export async function fetchWeReadChapters(
-  cookie: string,
+  auth: WeReadAuthInput,
   bookId: string,
 ): Promise<WeReadChapter[]> {
-  const res = await throttledWeReadFetch(
-    `${WEREAD_API_BASE}/book/chapterInfos?bookIds=${encodeURIComponent(bookId)}&synckeys=0`,
-    cookie,
-  );
-  if (!res.ok) throw new Error(`拉取目录失败 (HTTP ${res.status})`);
-  const json = (await res.json()) as {
+  const { data: json } = await requestWeReadJson<{
     data?: Array<{
       updated?: Array<{ chapterUid: number; chapterIdx: number; title: string; level?: number }>;
     }>;
-  };
+  }>(
+    [`${WEREAD_API_BASE}/book/chapterInfos?bookIds=${encodeURIComponent(bookId)}&synckeys=0`],
+    auth,
+  );
   const updated = json.data?.[0]?.updated ?? [];
   return updated.map((c) => ({
     chapterUid: Number(c.chapterUid),
@@ -232,15 +389,11 @@ export async function fetchWeReadChapters(
 }
 
 export async function fetchWeReadBookmarks(
-  cookie: string,
+  auth: WeReadAuthInput,
   bookId: string,
 ): Promise<WeReadHighlight[]> {
-  const res = await throttledWeReadFetch(
-    `${WEREAD_API_BASE}/book/bookmarklist?bookId=${encodeURIComponent(bookId)}`,
-    cookie,
-  );
-  if (!res.ok) throw new Error(`拉取划线失败 (HTTP ${res.status})`);
-  const json = (await res.json()) as {
+  const q = encodeURIComponent(bookId);
+  const { data: json } = await requestWeReadJson<{
     updated?: Array<{
       bookmarkId?: string;
       chapterUid?: number;
@@ -248,7 +401,18 @@ export async function fetchWeReadBookmarks(
       range?: string;
       createTime?: number;
     }>;
-  };
+  }>(
+    isWebViewAuth(auth)
+      ? [
+          `${WEREAD_WEB_BASE}/web/book/bookmarklist?bookId=${q}`,
+          `${WEREAD_API_BASE}/book/bookmarklist?bookId=${q}`,
+        ]
+      : [
+          `${WEREAD_API_BASE}/book/bookmarklist?bookId=${q}`,
+          `${WEREAD_WEB_BASE}/web/book/bookmarklist?bookId=${q}`,
+        ],
+    auth,
+  );
 
   return (json.updated ?? [])
     .filter((item) => !!item.markText?.trim())
@@ -266,7 +430,7 @@ export async function fetchWeReadBookmarks(
 }
 
 export async function reportWeReadReadingTime(
-  cookie: string,
+  auth: WeReadAuthInput,
   rows: WeReadStatsRow[],
 ): Promise<WeReadStatsPushResult> {
   if (rows.length === 0) return { syncedIds: [] };
@@ -284,17 +448,15 @@ export async function reportWeReadReadingTime(
       1,
       Math.round(bookRows.reduce((sum, row) => sum + row.durationSec, 0)),
     );
-    const res = await throttledWeReadFetch(`${WEREAD_WEB_BASE}/web/book/read`, cookie, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
+    try {
+      await requestWeReadJson([`${WEREAD_WEB_BASE}/web/book/read`], auth, 'POST', {
         bookId,
         rt: totalSec,
         ct: Math.floor(Date.now() / 1000),
-      }),
-    });
-    if (res.ok) {
+      });
       syncedIds.push(...bookRows.map((r) => r.id));
+    } catch {
+      // Leave unconfirmed rows unsynced for idempotent retry
     }
   }
   return { syncedIds };

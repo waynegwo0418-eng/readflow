@@ -42,6 +42,7 @@ import {
   createFontCSS,
   createCustomFont,
   mountAdditionalFonts,
+  rewriteBundledFontCss,
   mountCustomFont,
   type FontFormat,
   type CustomFont,
@@ -601,5 +602,12 @@ describe('mountCustomFont', () => {
     expect(() => mountCustomFont(document, fontNoBlobUrl)).toThrow(
       'Blob URL not available for font: TestFont',
     );
+  });
+
+  it('rewrites relative bundled CSS urls to absolute origin paths cleanly', () => {
+    const css = `@font-face { src: url('./files/a.woff2') format('woff2'), url("fonts/b.woff2") format('woff2'); }`;
+    const rewritten = rewriteBundledFontCss(css, 'http://tauri.localhost/fonts/zhuque-fangsong');
+    expect(rewritten).toContain('http://tauri.localhost/fonts/zhuque-fangsong/files/a.woff2');
+    expect(rewritten).toContain('http://tauri.localhost/fonts/zhuque-fangsong/fonts/b.woff2');
   });
 });

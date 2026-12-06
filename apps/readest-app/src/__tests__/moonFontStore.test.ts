@@ -5,7 +5,9 @@ import {
   downloadMoonFontFile,
   fetchMoonFontCatalog,
   filterMoonFonts,
+  findMoonFontForAlias,
   getFontStoreBaseUrl,
+  isOnDemandCloudCJKFont,
   setFontStoreBaseUrl,
 } from '@/services/fontStore/moonFontStore';
 
@@ -84,5 +86,36 @@ describe('moonFontStore', () => {
     expect(file.name).toBe('QiuHongKai.ttf');
     expect(file.type).toBe('font/ttf');
     expect(file.size).toBe(4);
+  });
+
+  test('resolves built-in cloud CJK aliases cleanly against Moon store items', () => {
+    expect(isOnDemandCloudCJKFont('KingHwa_OldSong')).toBe(true);
+    expect(isOnDemandCloudCJKFont('GuanKiapTsingKhai-T')).toBe(true);
+    expect(isOnDemandCloudCJKFont('Roboto')).toBe(false);
+
+    const items: MoonFontItem[] = [
+      ...SAMPLE_ITEMS,
+      {
+        uid: 'f_kinghwa',
+        name: '京华老宋体 v2.0',
+        filename: 'KingHwaOldSong.ttf',
+        size_label: '16.5 MB',
+        category: 'song',
+        category_name: '宋体',
+        download_url: 'https://assets.ankio.net/moon-store/fonts/f_kinghwa.ttf',
+      },
+      {
+        uid: 'f_yuanxia',
+        name: '原侠正楷 Regular',
+        filename: 'GuanKiapTsingKhai.ttf',
+        size_label: '14.0 MB',
+        category: 'kai',
+        category_name: '楷体',
+        download_url: 'https://assets.ankio.net/moon-store/fonts/f_yuanxia.ttf',
+      },
+    ];
+
+    expect(findMoonFontForAlias('KingHwa_OldSong', items)?.uid).toBe('f_kinghwa');
+    expect(findMoonFontForAlias('GuanKiapTsingKhai-T', items)?.uid).toBe('f_yuanxia');
   });
 });

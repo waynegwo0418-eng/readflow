@@ -156,6 +156,40 @@ export function filterMoonFonts(
   });
 }
 
+export const CLOUD_CJK_FONT_ALIASES: Record<string, string[]> = {
+  'GuanKiapTsingKhai-T': ['原侠正楷', '原俠正楷', 'GuanKiap', 'TsingKhai'],
+  KingHwa_OldSong: ['京华老宋体', '京華老宋', 'KingHwa'],
+  'Huiwen-MinchoGBK': ['汇文明朝', '匯文明朝', 'Huiwen'],
+  'Source Han Serif CN': ['思源宋体', '思源宋體', 'Source Han Serif'],
+};
+
+export function isOnDemandCloudCJKFont(fontName: string): boolean {
+  return Object.prototype.hasOwnProperty.call(CLOUD_CJK_FONT_ALIASES, fontName);
+}
+
+export function findMoonFontForAlias(
+  fontName: string,
+  catalog: MoonFontItem[],
+): MoonFontItem | null {
+  const keywords = CLOUD_CJK_FONT_ALIASES[fontName] ?? [fontName];
+  const lowerKeywords = keywords.map((k) => k.toLowerCase());
+  const matches = catalog.filter((item) => {
+    const name = (item.name || '').toLowerCase();
+    const filename = (item.filename || '').toLowerCase();
+    const note = (item.note || '').toLowerCase();
+    return lowerKeywords.some(
+      (kw) => name.includes(kw) || filename.includes(kw) || note.includes(kw),
+    );
+  });
+  if (matches.length === 0) return null;
+  const preferred = matches.find(
+    (item) =>
+      /regular|normal|常规|标准|书刻|oldsong|mincho/i.test(`${item.name} ${item.filename}`) ||
+      /\.(woff2|ttf|otf)$/i.test(item.filename),
+  );
+  return preferred || matches[0]!;
+}
+
 export async function downloadMoonFontFile(item: MoonFontItem): Promise<File> {
   const res = await platformFetch(item.download_url);
   if (!res.ok) {

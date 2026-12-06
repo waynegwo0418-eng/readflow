@@ -1,5 +1,10 @@
 import { beforeEach, describe, expect, test } from 'vitest';
-import { absorbSetCookies, normalizeCookieHeader } from '@/services/weread/wereadClient';
+import {
+  absorbSetCookies,
+  loadWeReadSession,
+  normalizeCookieHeader,
+  saveWeReadSession,
+} from '@/services/weread/wereadClient';
 import {
   loadPendingWeReadStats,
   localizeWeReadHighlightToRange,
@@ -21,6 +26,18 @@ describe('wereadClient cookie helpers (Moon cookie_login port)', () => {
       'wr_name=; Max-Age=0',
     ]);
     expect(updated).toBe('wr_skey=xyz; wr_vid=12345');
+  });
+
+  test('persists and loads webview-mode WeRead session with empty raw cookie', () => {
+    saveWeReadSession({
+      cookie: '',
+      authMode: 'webview',
+      userName: '微信读书已扫码账号',
+      verifiedAt: 1700000000000,
+    });
+    const loaded = loadWeReadSession();
+    expect(loaded?.authMode).toBe('webview');
+    expect(loaded?.userName).toBe('微信读书已扫码账号');
   });
 });
 

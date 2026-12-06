@@ -20,6 +20,7 @@ import { eventDispatcher } from '@/utils/event';
 import { openWebBrowser } from '@/services/webBrowser/webBrowser';
 import { getWebBrowserOptions } from '@/services/webBrowser/webBrowserOptions';
 import {
+  detectWeReadBrowserSession,
   fetchWeReadBookmarks,
   fetchWeReadShelf,
   getWeReadWebReaderUrl,
@@ -61,7 +62,7 @@ const WeReadDialog: React.FC<WeReadDialogProps> = ({ isOpen, onClose }) => {
     setLoading(true);
     setError('');
     try {
-      const list = await fetchWeReadShelf(activeSession.cookie);
+      const list = await fetchWeReadShelf(activeSession);
       setBooks(list);
       setStatusMsg(`已同步微信读书书架（${list.length} 本）`);
     } catch (err) {
@@ -90,6 +91,28 @@ const WeReadDialog: React.FC<WeReadDialogProps> = ({ isOpen, onClose }) => {
     );
   }, [books, query]);
 
+  const handleDetectWebViewSession = async () => {
+    setLoading(true);
+    setError('');
+    setStatusMsg('正在同步扫码登录态并拉取书架…');
+    try {
+      const detected = await detectWeReadBrowserSession();
+      if (!detected) {
+        setStatusMsg('');
+        setError(
+          '未检测到有效微信读书登录态，请在弹出页完成扫码并确认能看到书架后关闭浏览器重试。',
+        );
+        return;
+      }
+      setSession(detected);
+      await refreshShelf(detected);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : '同步扫码会话失败');
+    } finally {
+      setLoading(false);
+    }
+  };
+
   const handleOpenWeReadBrowserLogin = async () => {
     if (!isTauriAppPlatform()) {
       window.open('https://weread.qq.com', '_blank', 'noopener,noreferrer');
@@ -99,7 +122,7 @@ const WeReadDialog: React.FC<WeReadDialogProps> = ({ isOpen, onClose }) => {
     try {
       const opts = getWebBrowserOptions(_, !!appService?.isEink);
       await openWebBrowser('https://weread.qq.com', opts);
-      setStatusMsg('如已完成扫码登录，请将 Cookie 填入下方校验（或直接打开书架）。');
+      await handleDetectWebViewSession();
     } catch (err) {
       setError(err instanceof Error ? err.message : '无法启动内置浏览器');
     }
@@ -136,7 +159,7 @@ const WeReadDialog: React.FC<WeReadDialogProps> = ({ isOpen, onClose }) => {
     setLoading(true);
     setError('');
     try {
-      const remote = await fetchWeReadBookmarks(session.cookie, book.bookId);
+      const remote = await fetchWeReadBookmarks(session, book.bookId);
       const local = loadLocalWeReadNotes(book.bookId);
       const merged = mergeWeReadNotes(local, remote, true);
       saveLocalWeReadNotes(book.bookId, merged);
@@ -156,7 +179,7 @@ const WeReadDialog: React.FC<WeReadDialogProps> = ({ isOpen, onClose }) => {
     setLoading(true);
     setError('');
     try {
-      const res = await pushWeReadStats((batch) => reportWeReadReadingTime(session.cookie, batch));
+      const res = await pushWeReadStats((batch) => reportWeReadReadingTime(session, batch));
       setPendingStatsCount(loadPendingWeReadStats().filter((r) => r.syncStatus === 0).length);
       if (res.status === 'empty') {
         setStatusMsg('暂无待上报的本地阅读时长记录');
@@ -211,38 +234,54 @@ const WeReadDialog: React.FC<WeReadDialogProps> = ({ isOpen, onClose }) => {
         {!session ? (
           <div className='space-y-3 text-xs'>
             <p className='text-base-content/75 leading-relaxed'>
-              支持微信官方扫码页登录或粘贴个人浏览器{' '}
-              <code className='bg-base-200 rounded px-1'>weread.qq.com</code> Cookie
-              接入。正版版权书将在内置受保护页面中阅读，绝不破解
-              DRM；同时支持书架拉取、划线笔记双向合并与防翻倍阅读时长同步。
+              点击下方按钮打开微信读书扫码登录，在弹出页面完成登录并看到书架后直接关闭页面，系统将自动复用内置浏览器会话拉取书架。正版书籍将在受保护页面内打开，绝不破解
+              DRM。
             </p>
 
             <button
               type='button'
+              disabled={loading}
               onClick={() => void handleOpenWeReadBrowserLogin()}
-              className='btn btn-outline border-base-300 btn-sm w-full gap-1.5 rounded-xl'
+              className='btn btn-primary btn-sm w-full gap-1.5 rounded-xl'
             >
               <MdQrCode2 className='h-4 w-4' />
-              <span>打开微信读书扫码登录页</span>
+              <span>打开微信读书扫码登录</span>
             </button>
 
-            <div className='space-y-2'>
-              <textarea
-                rows={3}
-                value={cookieInput}
-                onChange={(e) => setCookieInput(e.target.value)}
-                placeholder='粘贴 Cookie（需包含 wr_vid=...; wr_skey=... ）'
-                className='textarea textarea-bordered border-base-300 bg-base-100 w-full rounded-xl text-xs'
-              />
+            {isTauriAppPlatform() && (
               <button
                 type='button'
-                disabled={loading || !cookieInput.trim()}
-                onClick={() => void handleVerifyCookie()}
-                className='btn btn-primary btn-sm w-full rounded-xl'
+                disabled={loading}
+                onClick={() => void handleDetectWebViewSession()}
+                className='btn btn-outline border-base-300 btn-sm w-full gap-1.5 rounded-xl'
               >
-                {loading ? '正在校验 Cookie…' : '校验并绑定微信读书书架'}
+                <MdCloudSync className='h-4 w-4' />
+                <span>{loading ? '正在读取书架…' : '已扫码，直接同步书架'}</span>
               </button>
-            </div>
+            )}
+
+            <details className='border-base-200 rounded-xl border p-2.5'>
+              <summary className='text-base-content/70 cursor-pointer select-none font-medium'>
+                高级：手动粘贴 Cookie（桌面网页备用）
+              </summary>
+              <div className='mt-2.5 space-y-2'>
+                <textarea
+                  rows={3}
+                  value={cookieInput}
+                  onChange={(e) => setCookieInput(e.target.value)}
+                  placeholder='粘贴 Cookie（需包含 wr_vid=...; wr_skey=... ）'
+                  className='textarea textarea-bordered border-base-300 bg-base-100 w-full rounded-xl text-xs'
+                />
+                <button
+                  type='button'
+                  disabled={loading || !cookieInput.trim()}
+                  onClick={() => void handleVerifyCookie()}
+                  className='btn btn-outline border-base-300 btn-sm w-full rounded-xl'
+                >
+                  {loading ? '正在校验 Cookie…' : '校验并绑定微信读书书架'}
+                </button>
+              </div>
+            </details>
           </div>
         ) : (
           <div className='space-y-3'>

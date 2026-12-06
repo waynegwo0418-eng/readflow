@@ -19,8 +19,8 @@
         "connect-src": "'self' blob: data: asset: http://asset.localhost http://rangefile.localhost ipc: http://ipc.localhost http://*:* https://*:* https://*.deepl.com https://*.wikipedia.org https://*.wiktionary.org https://moon-store.ankio.net https://assets.ankio.net https://weread.qq.com https://i.weread.qq.com https://translate.googleapis.com https://translate.toil.cc https://*.microsofttranslator.com https://edge.microsoft.com https://*.googleusercontent.com",
         "img-src": "'self' blob: data: asset: http://asset.localhost https://* https://*:* http://* http://*:*",
         "media-src": "'self' blob: data: asset: http://asset.localhost https://* https://*:* http://* http://*:*",
-        "style-src": "'self' 'unsafe-inline' blob: asset: http://asset.localhost https://cdn.jsdelivr.net https://fonts.googleapis.com https://cdnjs.cloudflare.com",
-        "font-src": "'self' blob: data: asset: http://asset.localhost tauri: https://assets.ankio.net https://db.onlinewebfonts.com https://cdn.jsdelivr.net https://fonts.gstatic.com https://cdnjs.cloudflare.com",
+        "style-src": "'self' 'unsafe-inline' blob: asset: http://asset.localhost http://tauri.localhost https://tauri.localhost https://cdn.jsdelivr.net https://fonts.googleapis.com https://cdnjs.cloudflare.com",
+        "font-src": "'self' blob: data: asset: http://asset.localhost http://tauri.localhost https://tauri.localhost tauri: https://assets.ankio.net https://db.onlinewebfonts.com https://cdn.jsdelivr.net https://fonts.gstatic.com https://cdnjs.cloudflare.com",
         "frame-src": "'self' blob: asset: http://asset.localhost https://weread.qq.com",
         "script-src": "'self' 'unsafe-inline' 'unsafe-eval' data: blob: asset: http://asset.localhost"
       },

@@ -23,6 +23,15 @@ import { useCustomFontStore } from '@/store/customFontStore';
 import { getOSPlatform, isCJKEnv } from '@/utils/misc';
 import { getSysFontsList } from '@/utils/bridge';
 import { isCJKStr } from '@/utils/lang';
+import { eventDispatcher } from '@/utils/event';
+import { mountCustomFont } from '@/styles/fonts';
+import {
+  CLOUD_CJK_FONT_ALIASES,
+  downloadMoonFontFile,
+  fetchMoonFontCatalog,
+  findMoonFontForAlias,
+  isOnDemandCloudCJKFont,
+} from '@/services/fontStore/moonFontStore';
 import { isTauriAppPlatform } from '@/services/environment';
 import { useResetViewSettings } from '@/hooks/useResetSettings';
 import { saveViewSettings } from '@/helpers/settings';
@@ -103,7 +112,13 @@ const FontPanel: React.FC<SettingsPanelPanelProp> = ({ bookKey, onRegisterReset 
   const { envConfig, appService } = useEnv();
   const { getView, getViewSettings } = useReaderStore();
   const { settings, fontPanelView, setFontPanelView } = useSettingsStore();
-  const { fonts: allCustomFonts, getFontFamilies } = useCustomFontStore();
+  const {
+    fonts: allCustomFonts,
+    addFont,
+    loadFont,
+    saveCustomFonts,
+    getFontFamilies,
+  } = useCustomFontStore();
   const viewSettings = getViewSettings(bookKey) || settings.globalViewSettings;
   const view = getView(bookKey);
 
@@ -177,6 +192,88 @@ const FontPanel: React.FC<SettingsPanelPanelProp> = ({ bookKey, onRegisterReset 
 
   const handleManageCustomFonts = () => {
     setFontPanelView('custom-fonts');
+  };
+
+  const [downloadingCloudFont, setDownloadingCloudFont] = useState<string | null>(null);
+
+  const isCJKFontChoice = (font: string) =>
+    CJK_SERIF_FONTS.includes(font) || CJK_FONTS_PATTENS.test(font) || isCJKStr(font);
+
+  const resolveAndApplyFontChoice = async (font: string, target: 'serif' | 'cjk') => {
+    let resolvedFamily = font;
+    if (isOnDemandCloudCJKFont(font)) {
+      const aliasKeywords = (CLOUD_CJK_FONT_ALIASES[font] ?? [font]).map((k) => k.toLowerCase());
+      const installedMatch = allCustomFonts.find((f) => {
+        const hay = `${f.family || ''} ${f.name || ''}`.toLowerCase();
+        return aliasKeywords.some((kw) => hay.includes(kw));
+      });
+      if (installedMatch) {
+        resolvedFamily = installedMatch.family || installedMatch.name;
+      } else if (!downloadingCloudFont) {
+        setDownloadingCloudFont(font);
+        eventDispatcher.dispatch('toast', {
+          type: 'info',
+          message: `正在下载字体「${_(font)}」到本地离线缓存…`,
+        });
+        try {
+          const catalog = await fetchMoonFontCatalog();
+          const item = findMoonFontForAlias(font, catalog);
+          if (!item) {
+            throw new Error(`未在字体商店找到「${_(font)}」`);
+          }
+          const file = await downloadMoonFontFile(item);
+          const fontInfo = await appService?.importFont(file);
+          if (!fontInfo) {
+            throw new Error('本地导入字体失败');
+          }
+          const customFont = addFont(fontInfo.path, {
+            name: fontInfo.name,
+            family: fontInfo.family,
+            style: fontInfo.style,
+            weight: fontInfo.weight,
+            variable: fontInfo.variable,
+            contentId: fontInfo.contentId,
+            bundleDir: fontInfo.bundleDir,
+            byteSize: fontInfo.byteSize,
+          });
+          saveCustomFonts(envConfig);
+          if (customFont && !customFont.error) {
+            const loadedFont = await loadFont(envConfig, customFont.id);
+            mountCustomFont(document, loadedFont);
+            view?.renderer.getContents().forEach(({ doc }) => {
+              if (doc) mountCustomFont(doc, loadedFont);
+            });
+            resolvedFamily = loadedFont.family || loadedFont.name || font;
+          }
+          eventDispatcher.dispatch('toast', {
+            type: 'info',
+            message: `字体「${_(font)}」已离线缓存并生效`,
+          });
+        } catch (err) {
+          eventDispatcher.dispatch('toast', {
+            type: 'error',
+            message:
+              err instanceof Error
+                ? `下载字体失败：${err.message}`
+                : `无法下载字体「${_(font)}」，请在联网状态重试`,
+          });
+          setDownloadingCloudFont(null);
+          return;
+        } finally {
+          setDownloadingCloudFont(null);
+        }
+      }
+    }
+
+    if (target === 'serif') {
+      setSerifFont(resolvedFamily);
+      if (isCJKFontChoice(font)) {
+        setDefaultCJKFont(resolvedFamily);
+        setDefaultFont('Serif');
+      }
+    } else {
+      setDefaultCJKFont(resolvedFamily);
+    }
   };
 
   const handleBackToMain = () => {
@@ -386,7 +483,7 @@ const FontPanel: React.FC<SettingsPanelPanelProp> = ({ bookKey, onRegisterReset 
             ]}
             moreOptions={sysFonts}
             selected={serifFont}
-            onSelect={setSerifFont}
+            onSelect={(opt) => void resolveAndApplyFontChoice(opt, 'serif')}
             data-setting-id='settings.font.serifFont'
           />
           {ignorePublisherFontsRow('serif', _('Serif Font'))}
@@ -424,7 +521,7 @@ const FontPanel: React.FC<SettingsPanelPanelProp> = ({ bookKey, onRegisterReset 
             label={_('CJK Font')}
             options={CJKFonts}
             selected={defaultCJKFont}
-            onSelect={setDefaultCJKFont}
+            onSelect={(opt) => void resolveAndApplyFontChoice(opt, 'cjk')}
             data-setting-id='settings.font.cjkFont'
           />
         </BoxedList>

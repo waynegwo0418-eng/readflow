@@ -1,5 +1,6 @@
 export interface WeReadSession {
   cookie: string;
+  authMode?: 'cookie' | 'webview';
   vid?: string;
   userName?: string;
   verifiedAt: number;

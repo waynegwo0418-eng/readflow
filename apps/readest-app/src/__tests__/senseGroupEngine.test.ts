@@ -172,4 +172,46 @@ describe('senseGroupReflowTransformer — chapter HTML/XHTML preservation', () =
     // Heading must stay untouched
     expect(reparsed.querySelector('h1')?.getAttribute('data-rf-orig-para')).toBeNull();
   });
+
+  test('Chinese screenshot regression: never splits 改变 or leads with 的, and prevents narrow phone soft-wrap', () => {
+    const sent =
+      '获得更多捐赠的关键在于以故事为工具来改变人们的心智，提高他们的注意力和信任感，并以此来提升他们的慷慨程度。';
+    const chunks = segmentSenseGroupsDP(sent, 'balanced', 'zh-CN', 15);
+    expect(chunks.map((c) => c.text).join('')).toBe(sent);
+
+    for (const chunk of chunks) {
+      const t = chunk.text.trim();
+      expect(t.startsWith('的')).toBe(false);
+      expect(t.startsWith('变')).toBe(false);
+      expect(t.endsWith('改')).toBe(false);
+      const indentEm = chunk.indentLevel === 2 ? 2.1 : chunk.indentLevel === 1 ? 1.15 : 0;
+      expect(computeVisualWidth(t) + indentEm).toBeLessThanOrEqual(16.0);
+    }
+  });
+
+  test('English VSTF reflows 9-word sentences even under Chinese userLocale and handles leaf <div> EPUBs', async () => {
+    const enSent = 'The brain releases oxytocin when we hear an engaging story about real people.';
+    const chunks = segmentSenseGroupsDP(enSent, 'balanced', 'en', 18);
+    expect(chunks.length).toBeGreaterThanOrEqual(2);
+    expect(chunks.map((c) => c.text).join('')).toBe(enSent);
+
+    const enHtml = `<?xml version="1.0" encoding="utf-8"?>
+<html xmlns="http://www.w3.org/1999/xhtml" lang="en">
+  <body>
+    <div class="calibre1">Stories shape how listeners understand complex ideas and feel genuine empathy toward strangers across the room.</div>
+  </body>
+</html>`;
+    const out = await senseGroupReflowTransformer.transform({
+      bookKey: 'en-test',
+      viewSettings: { reflowMode: 'cascade', cascadeRhythm: 'balanced' } as ViewSettings,
+      width: 390,
+      userLocale: 'zh-CN',
+      primaryLanguage: 'en',
+      isFixedLayout: false,
+      content: enHtml,
+      transformers: ['sense-group-reflow'],
+    });
+    expect(out).toContain('data-rf-lang="en"');
+    expect(out).toContain('class="rf-chunk"');
+  });
 });

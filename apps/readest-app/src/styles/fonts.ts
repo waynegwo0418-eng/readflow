@@ -1,5 +1,4 @@
 import environmentConfig, { isTauriAppPlatform } from '@/services/environment';
-import { getRuntimeConfig } from '@/services/runtimeConfig';
 import { isCJKEnv } from '@/utils/misc';
 import { getFilename } from '@/utils/path';
 import { md5Fingerprint } from '@/utils/md5';
@@ -37,43 +36,80 @@ const getAdditionalBasicFontLinks = () => `
     .join('&')}&display=swap" crossorigin="anonymous">
 `;
 
-// CJK bundles Readest serves itself. The default CDN only answers CORS for
-// readest.com origins, so a self-hosted deployment on a custom domain gets each
-// of these blocked unless it points FONT_BASE_URL at a host it controls (#5550).
-const hostedCJKFonts = [
-  'Huiwen-MinchoGBK',
-  'KingHwa_OldSong',
-  'Source Han Serif CN',
-  'GuanKiapTsingKhai-T',
-];
+const BUNDLED_LOCAL_CJK_FONT_DIRS = [
+  'lxgw-wenkai',
+  'noto-serif-sc',
+  'chillhuosong',
+  'zhuque-fangsong',
+] as const;
 
-const DEFAULT_FONT_BASE_URL = 'https://storage.readest.com/public/font/dist';
+let bundledLocalCJKCssCache: string | null = null;
+let bundledLocalCJKCssOrigin: string | null = null;
+let bundledLocalCJKCssPromise: Promise<string> | null = null;
 
-const getFontBaseUrl = () =>
-  (getRuntimeConfig()?.fontBaseUrl || DEFAULT_FONT_BASE_URL).replace(/\/+$/, '');
+export const rewriteBundledFontCss = (css: string, fontDirUrl: string): string => {
+  const base = fontDirUrl.replace(/\/+$/, '');
+  return css.replace(
+    /url\(\s*(['"]?)([^)'"]+)\1\s*\)/gi,
+    (full, quote: string, rawPath: string) => {
+      const trimmed = rawPath.trim();
+      if (
+        !trimmed ||
+        trimmed.startsWith('data:') ||
+        trimmed.startsWith('blob:') ||
+        trimmed.startsWith('http://') ||
+        trimmed.startsWith('https://') ||
+        trimmed.startsWith('/')
+      ) {
+        return full;
+      }
+      const cleanRel = trimmed.replace(/^\.\//, '');
+      return `url(${quote}${base}/${cleanRel}${quote})`;
+    },
+  );
+};
+
+export const loadBundledLocalCJKFontCss = async (): Promise<string> => {
+  if (typeof window === 'undefined' || typeof fetch !== 'function') return '';
+  const origin =
+    window.location?.origin && window.location.origin !== 'null' ? window.location.origin : '';
+  if (!origin.startsWith('http://') && !origin.startsWith('https://')) {
+    return '';
+  }
+  if (bundledLocalCJKCssCache !== null && bundledLocalCJKCssOrigin === origin) {
+    return bundledLocalCJKCssCache;
+  }
+  if (bundledLocalCJKCssPromise && bundledLocalCJKCssOrigin === origin) {
+    return bundledLocalCJKCssPromise;
+  }
+
+  bundledLocalCJKCssOrigin = origin;
+  bundledLocalCJKCssPromise = (async () => {
+    const chunks = await Promise.all(
+      BUNDLED_LOCAL_CJK_FONT_DIRS.map(async (dir) => {
+        try {
+          const dirUrl = `${origin}/fonts/${dir}`;
+          const res = await fetch(`${dirUrl}/result.css`);
+          if (!res.ok) return '';
+          const text = await res.text();
+          return rewriteBundledFontCss(text, dirUrl);
+        } catch {
+          return '';
+        }
+      }),
+    );
+    const combined = chunks.filter(Boolean).join('\n');
+    bundledLocalCJKCssCache = combined;
+    return combined;
+  })();
+
+  return bundledLocalCJKCssPromise;
+};
 
 const getAdditionalCJKFontLinks = () => {
-  const fontBaseUrl = getFontBaseUrl();
-  const localOrigin =
-    typeof window !== 'undefined' && window.location?.origin && window.location.origin !== 'null'
-      ? window.location.origin
-      : '';
-  const offlineLocalFonts = [
-    `${localOrigin}/fonts/lxgw-wenkai/result.css`,
-    `${localOrigin}/fonts/noto-serif-sc/result.css`,
-    `${localOrigin}/fonts/chillhuosong/result.css`,
-    `${localOrigin}/fonts/zhuque-fangsong/result.css`,
-  ];
   return `
-  ${offlineLocalFonts.map((href) => `<link rel="stylesheet" href="${href}" />`).join('\n  ')}
   <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/misans-webfont@1.0.4/misans-l3/misans-l3/result.min.css" crossorigin="anonymous" />
   <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/lxgw-wenkai-screen-web/1.520.0/lxgwwenkaigbscreen/result.css" crossorigin="anonymous" />
-  ${hostedCJKFonts
-    .map(
-      (family) =>
-        `<link rel='stylesheet' href='${fontBaseUrl}/${encodeURIComponent(family)}/result.css' crossorigin="anonymous" />`,
-    )
-    .join('\n  ')}
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?${cjkGoogleFonts
     .map(
       ({ family, weights }) =>
@@ -192,12 +228,25 @@ export const mountAdditionalFonts = async (document: Document, isCJK = false) =>
       const link = document.createElement('link');
       link.rel = child.getAttribute('rel') || '';
       link.href = child.getAttribute('href') || '';
-      link.crossOrigin = child.getAttribute('crossorigin') || '';
+      const crossOriginAttr = child.getAttribute('crossorigin');
+      if (crossOriginAttr !== null) {
+        link.crossOrigin = crossOriginAttr;
+      }
       keepGoogleFontsCssOffline(document, link);
 
       document.head.appendChild(link);
     }
   });
+
+  if (mountCJKFonts && !document.head.querySelector('style[data-rf-bundled-cjk="1"]')) {
+    const bundledCss = await loadBundledLocalCJKFontCss();
+    if (bundledCss) {
+      const bundledStyle = document.createElement('style');
+      bundledStyle.setAttribute('data-rf-bundled-cjk', '1');
+      bundledStyle.textContent = bundledCss;
+      document.head.appendChild(bundledStyle);
+    }
+  }
 };
 
 export type FontStyle = 'normal' | 'italic' | 'oblique';

@@ -1,10 +1,12 @@
 import type { Transformer } from './types';
 import {
   type CascadeRhythm,
+  detectParagraphScript,
   type ReflowMode,
   segmentSenseGroupsDP,
   splitSentencesBilingual,
 } from './senseGroupEngine';
+import { getOSPlatform } from '@/utils/misc';
 
 const NESTED_BLOCK_SELECTOR =
   'p, div, ul, ol, li, blockquote, table, pre, h1, h2, h3, h4, h5, h6, section, article, aside, figure';
@@ -165,8 +167,9 @@ function createSpan(doc: Document, ns: string | null, className: string): Elemen
 function shouldSkipParagraph(el: Element): boolean {
   if (el.closest(SKIP_ANCESTOR_SELECTOR)) return true;
   if (el.querySelector(NESTED_BLOCK_SELECTOR)) return true;
-  const plain = collectPlainText(el);
-  if (!plain.trim()) return true;
+  const plain = collectPlainText(el).trim();
+  if (!plain) return true;
+  if (el.tagName.toLowerCase() === 'div' && plain.length < 20) return true;
   return false;
 }
 
@@ -175,11 +178,12 @@ export function reflowChapterDocument(
   mode: ReflowMode,
   rhythm: CascadeRhythm,
   lang?: string,
+  viewportChars?: number,
 ): number {
   const root = doc.body || doc.documentElement;
   if (!root) return 0;
 
-  const candidates = Array.from(root.querySelectorAll('p, li'));
+  const candidates = Array.from(root.querySelectorAll('p, li, div'));
   let sentIdx = 0;
   let transformedParas = 0;
 
@@ -187,7 +191,8 @@ export function reflowChapterDocument(
     if (shouldSkipParagraph(el)) continue;
 
     const plainText = collectPlainText(el);
-    const sentences = splitSentencesBilingual(plainText, lang);
+    const scriptLang = detectParagraphScript(plainText, lang);
+    const sentences = splitSentencesBilingual(plainText, scriptLang);
     if (sentences.length === 0) continue;
 
     const snapshot = el.cloneNode(true) as Element;
@@ -202,7 +207,7 @@ export function reflowChapterDocument(
       if (mode === 'sentence') {
         sliceNodeInto(doc, snapshot, 0, sSpan.start, sSpan.end, seenIds, sentEl);
       } else {
-        const chunks = segmentSenseGroupsDP(sSpan.text, rhythm, lang);
+        const chunks = segmentSenseGroupsDP(sSpan.text, rhythm, scriptLang, viewportChars);
         for (const chunk of chunks) {
           const chunkEl = createSpan(doc, ns, 'rf-chunk');
           chunkEl.setAttribute('data-rf-indent', String(chunk.indentLevel));
@@ -229,12 +234,36 @@ export function reflowChapterDocument(
     if (frag.childNodes.length > 0) {
       el.textContent = '';
       el.setAttribute('data-rf-orig-para', '1');
+      el.setAttribute('data-rf-lang', scriptLang);
       el.appendChild(frag);
       transformedParas++;
     }
   }
 
   return transformedParas;
+}
+
+export function estimateViewportChars(
+  ctxWidth?: number,
+  fontSizePx = 16,
+  marginLeftPx = 16,
+  marginRightPx = 16,
+  zoomLevel = 100,
+  gapPercent = 5,
+  maxColumnCount = 2,
+): number | undefined {
+  if (!ctxWidth || ctxWidth <= 0) return undefined;
+  const isMobile = ['ios', 'android'].includes(getOSPlatform()) || ctxWidth <= 640;
+  const fontScale = isMobile ? 1.25 : 1;
+  const zoomScale = (zoomLevel || 100) / 100;
+  const effectiveFontPx = Math.max(10, fontSizePx * fontScale * zoomScale);
+  const cols = ctxWidth >= 800 && maxColumnCount > 1 ? 2 : 1;
+  const gapPx = (ctxWidth * (gapPercent || 0)) / 100;
+  const colWidth =
+    cols === 2
+      ? Math.max(200, (ctxWidth - gapPx - marginLeftPx - marginRightPx) / 2)
+      : Math.max(180, ctxWidth - marginLeftPx - marginRightPx);
+  return Math.max(8, colWidth / effectiveFontPx);
 }
 
 export const senseGroupReflowTransformer: Transformer = {
@@ -247,7 +276,16 @@ export const senseGroupReflowTransformer: Transformer = {
     }
 
     const rhythm: CascadeRhythm = ctx.viewSettings.cascadeRhythm || 'balanced';
-    const lang = ctx.primaryLanguage || ctx.userLocale;
+    const lang = ctx.primaryLanguage;
+    const viewportChars = estimateViewportChars(
+      ctx.width,
+      ctx.viewSettings.defaultFontSize,
+      ctx.viewSettings.marginLeftPx,
+      ctx.viewSettings.marginRightPx,
+      ctx.viewSettings.zoomLevel,
+      ctx.viewSettings.gapPercent,
+      ctx.viewSettings.maxColumnCount,
+    );
 
     const isXhtml =
       /^\s*<\?xml\b/i.test(ctx.content) ||
@@ -260,7 +298,7 @@ export const senseGroupReflowTransformer: Transformer = {
       doc = parser.parseFromString(ctx.content, 'text/html');
     }
 
-    const changed = reflowChapterDocument(doc, mode, rhythm, lang);
+    const changed = reflowChapterDocument(doc, mode, rhythm, lang, viewportChars);
     if (changed === 0) {
       return ctx.content;
     }

@@ -1058,17 +1058,26 @@ export const getSenseGroupStyles = (viewSettings: ViewSettings): string => {
   return `
   [data-rf-orig-para="1"] {
     position: relative;
-    margin-block-start: 1.45em !important;
-    margin-block-end: 0.25em !important;
+    margin-block-start: 1.05em !important;
+    margin-block-end: 0.2em !important;
     text-indent: 0 !important;
   }
   .rf-sent {
     display: block;
-    margin-block-end: 0.48em;
+    margin-block-end: 0.58em;
     text-indent: 0 !important;
   }
   .rf-chunk {
     display: block;
+    margin-block-end: 0.14em;
+    break-inside: avoid;
+    page-break-inside: avoid;
+    text-align: start !important;
+    hyphens: none !important;
+    -webkit-hyphens: none !important;
+  }
+  .rf-chunk:last-child {
+    margin-block-end: 0;
   }${indentRules}${paraMarkerRules}
   `;
 };
