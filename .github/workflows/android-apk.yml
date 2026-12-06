@@ -91,8 +91,6 @@ jobs:
           pnpm tauri android init
           pnpm tauri icon ../../data/icons/readest-book.png
           git checkout .
-          # Remove stub MainActivity generated under com/readflow so tracked com/bilingify/readest/MainActivity.kt is sole entry
-          rm -rf src-tauri/gen/android/app/src/main/java/com/readflow
 
           KS_PATH="$RUNNER_TEMP/readflow.jks"
           if [ -n "$ANDROID_KEY_BASE64" ]; then
