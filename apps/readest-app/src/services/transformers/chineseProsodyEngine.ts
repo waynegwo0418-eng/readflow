@@ -1,784 +1,715 @@
 /**
- * Authoritative Chinese Clause-First Sense-Group Engine
+ * ReadFlow-v1.5 Chinese Semantic Breath Cascade Engine (1:1 Port)
  *
- * Designed specifically for Modern Chinese paratactic (意合) & Topic-Comment prose:
- * 1. Clause-First Preservation: Natural Chinese punctuation clauses (，；：——) stay intact
- *    whenever they fit the rhythm preset and device line width.
- * 2. Syntactic Dependency Coalescing: Strictly protects 的/地/得/之 noun phrases on BOTH
- *    sides, locks derivative suffixes (度/性/化/所/感), forbids conjunctions (和/与/以及/并)
- *    from dangling at line-end, and binds prepositional/numeral frames cleanly.
- * 3. Semantic Tree Indentation: Strong breaks & discourse turn markers rebound to 0; sibling
- *    comma clauses stay aligned at 1; only internal sub-splits and extending conjunctions
- *    step inward to 2 — with compact 0.85em / 1.6em visual indentation.
+ * Ported directly from ReadFlow-v1.5 (`src/core/nlp/breath-cascade.ts` & `punct-utils.ts`):
+ * 1. Invisible-character & punctuation normalization (`\u200B`, `\uFEFF`, `\u2060`, etc.)
+ * 2. Clause punctuation segmentation with quote/parenthesis/title depth protection,
+ *    short lead-in forward merging (`<= 4.8`), and short comma-clause coalescing (`<= 14.5`).
+ * 3. Three-pass atomic token gluing (brackets/titles/short quotes, year-parentheses &
+ *    numeral+unit, consecutive non-pivot single CJK characters) so proper nouns & compounds
+ *    are never torn apart.
+ * 4. Strict midpoint-balanced grammar pivot gate (`PIVOT_BEFORE` / `、` / `PIVOT_AFTER`)
+ *    with hard `>= 5` visual char bounds; keeps phrases whole if no legal pivot exists.
+ * 5. Calm `0 -> 1 -> 2` visual cascade indentation shelf (`level 0` sentence start,
+ *    `level 1` punctuation clauses, `level 2` syntax sub-splits).
  *
  * Zero regex lookbehinds for Safari <16.4 compatibility.
  */
 
 import type { CascadeRhythm, SenseGroupChunk } from './senseGroupEngine';
 
-export interface ChineseRhythmPreset {
-  id: CascadeRhythm;
-  clauseSplitThreshold: number;
-  targetMin: number;
-  targetMax: number;
-  hardMax: number;
-  mergeShortClausesMax: number;
+export type CascadeSplitStrategy = 'syntax' | 'punctuation';
+
+export interface BreathLine {
+  text: string;
+  start: number;
+  end: number;
+  level: 0 | 1 | 2;
 }
 
-export const CHINESE_RHYTHM_PRESETS: Record<CascadeRhythm, ChineseRhythmPreset> = {
-  balanced: {
-    id: 'balanced',
-    clauseSplitThreshold: 14,
-    targetMin: 7,
-    targetMax: 13,
-    hardMax: 15,
-    mergeShortClausesMax: 0,
-  },
-  relaxed: {
-    id: 'relaxed',
-    clauseSplitThreshold: 18,
-    targetMin: 9,
-    targetMax: 16,
-    hardMax: 19,
-    mergeShortClausesMax: 0,
-  },
-  wide: {
-    id: 'wide',
-    clauseSplitThreshold: 24,
-    targetMin: 13,
-    targetMax: 22,
-    hardMax: 25,
-    mergeShortClausesMax: 15,
-  },
-  expansive: {
-    id: 'expansive',
-    clauseSplitThreshold: 32,
-    targetMin: 18,
-    targetMax: 30,
-    hardMax: 34,
-    mergeShortClausesMax: 22,
-  },
+export interface BreathCascadeOptions {
+  maxVisualLen?: number;
+  strategy?: CascadeSplitStrategy;
+}
+
+export const CHINESE_RHYTHM_CAPS: Record<CascadeRhythm, number> = {
+  balanced: 19,
+  relaxed: 23,
+  wide: 28,
+  expansive: 35,
 };
 
-interface PunctClause {
-  start: number;
-  end: number;
-  text: string;
-  width: number;
-  endsWithStrongBreak: boolean;
-  endsWithCommaBreak: boolean;
-  isStrongTurnHead: boolean;
-  isExtendingHead: boolean;
-}
+// All common invisible control / zero-width / soft-hyphen chars that JS `\s` / `.trim()` leave intact
+const INVISIBLE_CHARS_RE = /[\u200B-\u200F\u2028-\u202F\u2060-\u206F\uFEFF\u00AD\u034F]/g;
+const SINGLE_INVISIBLE_CHAR_RE = /[\u200B-\u200F\u2028-\u202F\u2060-\u206F\uFEFF\u00AD\u034F]/;
 
-interface ProsodyUnit {
-  start: number;
-  end: number;
-  text: string;
-  trimmed: string;
-  clean: string;
-  width: number;
-  charCount: number;
-  endsWithPunct: boolean;
-  endsWithDe: boolean;
-  isPostCliticOrSuffix: boolean;
-  isPreGlue: boolean;
-  isConjunctionOpener: boolean;
-  isPhraseOpener: boolean;
-  startsWithClosingPunct: boolean;
-  endsWithOpeningPunct: boolean;
-  isCitation: boolean;
-}
+export const CLOSING_OR_TERMINAL_CHAR_RE = /[”’」』）)》】"'＂＇〞〟‟﹂﹄。．｡！？!?，,、；;：:…]/;
 
-const CJK_CHAR_RE = /[\u4e00-\u9fff\u3400-\u4dbf\uf900-\ufaff]/;
-const CJK_FULL_PUNCT = new Set('，。！？；：、（）《》「」『』“”’‘—…·【】〔〕〈〉'.split(''));
-const CLOSING_PUNCT = new Set('，。！？；：、,.!?;:”’」』）)]》】〕〉…—~～'.split(''));
-const OPENING_PUNCT = new Set('“‘「『（([《【〔〈'.split(''));
-const STRONG_BREAK_CHARS = new Set(['；', ';', '：', ':', '—']);
-const COMMA_BREAK_CHARS = new Set(['，', ',']);
-const NON_EXTENDING_LIST_SEP = new Set(['、']);
+const CLOSING_PUNCT =
+  /^(?:[”’"'』」》】）\]\)。！？!?；;：:，,、…—]+|\[\d{1,3}\]|【\d{1,3}】|[①-⑳㉑-㉟])/;
+const TRAILING_PUNCT_ONLY =
+  /^(?:[”’"'』」》】）\]\)。！？!?；;：:，,、…—\s]|\[\d{1,3}\]|【\d{1,3}】|[①-⑳㉑-㉟])+$/;
+const SINGLE_CJK_RE = /^[\u4e00-\u9fff]$/;
+const NUM_PREFIX_RE = /^(?:[0-9]+(?:\.[0-9]+)?|[一二三四五六七八九十百千万亿两几每第]+)$/;
+const NUM_UNIT_RE =
+  /^(?:年|月|日|天|岁|次|个|条|件|位|名|人|回|章|节|卷|本|页|层|步|分|秒|元|两|里|丈|尺|寸|斤|世纪|年代|元年|余|多)$/;
 
-// Post-clitics & derivative suffixes that MUST stay glued to the preceding word
-const CN_POST_CLITICS = new Set(
-  '的 地 得 之 了 着 过 们 等 中 上 下 里 内 外 前 后 时 吗 呢 吧 啊 呀 哇 啦 去'.split(' '),
-);
-const CN_DERIV_SUFFIXES = new Set(
-  '度 性 化 者 员 所 感 力 率 观 法 学 式 体 品 型 器 室'.split(' '),
-);
-const CN_CLASSIFIERS = new Set(
-  '个 位 名 条 张 件 本 页 句 段 章 种 次 遍 回 天 年 岁 月 周 小 时 分 秒 米 克 斤 元 块 项'.split(
-    ' ',
-  ),
-);
-
-// Words that must NOT trail at line-end because they tightly introduce the following constituent
-const CN_PRE_GLUE = new Set([
-  '在',
+/**
+ * High-confidence Chinese syntactic pivots (breaking BEFORE these aligns with natural
+ * subject-predicate / adverbial pauses while strictly avoiding proper-noun tearing).
+ */
+const PIVOT_BEFORE = new Set([
+  '是',
+  '就是',
+  '正是',
+  '不是',
+  '也是',
+  '却是',
+  '便是',
+  '还是',
+  '都是',
+  '乃是',
   '把',
   '被',
   '将',
-  '为',
   '向',
   '从',
-  '以',
   '对',
-  '让',
-  '使',
-  '令',
+  '对于',
   '给',
+  '为',
+  '为了',
+  '由于',
+  '关于',
+  '按照',
+  '通过',
+  '在',
   '于',
-  '由',
-  '按',
-  '某',
-  '该',
-  '这',
-  '那',
-  '各',
-  '每',
-  '其',
-  '本',
-  '此',
-  '不',
-  '没',
-  '没有',
-  '别',
-  '未',
-  '很',
-  '更',
-  '最',
-  '太',
-  '非常',
-  '更加',
-  '极其',
-  '仅仅',
-  '只',
-  '已经',
-  '可以',
-  '能够',
-  '某项',
-  '某种',
-  '一些',
-  '这些',
-  '那些',
-  '多少',
-]);
-
-// Conjunctions that MUST lead the next chunk rather than trailing at the previous chunk's end
-const CN_CONJ_OPENERS = new Set([
-  '和',
   '与',
-  '及',
-  '以及',
-  '或',
-  '或者',
-  '并',
-  '并且',
-  '并以此',
+  '同',
+  '跟',
   '而',
   '而且',
-  '从而',
-  '以便',
-  '以免',
+  '并',
+  '并且',
+  '却',
+  '就',
+  '才',
+  '便',
+  '也',
+  '都',
+  '还',
+  '又',
+  '再',
+  '甚至',
+  '或者',
+  '还是',
   '但',
   '但是',
-  '然而',
   '不过',
-  '相反',
-  '却',
-  '因此',
+  '然而',
+  '可是',
+  '只是',
   '所以',
+  '因此',
   '于是',
-]);
-
-// High-value Chinese syntactic phrase openers inside long non-punctuated clauses
-const CN_PHRASE_OPENERS = new Set([
-  '在于',
-  '通过',
-  '为了',
-  '关于',
-  '对于',
-  '按照',
-  '根据',
-  '沿着',
-  '除了',
-  '相比',
-  '相比于',
-  '往年',
+  '因为',
   '如果',
   '只要',
-  '即使',
-  '即便',
   '虽然',
+  '即使',
+  '无论',
   '尽管',
-  '甚至',
-  '同时',
+  '可以',
+  '能够',
+  '应该',
+  '必须',
+  '需要',
+  '已经',
+  '正在',
+  '终于',
+  '立刻',
+  '突然',
+  '逐渐',
+  '开始',
+  '继续',
+  '准备',
+  '决定',
+  '试图',
+  '企图',
+  '正式',
+  '连忙',
+  '赶紧',
+  '觉得',
+  '认为',
+  '希望',
+  '发现',
+  '知道',
+  '以为',
+  '相信',
+  '明白',
+  '记得',
+  '看到',
+  '听到',
+  '感到',
+  '问道',
+  '说道',
+  '告诉',
+  '决定',
+  '那些',
+  '这些',
+  '那个',
+  '这个',
+  '这样',
+  '那样',
+  '所有',
+  '一切',
 ]);
 
-// Discourse turn markers that reset clause indentation back to 0
-const CN_TURN_REBOUND_PREFIXES = [
-  '但是',
-  '然而',
-  '相反',
-  '不过',
-  '于是',
-  '因此',
-  '所以',
-  '另一方面',
-  '其实',
-  '事实上',
-  '同时',
-  '总而言之',
-  '但',
-];
+/** Function particles safe to break AFTER when separating long modifiers from heads. */
+const PIVOT_AFTER = new Set(['的', '地', '得', '了', '着', '过', '时', '后', '中', '里']);
 
-const CN_EXTENDING_PREFIXES = [
-  '并以此',
-  '并且',
-  '而且',
-  '以及',
-  '从而',
-  '以便',
-  '以免',
-  '甚至',
-  '并',
-];
+/** Discourse reset markers (never coalesced backward into the preceding clause). */
+const CLAUSE_RESET_RE =
+  /^(?:但是|可是|然而|不过|但|却|所以|因此|于是|因而|其实|事实上|而且|并且|此外|另外|同时|因为|由于|如果|假如|要是|只要|虽然|尽管|即使|哪怕|我觉得|我认为|我希望|我以为|我想|他说|她说|换句话说|也就是说|总之|归根结底)/;
 
-const isCitationChunk = (text: string): boolean => {
-  const s = text.trim();
-  if (!s) return false;
-  if (/^\[[0-9a-zA-Z]{1,4}\]$/.test(s)) return true;
-  if (/^\([0-9]{1,3}\)$/.test(s)) return true;
-  if (/^[\u2460-\u2473]$/.test(s)) return true;
-  if (/^[¹²³⁴⁵⁶⁷⁸⁹⁰]+$/.test(s)) return true;
-  return false;
-};
+interface WordSegment {
+  text: string;
+  start: number;
+  end: number;
+  atomic?: boolean;
+}
 
-const computeWidth = (text: string): number => {
-  let width = 0;
-  for (let i = 0; i < text.length; i++) {
-    const code = text.charCodeAt(i);
-    const ch = text[i]!;
-    if (ch === ' ' || ch === '\t' || ch === '\n' || ch === '\r') {
-      width += 0.35;
-    } else if (code >= 0x21 && code <= 0x7e) {
-      width += 0.52;
-    } else if (CJK_FULL_PUNCT.has(ch)) {
-      width += 0.85;
-    } else {
-      width += 1.0;
+let cachedSegmenter: Intl.Segmenter | null | undefined;
+
+export function stripInvisibleChars(str: string): string {
+  return str.replace(INVISIBLE_CHARS_RE, '');
+}
+
+export function normalizeChineseText(str: string): string {
+  return stripInvisibleChars(str)
+    .replace(/\s+/g, ' ')
+    .replace(/\s+([。．｡！？!?；;，,、：:”’」』）)》】"'＂＇〞〟‟﹂﹄])/g, '$1')
+    .replace(/([“‘「『（(《【〝﹁﹃])\s+/g, '$1')
+    .trim();
+}
+
+function getZhSegmenter(): Intl.Segmenter | null {
+  if (cachedSegmenter !== undefined) return cachedSegmenter;
+  try {
+    if (typeof Intl !== 'undefined' && typeof Intl.Segmenter === 'function') {
+      cachedSegmenter = new Intl.Segmenter('zh-CN', { granularity: 'word' });
+      return cachedSegmenter;
     }
+  } catch {
+    // fallback below
   }
-  return width;
-};
+  cachedSegmenter = null;
+  return null;
+}
 
-const isSingleCJKChar = (s: string): boolean => s.length === 1 && CJK_CHAR_RE.test(s);
+function segmentWords(clause: string): WordSegment[] {
+  const seg = getZhSegmenter();
+  if (seg) {
+    const out: WordSegment[] = [];
+    for (const part of seg.segment(clause)) {
+      out.push({
+        text: part.segment,
+        start: part.index,
+        end: part.index + part.segment.length,
+      });
+    }
+    return out;
+  }
 
-function getLineCapForIndent(indent: 0 | 1 | 2, presetCap: number, safeViewport: number): number {
-  if (!Number.isFinite(safeViewport)) return presetCap;
-  const indentEm = indent === 2 ? 1.6 : indent === 1 ? 0.85 : 0;
-  return Math.max(7.5, Math.min(presetCap, safeViewport - indentEm - 0.35));
+  const out: WordSegment[] = [];
+  const re = /[A-Za-z0-9]+(?:[.'-][A-Za-z0-9]+)*|[\u4e00-\u9fff]+|[^\u4e00-\u9fffA-Za-z0-9]/g;
+  let m: RegExpExecArray | null;
+  while ((m = re.exec(clause)) !== null) {
+    out.push({ text: m[0], start: m.index, end: m.index + m[0].length });
+  }
+  return out;
 }
 
 /**
- * Stage 1: Split sentence by authoritative Chinese clause punctuation (，；：——),
- * preserving closing quotes/citations on the left clause and optionally merging
- * ultra-short comma clauses under wide/expansive rhythms.
+ * 3-pass atomic token gluing layer:
+ * 1. Lock brackets (...) / （...） / 《...》 / 【...】 and short quotes “...” (<= 14 chars).
+ * 2. Glue adjacent year-parentheses & numeral + classifier/time-unit expressions.
+ * 3. Glue consecutive non-pivot single CJK characters (preventing proper-noun/compound splits).
  */
-function splitIntoPunctClauses(
-  sentence: string,
-  preset: ChineseRhythmPreset,
-  safeViewport: number,
-): PunctClause[] {
-  const raw: Array<{ start: number; end: number; strong: boolean; comma: boolean }> = [];
-  let start = 0;
+function glueAtomicTokens(rawWords: WordSegment[]): WordSegment[] {
+  if (rawWords.length <= 1) return rawWords;
 
-  for (let i = 0; i < sentence.length; i++) {
-    const ch = sentence[i]!;
-    const isDash = ch === '—' && sentence[i + 1] === '—';
-    const isStrong = STRONG_BREAK_CHARS.has(ch) || isDash;
-    const isComma = COMMA_BREAK_CHARS.has(ch);
-    if (!isStrong && !isComma) continue;
-    if (NON_EXTENDING_LIST_SEP.has(ch)) continue;
-
-    // Skip ASCII comma inside numbers like 1,000
-    if (
-      ch === ',' &&
-      i > 0 &&
-      /[0-9]/.test(sentence[i - 1]!) &&
-      /[0-9]/.test(sentence[i + 1] || '')
-    ) {
-      continue;
-    }
-
-    let j = isDash ? i + 2 : i + 1;
-    // Absorb trailing closing quotes, brackets, inline citations, and whitespace
-    while (j < sentence.length) {
-      const next = sentence[j]!;
-      if (/[”’」』）)\]>》\s]/.test(next)) {
-        j++;
-        continue;
-      }
-      if (next === '[' || next === '(') {
-        const rest = sentence.slice(j);
-        const m = rest.match(/^(\[[0-9a-zA-Z]{1,4}\]|\([0-9]{1,3}\))/);
-        if (m && m[1]) {
-          j += m[1].length;
-          continue;
-        }
-      }
-      break;
-    }
-
-    if (j > start) {
-      raw.push({ start, end: j, strong: isStrong, comma: isComma });
-      start = j;
-      i = j - 1;
-    }
-  }
-
-  if (start < sentence.length) {
-    raw.push({ start, end: sentence.length, strong: false, comma: false });
-  }
-
-  const makeClause = (s: number, e: number, strong: boolean, comma: boolean): PunctClause => {
-    const text = sentence.slice(s, e);
-    const cleanHead = text.trimStart().replace(/^[“‘「『《（([【]+/, '');
-    return {
-      start: s,
-      end: e,
-      text,
-      width: computeWidth(text.trim()),
-      endsWithStrongBreak: strong,
-      endsWithCommaBreak: comma,
-      isStrongTurnHead: CN_TURN_REBOUND_PREFIXES.some((p) => cleanHead.startsWith(p)),
-      isExtendingHead: CN_EXTENDING_PREFIXES.some((p) => cleanHead.startsWith(p)),
-    };
+  const closeMap: Record<string, string> = {
+    '（': '）',
+    '(': ')',
+    '《': '》',
+    '【': '】',
+    '“': '”',
+    '『': '』',
+    '「': '」',
   };
 
-  let clauses = raw
-    .filter((r) => sentence.slice(r.start, r.end).trim().length > 0)
-    .map((r) => makeClause(r.start, r.end, r.strong, r.comma));
+  // Pass 1: brackets, book titles, and short quotes
+  const bracketGlued: WordSegment[] = [];
+  let i = 0;
+  while (i < rawWords.length) {
+    const cur = rawWords[i]!;
+    const ch = cur.text;
+    const expectedClose = closeMap[ch];
 
-  // Optional gentle coalescing of tiny comma clauses for wide/expansive presets
-  if (preset.mergeShortClausesMax > 0 && clauses.length > 1) {
-    const merged: PunctClause[] = [];
-    const maxMergeCap = Number.isFinite(safeViewport)
-      ? Math.min(preset.mergeShortClausesMax, safeViewport - 1.2)
-      : preset.mergeShortClausesMax;
-
-    for (const c of clauses) {
-      if (merged.length === 0) {
-        merged.push(c);
-        continue;
-      }
-      const prev = merged[merged.length - 1]!;
-      const combWidth = computeWidth(sentence.slice(prev.start, c.end).trim());
-      if (
-        !prev.endsWithStrongBreak &&
-        !c.isStrongTurnHead &&
-        combWidth <= maxMergeCap &&
-        prev.width <= 9
-      ) {
-        merged[merged.length - 1] = makeClause(
-          prev.start,
-          c.end,
-          c.endsWithStrongBreak,
-          c.endsWithCommaBreak,
-        );
-      } else {
-        merged.push(c);
-      }
-    }
-    clauses = merged;
-  }
-
-  return clauses;
-}
-
-/**
- * Tokenize a single oversized clause with Chinese dependency coalescing.
- */
-function tokenizeClauseDependencyUnits(clause: string, maxCap: number): ProsodyUnit[] {
-  const raw: Array<{ start: number; end: number; text: string }> = [];
-
-  if (typeof Intl !== 'undefined' && typeof Intl.Segmenter === 'function') {
-    const wordSeg = new Intl.Segmenter('zh-CN', { granularity: 'word' });
-    for (const seg of wordSeg.segment(clause)) {
-      if (seg.segment) {
-        raw.push({ start: seg.index, end: seg.index + seg.segment.length, text: seg.segment });
-      }
-    }
-  } else {
-    for (let i = 0; i < clause.length; i++) {
-      raw.push({ start: i, end: i + 1, text: clause[i]! });
-    }
-  }
-
-  // Pass 1: absorb whitespace onto preceding token
-  const noWs: Array<{ start: number; end: number; text: string }> = [];
-  for (const r of raw) {
-    if (!r.text.trim()) {
-      if (noWs.length > 0) {
-        const prev = noWs[noWs.length - 1]!;
-        prev.end = r.end;
-        prev.text = clause.slice(prev.start, prev.end);
-      }
-      continue;
-    }
-    if (noWs.length === 0 && r.start > 0) {
-      noWs.push({ start: 0, end: r.end, text: clause.slice(0, r.end) });
-    } else {
-      noWs.push({ ...r });
-    }
-  }
-
-  // Pass 2: fuse citations, decimals, paired titles, classifiers, post-clitics, derivative suffixes, closing/opening punct
-  const pass2: Array<{ start: number; end: number; text: string }> = [];
-  for (let i = 0; i < noWs.length; i++) {
-    const cur = noWs[i]!;
-    const trimmed = cur.text.trim();
-
-    // Citation [1], (1)
-    if (
-      (trimmed === '[' || trimmed === '(') &&
-      i + 2 < noWs.length &&
-      /^[0-9a-zA-Z]{1,4}$/.test(noWs[i + 1]!.text.trim()) &&
-      (noWs[i + 2]!.text.trim() === ']' || noWs[i + 2]!.text.trim() === ')')
-    ) {
-      const end = noWs[i + 2]!.end;
-      const comb = { start: cur.start, end, text: clause.slice(cur.start, end) };
-      if (pass2.length > 0 && isCitationChunk(comb.text)) {
-        const prev = pass2[pass2.length - 1]!;
-        prev.end = comb.end;
-        prev.text = clause.slice(prev.start, prev.end);
-      } else {
-        pass2.push(comb);
-      }
-      i += 2;
-      continue;
-    }
-
-    // Paired book title 《...》 or short “...”
-    if (trimmed === '《' || trimmed === '“') {
-      const closer = trimmed === '《' ? '》' : '”';
-      let matchIdx = -1;
-      for (let j = i + 1; j < noWs.length; j++) {
-        if (noWs[j]!.text.trim() === closer) {
-          matchIdx = j;
+    if (expectedClose) {
+      let j = i + 1;
+      let accText = cur.text;
+      let foundClose = false;
+      const isQuote = ch === '“' || ch === '『' || ch === '「';
+      while (j < rawWords.length) {
+        accText += rawWords[j]!.text;
+        if (rawWords[j]!.text.includes(expectedClose)) {
+          foundClose = true;
           break;
         }
+        if (isQuote && accText.length > 14) break;
+        j++;
       }
-      if (matchIdx > i) {
-        const spanText = clause.slice(cur.start, noWs[matchIdx]!.end);
-        if (computeWidth(spanText) <= maxCap * 0.7) {
-          pass2.push({ start: cur.start, end: noWs[matchIdx]!.end, text: spanText });
-          i = matchIdx;
-          continue;
-        }
-      }
-    }
-
-    // Decimal or · middot name like 保罗·扎克 (absorb full surname after ·)
-    if (pass2.length > 0 && (trimmed === '.' || trimmed === '·') && i + 1 < noWs.length) {
-      const prev = pass2[pass2.length - 1]!;
-      let endIdx = i + 1;
-      if (trimmed === '·') {
-        while (
-          endIdx + 1 < noWs.length &&
-          noWs[endIdx]!.text.trim().length <= 1 &&
-          !CLOSING_PUNCT.has(noWs[endIdx + 1]!.text.trim()) &&
-          !CN_POST_CLITICS.has(noWs[endIdx + 1]!.text.trim()) &&
-          clause.slice(prev.start, noWs[endIdx + 1]!.end).length <= 8
-        ) {
-          endIdx += 1;
-        }
-      }
-      prev.end = noWs[endIdx]!.end;
-      prev.text = clause.slice(prev.start, prev.end);
-      i = endIdx;
-      continue;
-    }
-
-    // Numeral + classifier
-    if (
-      pass2.length > 0 &&
-      trimmed.length === 1 &&
-      CN_CLASSIFIERS.has(trimmed) &&
-      /^[0-9一二三四五六七八九十百千万两几第]+$/.test(pass2[pass2.length - 1]!.text.trim())
-    ) {
-      const prev = pass2[pass2.length - 1]!;
-      prev.end = cur.end;
-      prev.text = clause.slice(prev.start, prev.end);
-      continue;
-    }
-
-    // Post-clitics & derivative suffixes ("的", "度", "性", "所", "们"...) ALWAYS attach left
-    if (pass2.length > 0 && (CN_POST_CLITICS.has(trimmed) || CN_DERIV_SUFFIXES.has(trimmed))) {
-      const prev = pass2[pass2.length - 1]!;
-      const prevLast = prev.text.trim().slice(-1);
-      if (!CLOSING_PUNCT.has(prevLast) && !OPENING_PUNCT.has(prevLast)) {
-        prev.end = cur.end;
-        prev.text = clause.slice(prev.start, prev.end);
+      if (foundClose && (!isQuote || accText.length <= 14)) {
+        bracketGlued.push({
+          text: accText,
+          start: cur.start,
+          end: rawWords[j]!.end,
+          atomic: true,
+        });
+        i = j + 1;
         continue;
       }
     }
 
-    // Closing punct / citation attaches left
-    if (
-      pass2.length > 0 &&
-      (CLOSING_PUNCT.has(trimmed) || isCitationChunk(trimmed) || /^[-']$/.test(trimmed))
-    ) {
-      const prev = pass2[pass2.length - 1]!;
-      prev.end = cur.end;
-      prev.text = clause.slice(prev.start, prev.end);
-      continue;
-    }
-
-    // Opening punct attaches right
-    if (OPENING_PUNCT.has(trimmed) && i + 1 < noWs.length) {
-      const next = noWs[i + 1]!;
-      pass2.push({
-        start: cur.start,
-        end: next.end,
-        text: clause.slice(cur.start, next.end),
-      });
-      i += 1;
-      continue;
-    }
-
-    pass2.push(cur);
+    bracketGlued.push({ ...cur });
+    i++;
   }
 
-  // Pass 3: Bind pre-glue prepositions/determiners & isolated 1-char prefixes cleanly forward
-  // Note: NEVER merge a CN_CONJ_OPENERS word ("并", "和", "以及") forward if it has 2+ chars or is '并' before verb?
-  // Wait: Keep '并' separate from verb ONLY as an opener; '并' stays with its OWN line as start!
-  const fused: Array<{ start: number; end: number; text: string }> = [];
-  for (let i = 0; i < pass2.length; i++) {
-    const cur = pass2[i]!;
-    const trimmed = cur.text.trim();
-    const lastCh = trimmed.slice(-1);
-    const hasEndPunct = CLOSING_PUNCT.has(lastCh);
-
-    // Repair 2-char prefix+single-char split (e.g. "来改" + "变")
-    if (
-      !hasEndPunct &&
-      i + 1 < pass2.length &&
-      isSingleCJKChar(pass2[i + 1]!.text.replace(/[，。！？；：、“”’‘（）《》,.!?;:]+$/g, '')) &&
-      trimmed.length === 2 &&
-      (CN_PRE_GLUE.has(trimmed[0]!) || trimmed[0] === '来' || trimmed[0] === '去')
-    ) {
-      const next = pass2[i + 1]!;
-      fused.push({ start: cur.start, end: next.end, text: clause.slice(cur.start, next.end) });
-      i += 1;
-      continue;
-    }
-
-    // Bind determiners / quantifiers / negation / short modifiers right (never break "没有 / 多少" or "某项 / 事业")
-    if (
-      !hasEndPunct &&
-      i + 1 < pass2.length &&
-      (CN_PRE_GLUE.has(trimmed) || trimmed.endsWith('没有')) &&
-      !CN_CONJ_OPENERS.has(trimmed)
-    ) {
-      const next = pass2[i + 1]!;
-      const merged = clause.slice(cur.start, next.end);
-      if (computeWidth(merged) <= maxCap * 0.72) {
-        pass2[i + 1] = { start: cur.start, end: next.end, text: merged };
+  // Pass 2: year parentheses + numeral-unit gluing
+  const numGlued: WordSegment[] = [];
+  for (const tok of bracketGlued) {
+    const prev = numGlued[numGlued.length - 1];
+    if (prev) {
+      if (/^[（(]\d{2,4}[)）]$/.test(tok.text)) {
+        prev.text += tok.text;
+        prev.end = tok.end;
+        prev.atomic = true;
+        continue;
+      }
+      if (
+        /[)）]$/.test(prev.text) &&
+        /^(?:[一二三四五六七八九十正腊冬春夏秋初]+[月日]?|\d+月)$/.test(tok.text)
+      ) {
+        prev.text += tok.text;
+        prev.end = tok.end;
+        prev.atomic = true;
+        continue;
+      }
+      if (NUM_PREFIX_RE.test(prev.text) && NUM_UNIT_RE.test(tok.text)) {
+        prev.text += tok.text;
+        prev.end = tok.end;
+        prev.atomic = true;
         continue;
       }
     }
+    numGlued.push({ ...tok });
+  }
 
-    // Protect "定语的 + 中心语" (e.g. "保罗·扎克的" + "研究所", "人们的" + "神经系统", "他们的" + "慷慨程度")
-    // when combined width is compact enough (<= 11 chars), keep it atomic so no split tears 的's noun phrase!
+  // Pass 3: glue consecutive non-pivot single CJK characters
+  const out: WordSegment[] = [];
+  const isSingleSolid = (s: string) =>
+    SINGLE_CJK_RE.test(s) && !PIVOT_BEFORE.has(s) && !PIVOT_AFTER.has(s);
+
+  for (const tok of numGlued) {
+    const prev = out[out.length - 1];
     if (
-      !hasEndPunct &&
-      i + 1 < pass2.length &&
-      (trimmed.endsWith('的') || trimmed.endsWith('之')) &&
-      trimmed.length <= 7
+      prev &&
+      !prev.atomic &&
+      !tok.atomic &&
+      isSingleSolid(tok.text) &&
+      (isSingleSolid(prev.text) ||
+        (prev.text.length <= 3 &&
+          /^[\u4e00-\u9fff]+$/.test(prev.text) &&
+          !PIVOT_BEFORE.has(prev.text) &&
+          !PIVOT_AFTER.has(prev.text)))
     ) {
-      const next = pass2[i + 1]!;
-      const merged = clause.slice(cur.start, next.end);
-      if (computeWidth(merged) <= Math.min(11, maxCap * 0.78)) {
-        pass2[i + 1] = { start: cur.start, end: next.end, text: merged };
-        continue;
-      }
+      prev.text += tok.text;
+      prev.end = tok.end;
+      continue;
     }
 
-    fused.push(cur);
+    out.push({ ...tok });
   }
 
-  return fused.map((u) => {
-    const trimmed = u.text.trim();
-    const lastChar = trimmed[trimmed.length - 1] || '';
-    const firstChar = trimmed[0] || '';
-    const clean = trimmed.replace(/[，。！？；：、,.!?;:”’」』）)]+$/g, '');
-    return {
-      start: u.start,
-      end: u.end,
-      text: u.text,
-      trimmed,
-      clean,
-      width: computeWidth(u.text),
-      charCount: clean.length,
-      endsWithPunct: CLOSING_PUNCT.has(lastChar),
-      endsWithDe: !CLOSING_PUNCT.has(lastChar) && /[的得地之]$/.test(clean),
-      isPostCliticOrSuffix: CN_POST_CLITICS.has(clean) || CN_DERIV_SUFFIXES.has(clean),
-      isPreGlue:
-        CN_PRE_GLUE.has(clean) || clean.endsWith('没有') || clean === '以' || clean === '为',
-      isConjunctionOpener: CN_CONJ_OPENERS.has(clean),
-      isPhraseOpener: CN_PHRASE_OPENERS.has(clean) || clean === '来' || clean.endsWith('已经'),
-      startsWithClosingPunct: CLOSING_PUNCT.has(firstChar) || isCitationChunk(trimmed),
-      endsWithOpeningPunct: OPENING_PUNCT.has(lastChar),
-      isCitation: isCitationChunk(trimmed),
-    };
-  });
-}
-
-function scoreIntraClauseBoundary(
-  tokens: ProsodyUnit[],
-  breakIdx: number,
-  leftWidth: number,
-): number {
-  const prev = tokens[breakIdx - 1]!;
-  const cur = tokens[breakIdx]!;
-
-  if (cur.startsWithClosingPunct || cur.isCitation || prev.endsWithOpeningPunct) {
-    return -10000;
-  }
-
-  let score = 0;
-
-  // Iron rules against tearing
-  if (prev.endsWithDe) score -= 240;
-  if (prev.isConjunctionOpener) score -= 260;
-  if (prev.isPreGlue) score -= 180;
-  if (cur.isPostCliticOrSuffix) score -= 240;
-  if (prev.charCount <= 1 || cur.charCount <= 1) {
-    // Allow '并' or '来' opener only when it leads a multi-char verb/phrase or is a real conj
-    if (!(cur.clean === '并' || cur.clean === '来' || cur.clean === '而')) {
-      score -= 130;
-    }
-  }
-
-  // Positive Chinese syntactic boundary rewards
-  if (cur.clean === '在于') {
-    score += leftWidth >= 4.5 ? 120 : 40;
-  } else if (cur.isConjunctionOpener) {
-    score += leftWidth >= 5.0 ? 115 : 25;
-  } else if (cur.clean === '来' || cur.clean.startsWith('已经')) {
-    score += leftWidth >= 5.0 ? 95 : -20;
-  } else if (cur.isPhraseOpener) {
-    score += leftWidth >= 4.5 ? 85 : 15;
-  }
-  if (prev.clean.endsWith('往年') || prev.clean.endsWith('方面')) {
-    score += 75;
-  }
-
-  // Penalize splitting right inside a tiny prefix
-  if (leftWidth < 5.0) {
-    score -= 60;
-  }
-
-  return score;
+  return out;
 }
 
 /**
- * Split one oversized punctuation clause into clean phrase sub-lines using DP.
+ * Visual character length (`v1.5` weightings: CJK/fullwidth = 1, whitespace = 0.35, ASCII = 0.55).
  */
-function splitLongChineseClause(
-  clauseText: string,
-  baseOffset: number,
-  firstLineCap: number,
-  contLineCap: number,
-  preset: ChineseRhythmPreset,
-): Array<{ start: number; end: number; isSubCont: boolean }> {
-  const tokens = tokenizeClauseDependencyUnits(clauseText, contLineCap);
-  const n = tokens.length;
-  if (n <= 1) {
-    return [{ start: baseOffset, end: baseOffset + clauseText.length, isSubCont: false }];
+function visualLength(s: string): number {
+  let len = 0;
+  for (const ch of s) {
+    if (/[\u4e00-\u9fff\u3000-\u303f\uff00-\uffef]/.test(ch)) len += 1;
+    else if (/\s/.test(ch)) len += 0.35;
+    else len += 0.55;
   }
+  return len;
+}
 
-  const prefixW: number[] = new Array(n + 1).fill(0);
-  for (let i = 0; i < n; i++) {
-    prefixW[i + 1] = prefixW[i]! + tokens[i]!.width;
-  }
+/**
+ * Step 1: Split by natural Chinese internal punctuation (`，；：——……`) while protecting
+ * quotes/parentheses, forward-merging short lead-ins (`<= 4.8`), and keeping short adjacent
+ * comma clauses together (`<= Math.min(14.5, maxVisualLen - 2)`).
+ */
+function splitByClausePunctuation(
+  text: string,
+  maxVisualLen: number,
+): Array<{ start: number; end: number }> {
+  const raw: Array<{ start: number; end: number }> = [];
+  let segStart = 0;
+  let quoteDepth = 0;
+  let parenDepth = 0;
+  let quoteStartIdx = -1;
 
-  const totalWidth = prefixW[n]!;
-  const idealFirst = Math.min(preset.targetMax, firstLineCap) * 0.82;
-  const idealCont = Math.min(preset.targetMax, contLineCap) * 0.8;
+  for (let i = 0; i < text.length; i++) {
+    const ch = text[i]!;
 
-  const INF = 1e12;
-  const dp = new Array<number>(n + 1).fill(INF);
-  const prevChoice = new Array<number>(n + 1).fill(-1);
-  const lineWidths = new Array<number>(n + 1).fill(0);
-  dp[0] = 0;
+    if (ch === '“' || ch === '『' || ch === '「') {
+      if (quoteDepth === 0) quoteStartIdx = i;
+      quoteDepth++;
+      continue;
+    }
+    if (ch === '”' || ch === '』' || ch === '」') {
+      quoteDepth = Math.max(0, quoteDepth - 1);
+      if (quoteDepth === 0) quoteStartIdx = -1;
+      continue;
+    }
+    if (ch === '（' || ch === '(' || ch === '《' || ch === '【') {
+      parenDepth++;
+      continue;
+    }
+    if (ch === '）' || ch === ')' || ch === '》' || ch === '】') {
+      parenDepth = Math.max(0, parenDepth - 1);
+      continue;
+    }
 
-  for (let j = 1; j <= n; j++) {
-    for (let i = j - 1; i >= 0; i--) {
-      if (dp[i]! >= INF) continue;
+    if (parenDepth > 0) continue;
 
-      const rawWidth = prefixW[j]! - prefixW[i]!;
-      const isSingle = j === i + 1;
-      const lineCap = i === 0 ? firstLineCap : contLineCap;
-      const effMin = Math.max(5.5, Math.min(preset.targetMin, lineCap - 2.5));
-      const ideal = i === 0 ? idealFirst : idealCont;
+    const insideShortQuote = quoteDepth > 0 && quoteStartIdx !== -1 && i - quoteStartIdx < 12;
+    if (insideShortQuote) continue;
 
-      if (j < n && rawWidth > lineCap && !isSingle) {
-        break;
-      }
-
-      const startBonus = i === 0 ? 0 : scoreIntraClauseBoundary(tokens, i, lineWidths[i]!);
-      if (startBonus <= -5000 && !isSingle) {
-        continue;
-      }
-
-      const isLast = j === n;
-      let widthCost = 0;
-      if (rawWidth > lineCap) {
-        widthCost = 800 + (rawWidth - lineCap) ** 2 * 60;
-      } else if (rawWidth < effMin) {
-        if (isLast) {
-          widthCost = (effMin - rawWidth) ** 2 * 1.1;
-          if (rawWidth < 4.5 && totalWidth > effMin + 2) {
-            widthCost += 260 + (4.5 - rawWidth) * 45;
-          }
-        } else {
-          widthCost = (effMin - rawWidth) ** 2 * 5.0;
-          if (rawWidth < 5.0) widthCost += 200;
+    let breakEnd = -1;
+    if (ch === '，' || ch === '；' || ch === '：') {
+      if (ch === '：' && i + 1 < text.length && /[“『「"']/.test(text[i + 1]!)) {
+        const prefixLen = visualLength(text.slice(segStart, i + 1));
+        if (prefixLen >= 8) {
+          breakEnd = i + 1;
         }
       } else {
-        widthCost = (rawWidth - ideal) ** 2 * 1.1;
+        breakEnd = i + 1;
       }
+    } else if ((ch === '—' && text[i + 1] === '—') || (ch === '…' && text[i + 1] === '…')) {
+      let j = i + 2;
+      while (j < text.length && text[j] === ch) j++;
+      breakEnd = j;
+      i = j - 1;
+    }
 
-      const endBreakCost = j < n ? -scoreIntraClauseBoundary(tokens, j, rawWidth) : 0;
-      const candidateCost = dp[i]! + widthCost + endBreakCost - (i > 0 ? startBonus * 0.3 : 0);
-
-      if (candidateCost < dp[j]!) {
-        dp[j] = candidateCost;
-        prevChoice[j] = i;
-        lineWidths[j] = rawWidth;
+    if (breakEnd !== -1) {
+      while (breakEnd < text.length && /[”’"'』」》】）\]\)]/.test(text[breakEnd]!)) {
+        breakEnd++;
+      }
+      if (breakEnd > segStart) {
+        raw.push({ start: segStart, end: breakEnd });
+        segStart = breakEnd;
+        i = breakEnd - 1;
       }
     }
   }
 
-  if (prevChoice[n] === -1) {
-    return [{ start: baseOffset, end: baseOffset + clauseText.length, isSubCont: false }];
+  if (segStart < text.length) {
+    raw.push({ start: segStart, end: text.length });
   }
 
-  const ranges: Array<{ tokStart: number; tokEnd: number }> = [];
-  let cur = n;
-  while (cur > 0) {
-    const start = prevChoice[cur]!;
-    ranges.push({ tokStart: start, tokEnd: cur });
-    cur = start;
-  }
-  ranges.reverse();
+  if (raw.length <= 1) return raw;
 
-  return ranges.map((r, idx) => ({
-    start: baseOffset + tokens[r.tokStart]!.start,
-    end: baseOffset + tokens[r.tokEnd - 1]!.end,
-    isSubCont: idx > 0,
-  }));
+  // Rule 1: re-attach orphan punctuation-only fragments to the previous segment
+  const cleaned: Array<{ start: number; end: number }> = [];
+  for (const item of raw) {
+    const piece = text.slice(item.start, item.end);
+    if (cleaned.length > 0 && TRAILING_PUNCT_ONLY.test(piece)) {
+      cleaned[cleaned.length - 1]!.end = item.end;
+    } else {
+      cleaned.push({ ...item });
+    }
+  }
+
+  // Rule 2: forward-merge ultra-short lead-ins (`<= 4.8`, e.g. "相反，", "然而，", "其实，")
+  const mergedForward: Array<{ start: number; end: number }> = [];
+  for (let i = 0; i < cleaned.length; i++) {
+    const cur = cleaned[i]!;
+    const curStr = text.slice(cur.start, cur.end);
+    const vLen = visualLength(curStr);
+    const isShortLeadIn = vLen <= 4.8 && i < cleaned.length - 1 && !/[；：]$/.test(curStr);
+    if (isShortLeadIn) {
+      cleaned[i + 1] = { start: cur.start, end: cleaned[i + 1]!.end };
+      continue;
+    }
+    mergedForward.push(cur);
+  }
+
+  // Rule 3: coalesce adjacent short comma clauses within limit unless discourse resets
+  const mergeLimit = Math.min(14.5, maxVisualLen - 2);
+  const balanced: Array<{ start: number; end: number }> = [];
+  for (const seg of mergedForward) {
+    if (balanced.length === 0) {
+      balanced.push({ ...seg });
+      continue;
+    }
+    const prev = balanced[balanced.length - 1]!;
+    const prevText = text.slice(prev.start, prev.end);
+    const curText = text.slice(seg.start, seg.end);
+    const combinedLen = visualLength(prevText) + visualLength(curText);
+
+    const prevEndsHard = /[；：—…]$/.test(prevText);
+    const curStartsReset = CLAUSE_RESET_RE.test(curText);
+
+    if (
+      !prevEndsHard &&
+      !curStartsReset &&
+      (combinedLen <= mergeLimit || (visualLength(curText) <= 4.2 && combinedLen <= maxVisualLen))
+    ) {
+      prev.end = seg.end;
+    } else {
+      balanced.push({ ...seg });
+    }
+  }
+
+  return balanced;
+}
+
+/**
+ * Step 2: Strict midpoint-balanced syntax pivot splitter for oversized non-punctuated clauses.
+ * Only splits at high-confidence Chinese grammar pivots; keeps phrase intact if none exist.
+ */
+function splitLongClauseBySyntax(
+  fullText: string,
+  start: number,
+  end: number,
+  maxVisualLen = 19,
+): Array<{ start: number; end: number; isSubSplit: boolean }> {
+  const clause = fullText.slice(start, end);
+  const totalVLen = visualLength(clause);
+  if (totalVLen <= maxVisualLen) {
+    return [{ start, end, isSubSplit: false }];
+  }
+
+  const words = glueAtomicTokens(segmentWords(clause));
+  if (words.length <= 2) {
+    return [{ start, end, isSubSplit: false }];
+  }
+
+  const idealMid = totalVLen / 2;
+  let bestWordIdx = -1;
+  let bestScore = -Infinity;
+
+  let leftVLen = 0;
+  let quoteDepth = 0;
+  let parenDepth = 0;
+
+  for (let i = 0; i < words.length - 1; i++) {
+    const w = words[i]!;
+    for (const ch of w.text) {
+      if (ch === '“' || ch === '『' || ch === '「') quoteDepth++;
+      else if (ch === '”' || ch === '』' || ch === '」') quoteDepth = Math.max(0, quoteDepth - 1);
+      else if (ch === '（' || ch === '(' || ch === '《' || ch === '【') parenDepth++;
+      else if (ch === '）' || ch === ')' || ch === '》' || ch === '】')
+        parenDepth = Math.max(0, parenDepth - 1);
+    }
+
+    leftVLen += visualLength(w.text);
+    const rightVLen = totalVLen - leftVLen;
+    const nextW = words[i + 1]!;
+
+    if (parenDepth > 0 || quoteDepth > 0) continue;
+    if (CLOSING_PUNCT.test(nextW.text)) continue;
+    if (leftVLen < 5 || rightVLen < 5) continue;
+    if (PIVOT_BEFORE.has(w.text)) continue;
+    if (PIVOT_AFTER.has(nextW.text)) continue;
+
+    let pivotBonus = 0;
+    if (PIVOT_BEFORE.has(nextW.text)) {
+      pivotBonus = 14;
+    } else if (w.text === '、') {
+      pivotBonus = 11;
+    } else if (PIVOT_AFTER.has(w.text)) {
+      if (!SINGLE_CJK_RE.test(nextW.text)) {
+        pivotBonus = 9;
+      }
+    }
+
+    if (pivotBonus === 0) continue;
+
+    let score = pivotBonus + (10 - Math.abs(leftVLen - idealMid) * 0.85);
+    if (leftVLen >= 6 && leftVLen <= maxVisualLen && rightVLen >= 6 && rightVLen <= maxVisualLen) {
+      score += 3;
+    }
+
+    if (score > bestScore) {
+      bestScore = score;
+      bestWordIdx = i;
+    }
+  }
+
+  if (bestWordIdx === -1) {
+    return [{ start, end, isSubSplit: false }];
+  }
+
+  const splitOffset = start + words[bestWordIdx]!.end;
+  const leftParts = splitLongClauseBySyntax(fullText, start, splitOffset, maxVisualLen);
+  const rightParts = splitLongClauseBySyntax(fullText, splitOffset, end, maxVisualLen).map(
+    (p, idx) => ({
+      ...p,
+      isSubSplit: idx === 0 ? true : p.isSubSplit,
+    }),
+  );
+
+  return [...leftParts, ...rightParts];
+}
+
+export function splitSentenceIntoBreathLines(
+  rawText: string,
+  maxVisualLenOrOpts: number | BreathCascadeOptions = 19,
+): BreathLine[] {
+  const text = stripInvisibleChars(rawText);
+  if (!text) return [];
+
+  const opts: BreathCascadeOptions =
+    typeof maxVisualLenOrOpts === 'number'
+      ? { maxVisualLen: maxVisualLenOrOpts, strategy: 'syntax' }
+      : maxVisualLenOrOpts;
+
+  const clampedMax = Math.max(8, Math.min(35, opts.maxVisualLen ?? 19));
+  const strategy: CascadeSplitStrategy = opts.strategy ?? 'syntax';
+  const shortSentenceLimit = Math.max(7, Math.min(30, clampedMax - 1.5));
+
+  if (visualLength(text) <= shortSentenceLimit) {
+    return [{ text, start: 0, end: text.length, level: 0 }];
+  }
+
+  const clauses = splitByClausePunctuation(text, clampedMax);
+  const out: BreathLine[] = [];
+
+  for (let cIdx = 0; cIdx < clauses.length; cIdx++) {
+    const clause = clauses[cIdx]!;
+    const subParts =
+      strategy === 'punctuation'
+        ? [{ start: clause.start, end: clause.end, isSubSplit: false }]
+        : splitLongClauseBySyntax(text, clause.start, clause.end, clampedMax);
+
+    for (let sIdx = 0; sIdx < subParts.length; sIdx++) {
+      const part = subParts[sIdx]!;
+      const partText = text.slice(part.start, part.end);
+      if (!partText) continue;
+
+      let level: 0 | 1 | 2;
+      if (out.length === 0) {
+        level = 0;
+      } else if (sIdx > 0 || part.isSubSplit) {
+        const prevLevel = out[out.length - 1]!.level;
+        level = prevLevel === 0 ? 1 : 2;
+      } else if (CLAUSE_RESET_RE.test(partText)) {
+        level = 1;
+      } else {
+        level = 1;
+      }
+
+      out.push({
+        text: partText,
+        start: part.start,
+        end: part.end,
+        level,
+      });
+    }
+  }
+
+  return out.length > 0 ? out : [{ text, start: 0, end: text.length, level: 0 }];
+}
+
+/**
+ * Maps BreathLine spans produced from invisible-stripped text back to exact, contiguous
+ * `[start, end)` offsets in `originalSentence` so DOM inline node slicing preserves all tags
+ * and every character cleanly without loss or duplication.
+ */
+export function alignBreathLinesToOriginalSpans(
+  originalSentence: string,
+  lines: BreathLine[],
+): SenseGroupChunk[] {
+  if (!originalSentence) return [];
+  if (lines.length === 0) {
+    return [{ start: 0, end: originalSentence.length, text: originalSentence, indentLevel: 0 }];
+  }
+
+  const cleanToOrig: number[] = [];
+  for (let i = 0; i < originalSentence.length; i++) {
+    if (!SINGLE_INVISIBLE_CHAR_RE.test(originalSentence[i]!)) {
+      cleanToOrig.push(i);
+    }
+  }
+
+  const chunks: SenseGroupChunk[] = [];
+  let cursor = 0;
+
+  for (let idx = 0; idx < lines.length; idx++) {
+    const line = lines[idx]!;
+    const isLast = idx === lines.length - 1;
+    let origEnd: number;
+
+    if (isLast) {
+      origEnd = originalSentence.length;
+    } else {
+      const nextCleanStart = lines[idx + 1]!.start;
+      origEnd =
+        nextCleanStart >= 0 && nextCleanStart < cleanToOrig.length
+          ? Math.max(cursor, cleanToOrig[nextCleanStart]!)
+          : originalSentence.length;
+    }
+
+    if (origEnd > cursor) {
+      chunks.push({
+        start: cursor,
+        end: origEnd,
+        text: originalSentence.slice(cursor, origEnd),
+        indentLevel: chunks.length === 0 ? 0 : line.level,
+      });
+      cursor = origEnd;
+    }
+  }
+
+  if (cursor < originalSentence.length) {
+    if (chunks.length > 0) {
+      const last = chunks[chunks.length - 1]!;
+      last.end = originalSentence.length;
+      last.text = originalSentence.slice(last.start, last.end);
+    } else {
+      chunks.push({
+        start: 0,
+        end: originalSentence.length,
+        text: originalSentence,
+        indentLevel: 0,
+      });
+    }
+  }
+
+  if (chunks.length > 0) {
+    chunks[0]!.indentLevel = 0;
+  }
+
+  return chunks;
 }
 
 export function segmentChineseProsodyDP(
@@ -786,76 +717,18 @@ export function segmentChineseProsodyDP(
   rhythm: CascadeRhythm = 'balanced',
   viewportChars?: number,
 ): SenseGroupChunk[] {
-  const trimmedSent = sentence.trim();
-  if (!trimmedSent) return [];
+  if (!sentence.trim()) return [];
 
-  const preset = CHINESE_RHYTHM_PRESETS[rhythm] || CHINESE_RHYTHM_PRESETS.balanced;
-  const safeViewport =
-    typeof viewportChars === 'number' && viewportChars >= 8 ? viewportChars : Infinity;
+  const tierCap = CHINESE_RHYTHM_CAPS[rhythm] || CHINESE_RHYTHM_CAPS.balanced;
+  const maxVisualLen =
+    typeof viewportChars === 'number' && Number.isFinite(viewportChars) && viewportChars >= 8
+      ? Math.max(8, Math.min(tierCap, Math.floor((viewportChars - 2.35) / 1.04)))
+      : tierCap;
 
-  const cap0 = getLineCapForIndent(0, preset.hardMax, safeViewport);
-  const totalWidth = computeWidth(trimmedSent);
-  if (totalWidth <= Math.min(preset.clauseSplitThreshold, cap0)) {
-    return [{ start: 0, end: sentence.length, text: sentence, indentLevel: 0 }];
-  }
+  const breathLines = splitSentenceIntoBreathLines(sentence, {
+    maxVisualLen,
+    strategy: 'syntax',
+  });
 
-  const clauses = splitIntoPunctClauses(sentence, preset, safeViewport);
-  const chunks: SenseGroupChunk[] = [];
-  let prevClauseIndent: 0 | 1 | 2 = 0;
-
-  for (let cIdx = 0; cIdx < clauses.length; cIdx++) {
-    const clause = clauses[cIdx]!;
-    const prevClause = cIdx > 0 ? clauses[cIdx - 1]! : null;
-
-    let curClauseIndent: 0 | 1 | 2;
-    if (cIdx === 0) {
-      curClauseIndent = 0;
-    } else if (prevClause?.endsWithStrongBreak || clause.isStrongTurnHead) {
-      curClauseIndent = 0;
-    } else if (clause.isExtendingHead) {
-      curClauseIndent =
-        prevClause && prevClauseIndent >= 1 && !prevClause.endsWithStrongBreak ? 2 : 1;
-    } else {
-      curClauseIndent = 1;
-    }
-    prevClauseIndent = curClauseIndent;
-
-    const firstLineCap = getLineCapForIndent(curClauseIndent, preset.hardMax, safeViewport);
-    const subIndent = Math.min(2, curClauseIndent + 1) as 0 | 1 | 2;
-    const contLineCap = getLineCapForIndent(subIndent, preset.hardMax, safeViewport);
-
-    // Stage 1 preservation: keep intact comma/semicolon clause whole whenever it fits!
-    const preserveThreshold = Math.min(preset.clauseSplitThreshold, firstLineCap);
-    if (clause.width <= preserveThreshold) {
-      chunks.push({
-        start: clause.start,
-        end: clause.end,
-        text: clause.text,
-        indentLevel: curClauseIndent,
-      });
-      continue;
-    }
-
-    // Stage 2: split only oversized clauses into syntactic phrase sub-lines
-    const subSpans = splitLongChineseClause(
-      clause.text,
-      clause.start,
-      firstLineCap,
-      contLineCap,
-      preset,
-    );
-
-    for (let sIdx = 0; sIdx < subSpans.length; sIdx++) {
-      const span = subSpans[sIdx]!;
-      const indent: 0 | 1 | 2 = sIdx === 0 ? curClauseIndent : subIndent;
-      chunks.push({
-        start: span.start,
-        end: span.end,
-        text: sentence.slice(span.start, span.end),
-        indentLevel: indent,
-      });
-    }
-  }
-
-  return chunks;
+  return alignBreathLinesToOriginalSpans(sentence, breathLines);
 }

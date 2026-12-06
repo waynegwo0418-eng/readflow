@@ -6,7 +6,7 @@ import {
   CJK_SANS_SERIF_FONTS,
   CJK_SERIF_FONTS,
 } from '@/services/constants';
-import { BookFormat, FIXED_LAYOUT_FORMATS, ViewSettings } from '@/types/book';
+import { BookFormat, FIXED_LAYOUT_FORMATS, ParaMarkerStyle, ViewSettings } from '@/types/book';
 import {
   themes,
   getDefaultThemeColor,
@@ -1018,6 +1018,14 @@ const getCJKLineFlowStyles = () => `
   }
 `;
 
+export const resolveParaMarkerStyle = (viewSettings: ViewSettings): ParaMarkerStyle => {
+  const style = viewSettings.paraMarkerStyle;
+  if (style === 'none' || style === 'bar' || style === 'divider' || style === 'dot') {
+    return style;
+  }
+  return viewSettings.showParaMarker === false ? 'none' : 'bar';
+};
+
 export const getSenseGroupStyles = (viewSettings: ViewSettings): string => {
   const reflowMode = viewSettings.reflowMode || 'original';
   if (reflowMode === 'original') return '';
@@ -1026,34 +1034,71 @@ export const getSenseGroupStyles = (viewSettings: ViewSettings): string => {
     reflowMode === 'cascade' && viewSettings.cascadeIndent !== false
       ? `
   .rf-chunk[data-rf-indent="1"] {
-    padding-inline-start: 0.85em;
+    padding-inline-start: 1.25em;
   }
   .rf-chunk[data-rf-indent="2"] {
-    padding-inline-start: 1.6em;
+    padding-inline-start: 2.35em;
   }`
       : '';
 
-  const paraMarkerRules =
-    viewSettings.showParaMarker !== false
-      ? `
-  [data-rf-orig-para="1"] > .rf-sent:first-child {
-    position: relative;
+  const markerStyle = resolveParaMarkerStyle(viewSettings);
+  let paraMarkerRules = '';
+  if (markerStyle === 'bar') {
+    paraMarkerRules = `
+  [data-rf-orig-para="1"] {
+    padding-inline-start: 0.72em !important;
+    box-sizing: border-box;
   }
-  [data-rf-orig-para="1"] > .rf-sent:first-child::before {
+  [data-rf-orig-para="1"]::before {
     content: "";
     position: absolute;
-    inset-inline-start: -0.65em;
+    inset-inline-start: 0.14em;
     inset-block-start: 0.36em;
     inline-size: 2px;
     block-size: 0.85em;
     border-radius: 1px;
     background: currentColor;
-    opacity: 0.36;
+    opacity: 0.38;
     pointer-events: none;
     user-select: none;
     -webkit-user-select: none;
-  }`
-      : '';
+  }`;
+  } else if (markerStyle === 'divider') {
+    paraMarkerRules = `
+  [data-rf-orig-para="1"] {
+    padding-block-start: 0.55em;
+  }
+  [data-rf-orig-para="1"]::before {
+    content: "";
+    position: absolute;
+    inset-inline-start: 0;
+    inset-block-start: 0.12em;
+    inline-size: 1.6em;
+    block-size: 1.5px;
+    border-radius: 1px;
+    background: currentColor;
+    opacity: 0.22;
+    pointer-events: none;
+    user-select: none;
+    -webkit-user-select: none;
+  }`;
+  } else if (markerStyle === 'dot') {
+    const dotSelector =
+      reflowMode === 'cascade'
+        ? '[data-rf-orig-para="1"] > .rf-sent:first-child > .rf-chunk:first-child::before'
+        : '[data-rf-orig-para="1"] > .rf-sent:first-child::before';
+    paraMarkerRules = `
+  ${dotSelector} {
+    content: "·";
+    display: inline;
+    margin-inline-end: 0.3em;
+    font-weight: 700;
+    opacity: 0.42;
+    pointer-events: none;
+    user-select: none;
+    -webkit-user-select: none;
+  }`;
+  }
 
   return `
   [data-rf-orig-para="1"] {
@@ -1069,7 +1114,7 @@ export const getSenseGroupStyles = (viewSettings: ViewSettings): string => {
   }
   .rf-chunk {
     display: block;
-    margin-block-end: 0.14em;
+    margin-block-end: 2px;
     break-inside: avoid;
     page-break-inside: avoid;
     text-align: start !important;

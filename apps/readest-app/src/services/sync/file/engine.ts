@@ -359,8 +359,7 @@ export class FileSyncEngine {
     // ABS books stream from the server and never have a local file to push —
     // guard here too, not just in syncLibrary's needsFilePush, since this is
     // also called directly by the explicit per-book Upload action.
-    if (isAudiobook(book) || book.format === 'WEREAD')
-      return { uploaded: false, reason: 'no-source' };
+    if (isAudiobook(book)) return { uploaded: false, reason: 'no-source' };
     const dirPath = buildBookDirPath(this.provider.rootPath, book.hash);
     const path = buildBookFilePath(this.provider.rootPath, book);
     const dirs = [...ancestorsOf(`${dirPath}/.placeholder`), dirPath];
@@ -719,7 +718,6 @@ export class FileSyncEngine {
     const needsFilePush = (book: Book): boolean =>
       options.syncBooks &&
       !isAudiobook(book) &&
-      book.format !== 'WEREAD' &&
       (fullSync ||
         (!uploadedHashes.has(book.hash) &&
           hasLocalFile(book) &&

@@ -16,6 +16,7 @@ import { saveViewSettings } from '@/helpers/settings';
 import { getBookDirFromWritingMode, getBookLangCode } from '@/utils/book';
 import { MIGHT_BE_RTL_LANGS } from '@/services/constants';
 import { isHexColor } from '@/app/reader/utils/headerFooterStyle';
+import type { ParaMarkerStyle } from '@/types/book';
 import type { CascadeRhythm, ReflowMode } from '@/services/transformers/senseGroupEngine';
 import { SettingsPanelPanelProp } from './SettingsDialog';
 import {
@@ -55,7 +56,9 @@ const LayoutPanel: React.FC<SettingsPanelPanelProp> = ({ bookKey, onRegisterRese
     viewSettings.cascadeRhythm || 'balanced',
   );
   const [cascadeIndent, setCascadeIndent] = useState(viewSettings.cascadeIndent ?? true);
-  const [showParaMarker, setShowParaMarker] = useState(viewSettings.showParaMarker ?? true);
+  const [paraMarkerStyle, setParaMarkerStyle] = useState<ParaMarkerStyle>(
+    viewSettings.paraMarkerStyle ?? (viewSettings.showParaMarker === false ? 'none' : 'bar'),
+  );
   const [doubleClickSaveQuote, setDoubleClickSaveQuote] = useState(
     viewSettings.doubleClickSaveQuote ?? true,
   );
@@ -141,7 +144,7 @@ const LayoutPanel: React.FC<SettingsPanelPanelProp> = ({ bookKey, onRegisterRese
       reflowMode: setReflowMode,
       cascadeRhythm: setCascadeRhythm,
       cascadeIndent: setCascadeIndent,
-      showParaMarker: setShowParaMarker,
+      paraMarkerStyle: setParaMarkerStyle,
       doubleClickSaveQuote: setDoubleClickSaveQuote,
       marginTopPx: setMarginTopPx,
       marginBottomPx: setMarginBottomPx,
@@ -250,9 +253,9 @@ const LayoutPanel: React.FC<SettingsPanelPanelProp> = ({ bookKey, onRegisterRese
   }, [cascadeIndent]);
 
   useEffect(() => {
-    saveViewSettings(envConfig, bookKey, 'showParaMarker', showParaMarker);
+    saveViewSettings(envConfig, bookKey, 'paraMarkerStyle', paraMarkerStyle);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [showParaMarker]);
+  }, [paraMarkerStyle]);
 
   useEffect(() => {
     saveViewSettings(envConfig, bookKey, 'doubleClickSaveQuote', doubleClickSaveQuote);
@@ -704,11 +707,20 @@ const LayoutPanel: React.FC<SettingsPanelPanelProp> = ({ bookKey, onRegisterRese
           </>
         )}
         {reflowMode !== 'original' && (
-          <SettingsSwitchRow
-            label={_('Original Paragraph Marker')}
-            checked={showParaMarker}
-            onChange={() => setShowParaMarker(!showParaMarker)}
-          />
+          <SettingsRow label={_('Original Paragraph Marker')}>
+            <SettingsSelect
+              value={paraMarkerStyle}
+              onChange={(e) => setParaMarkerStyle(e.target.value as ParaMarkerStyle)}
+              disabled={!bookData?.book || bookData.isFixedLayout}
+              ariaLabel={_('Original Paragraph Marker')}
+              options={[
+                { value: 'bar', label: _('Left Gutter Bar') },
+                { value: 'divider', label: _('Top Subtle Divider') },
+                { value: 'dot', label: _('Leading Subtle Dot') },
+                { value: 'none', label: _('Off') },
+              ]}
+            />
+          </SettingsRow>
         )}
         <SettingsSwitchRow
           label={_('Double-Tap to Save Quote')}

@@ -17,7 +17,6 @@ export interface ImportMenuProps {
   onImportBookFromNovelUrl?: () => void;
   onOpenCatalogManager: () => void;
   onOpenFeeds: () => void;
-  onOpenWeRead?: () => void;
 }
 
 const ImportMenu: React.FC<ImportMenuProps> = ({
@@ -30,7 +29,6 @@ const ImportMenu: React.FC<ImportMenuProps> = ({
   onImportBookFromNovelUrl,
   onOpenCatalogManager,
   onOpenFeeds,
-  onOpenWeRead,
 }) => {
   const _ = useTranslation();
   const { appService } = useEnv();
@@ -67,11 +65,6 @@ const ImportMenu: React.FC<ImportMenuProps> = ({
 
   const handleOpenFeeds = () => {
     onOpenFeeds();
-    setIsDropdownOpen?.(false);
-  };
-
-  const handleOpenWeRead = () => {
-    onOpenWeRead?.();
     setIsDropdownOpen?.(false);
   };
 
@@ -127,13 +120,6 @@ const ImportMenu: React.FC<ImportMenuProps> = ({
         Icon={<LuLibrary className='h-5 w-5' />}
         onClick={handleOpenCatalogManager}
       />
-      {onOpenWeRead && (
-        <MenuItem
-          label={_('WeRead')}
-          Icon={<MdMenuBook className='h-5 w-5' />}
-          onClick={handleOpenWeRead}
-        />
-      )}
     </Menu>
   );
 };

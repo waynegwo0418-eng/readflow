@@ -342,7 +342,6 @@ const BookItem: React.FC<BookItemProps> = ({
                   // would render forever and Upload would always fail.
                   !isFeedBook(book) &&
                   !isAudiobook(book) &&
-                  book.format !== 'WEREAD' &&
                   (!book.uploadedAt || (book.uploadedAt && !book.downloadedAt)) && (
                     <button
                       aria-label={!book.uploadedAt ? _('Upload Book') : _('Download Book')}

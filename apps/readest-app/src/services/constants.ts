@@ -437,6 +437,7 @@ export const DEFAULT_BOOK_LAYOUT: BookLayout = {
   reflowMode: 'original',
   cascadeRhythm: 'balanced',
   cascadeIndent: true,
+  paraMarkerStyle: 'bar',
   showParaMarker: true,
 };
 

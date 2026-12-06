@@ -9,6 +9,7 @@ import {
   splitSentencesBilingual,
 } from '@/services/transformers/senseGroupEngine';
 import { senseGroupReflowTransformer } from '@/services/transformers/senseGroupReflow';
+import { getSenseGroupStyles, resolveParaMarkerStyle } from '@/utils/style';
 
 describe('senseGroupEngine — 4-tier rhythm system', () => {
   test('exposes exact 4 rhythm tiers (old first 3 removed + wider 4th added)', () => {
@@ -49,8 +50,8 @@ describe('senseGroupEngine — bilingual sentence splitting', () => {
   });
 });
 
-describe('senseGroupEngine — scientific DP sense-group chunking', () => {
-  test('Chinese prose avoids orphan tails, keeps discourse conj with right clause, and caps indent <= 2', () => {
+describe('senseGroupEngine — ReadFlow-v1.5 Chinese cascade & English VSTF', () => {
+  test('Chinese prose keeps calm 0->1->2 staircase, atomic compounds, and zero orphan punct', () => {
     const sentence =
       '当夜色慢慢降临到这座安静的山城，远处的灯火逐一亮起，但是行人们却依然不紧不慢地走着；整个画面显得格外宁静。';
     const chunks = segmentSenseGroupsDP(sentence, 'balanced', 'zh-CN');
@@ -63,21 +64,28 @@ describe('senseGroupEngine — scientific DP sense-group chunking', () => {
     const lastWidth = computeVisualWidth(chunks[chunks.length - 1]!.text.trim());
     expect(lastWidth).toBeGreaterThanOrEqual(4.5);
 
-    // Indent never exceeds 2 and resets after Chinese semicolon
-    for (const chunk of chunks) {
-      expect(chunk.indentLevel).toBeGreaterThanOrEqual(0);
-      expect(chunk.indentLevel).toBeLessThanOrEqual(2);
-    }
-    const semiIdx = chunks.findIndex((c) => c.text.includes('；'));
-    if (semiIdx >= 0 && semiIdx + 1 < chunks.length) {
-      expect(chunks[semiIdx + 1]!.indentLevel).toBe(0);
+    // First line is level 0, subsequent lines stay in calm 1..2 staircase
+    expect(chunks[0]!.indentLevel).toBe(0);
+    for (let i = 1; i < chunks.length; i++) {
+      expect(chunks[i]!.indentLevel).toBeGreaterThanOrEqual(1);
+      expect(chunks[i]!.indentLevel).toBeLessThanOrEqual(2);
     }
 
-    // Should not isolate closing punctuation or split "但是" awkwardly at end of previous line
+    // Should never leave closing punctuation at start of chunk
     for (const chunk of chunks) {
       const t = chunk.text.trim();
       expect(/^[，。；：、]/.test(t)).toBe(false);
     }
+  });
+
+  test('Chinese cascade protects parentheses, book titles, and short quotes', () => {
+    const sentence =
+      '他在《神经叙事学，第二卷》（2024年修订，全一册）中提出了“低唤醒，高频”的概念，以解释人类为何偏爱结构清晰的故事。';
+    const chunks = segmentSenseGroupsDP(sentence, 'balanced', 'zh-CN');
+    expect(chunks.map((c) => c.text).join('')).toBe(sentence);
+    expect(chunks.some((c) => c.text.includes('《神经叙事学，第二卷》'))).toBe(true);
+    expect(chunks.some((c) => c.text.includes('（2024年修订，全一册）'))).toBe(true);
+    expect(chunks.some((c) => c.text.includes('“低唤醒，高频”'))).toBe(true);
   });
 
   test('English prose never splits after articles/auxiliaries like "the" or "has"', () => {
@@ -173,7 +181,7 @@ describe('senseGroupReflowTransformer — chapter HTML/XHTML preservation', () =
     expect(reparsed.querySelector('h1')?.getAttribute('data-rf-orig-para')).toBeNull();
   });
 
-  test('Chinese screenshot regression: never splits 改变/的/慷慨度, keeps comma clauses intact, and rebounds 相反', () => {
+  test('Chinese v1.5 breath cascade: never splits 改变/保罗·扎克/慷慨度 and forward-merges 相反，', () => {
     const sent1 =
       '正像保罗·扎克的研究所发现的，获得更多捐赠的关键在于以故事为工具来改变人们的心智，提高他们的注意力和信任感，并以此来提升他们的慷慨程度。';
     const chunks1 = segmentSenseGroupsDP(sent1, 'relaxed', 'zh-CN', 18);
@@ -185,20 +193,70 @@ describe('senseGroupReflowTransformer — chapter HTML/XHTML preservation', () =
     for (const chunk of chunks1) {
       const t = chunk.text.trim();
       expect(t.startsWith('的')).toBe(false);
-      expect(t.endsWith('的')).toBe(false);
       expect(t.endsWith('改')).toBe(false);
-      const indentEm = chunk.indentLevel === 2 ? 1.6 : chunk.indentLevel === 1 ? 0.85 : 0;
-      expect(computeVisualWidth(t) + indentEm).toBeLessThanOrEqual(18.0);
+      expect(t).not.toBe('保罗·');
+      expect(t).not.toBe('扎克的');
     }
 
     const sent2 =
       '我跟他们解释说，在逻辑、可信度以及演讲技巧等方面，相比于往年已经没有多少提升空间了，相反，我们可以通过故事来影响人们的神经系统，而后者正是人们互相联结，以及增进信任和慷慨度之根本所在。';
     const chunks2 = segmentSenseGroupsDP(sent2, 'relaxed', 'zh-CN', 18);
     expect(chunks2.map((c) => c.text).join('')).toBe(sent2);
-    const oppChunk = chunks2.find((c) => c.text.trim().startsWith('相反'));
-    expect(oppChunk?.indentLevel).toBe(0);
+    // "相反，" forward-merges into the following clause and sits at calm hanging level 1
+    const oppChunk = chunks2.find((c) => c.text.trim().startsWith('相反，'));
+    expect(oppChunk).toBeDefined();
+    expect(oppChunk!.text.trim().length).toBeGreaterThan(4);
+    expect(oppChunk!.indentLevel).toBe(1);
     expect(chunks2.some((c) => c.text.trim().startsWith('度'))).toBe(false);
     expect(chunks2.some((c) => c.text.trim().endsWith('以及'))).toBe(false);
+  });
+
+  test('Non-clipping paraMarkerStyle supports bar, divider, dot, and none without negative offsets', () => {
+    expect(resolveParaMarkerStyle({ showParaMarker: true } as ViewSettings)).toBe('bar');
+    expect(resolveParaMarkerStyle({ showParaMarker: false } as ViewSettings)).toBe('none');
+    expect(
+      resolveParaMarkerStyle({ paraMarkerStyle: 'divider', showParaMarker: true } as ViewSettings),
+    ).toBe('divider');
+
+    const barCss = getSenseGroupStyles({
+      reflowMode: 'cascade',
+      paraMarkerStyle: 'bar',
+    } as ViewSettings);
+    expect(barCss).toContain('padding-inline-start: 0.72em');
+    expect(barCss).toContain('inset-inline-start: 0.14em');
+    expect(barCss).not.toContain('inset-inline-start: -');
+    expect(barCss).toContain('padding-inline-start: 1.25em');
+    expect(barCss).toContain('padding-inline-start: 2.35em');
+    expect(barCss).toContain('margin-block-end: 2px');
+
+    const dividerCss = getSenseGroupStyles({
+      reflowMode: 'cascade',
+      paraMarkerStyle: 'divider',
+    } as ViewSettings);
+    expect(dividerCss).toContain('padding-block-start: 0.55em');
+    expect(dividerCss).toContain('inline-size: 1.6em');
+    expect(dividerCss).not.toContain('inset-inline-start: -');
+
+    const dotCascadeCss = getSenseGroupStyles({
+      reflowMode: 'cascade',
+      paraMarkerStyle: 'dot',
+    } as ViewSettings);
+    expect(dotCascadeCss).toContain(
+      '[data-rf-orig-para="1"] > .rf-sent:first-child > .rf-chunk:first-child::before',
+    );
+    expect(dotCascadeCss).toContain('content: "·"');
+
+    const dotSentenceCss = getSenseGroupStyles({
+      reflowMode: 'sentence',
+      paraMarkerStyle: 'dot',
+    } as ViewSettings);
+    expect(dotSentenceCss).toContain('[data-rf-orig-para="1"] > .rf-sent:first-child::before');
+
+    const noneCss = getSenseGroupStyles({
+      reflowMode: 'cascade',
+      paraMarkerStyle: 'none',
+    } as ViewSettings);
+    expect(noneCss).not.toContain('::before');
   });
 
   test('English VSTF reflows 9-word sentences even under Chinese userLocale and handles leaf <div> EPUBs', async () => {

@@ -9,6 +9,8 @@ import type { AnnotationLinkType } from '@/utils/deeplink';
 import type { CascadeRhythm, ReflowMode } from '@/services/transformers/senseGroupEngine';
 import { AnnotationToolbarItem, AnnotationToolType } from './annotator';
 
+export type ParaMarkerStyle = 'none' | 'bar' | 'divider' | 'dot';
+
 export type BookFormat =
   | 'EPUB'
   | 'PDF'
@@ -28,9 +30,7 @@ export type BookFormat =
   // Streaming audiobook from an OPDS catalog; filePath is opdsaudio://<encoded entry> (#6224)
   | 'OPDSAUDIO'
   // Streaming audiobook from BookOrbit's audiobook API; filePath is bookorbit://<bookId> (#6224)
-  | 'BOOKORBIT'
-  // Virtual book synced from WeRead (微信读书) bookshelf; opens via web reader URL
-  | 'WEREAD';
+  | 'BOOKORBIT';
 export type BookNoteType = 'bookmark' | 'annotation' | 'excerpt' | 'notebook' | 'ink';
 export type ReadingStatus = 'unread' | 'reading' | 'finished' | 'abandoned';
 export type HighlightStyle = 'highlight' | 'underline' | 'squiggly';
@@ -324,6 +324,7 @@ export interface BookLayout {
   reflowMode?: ReflowMode;
   cascadeRhythm?: CascadeRhythm;
   cascadeIndent?: boolean;
+  paraMarkerStyle?: ParaMarkerStyle;
   showParaMarker?: boolean;
 }
 

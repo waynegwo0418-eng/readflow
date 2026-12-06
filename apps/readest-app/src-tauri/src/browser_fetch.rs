@@ -214,51 +214,9 @@ pub async fn fetch_web_browser_resource<R: tauri::Runtime>(
         .redirect(reqwest::redirect::Policy::none())
         .build()
         .map_err(|e| e.to_string())?;
-    fetch_resource(
-        &client,
-        target,
-        request_headers,
-        reqwest::Method::GET,
-        None,
-        move |url, updated| browser_cookies(webview.clone(), url, updated),
-    )
-    .await
-}
-
-#[tauri::command]
-pub async fn post_web_browser_resource<R: tauri::Runtime>(
-    webview: tauri::Webview<R>,
-    url: String,
-    headers: HashMap<String, String>,
-    body: String,
-) -> Result<BrowserResource, String> {
-    let target = resource_url(&url)?;
-    let mut request_headers = HeaderMap::new();
-    for (name, value) in headers {
-        let name = HeaderName::from_bytes(name.as_bytes()).map_err(|e| e.to_string())?;
-        if matches!(
-            name.as_str(),
-            "accept" | "accept-language" | "content-type" | "user-agent" | "referer" | "origin"
-        ) || name.as_str().starts_with("sec-")
-        {
-            request_headers.insert(
-                name,
-                HeaderValue::from_str(&value).map_err(|e| e.to_string())?,
-            );
-        }
-    }
-    let client = reqwest::Client::builder()
-        .redirect(reqwest::redirect::Policy::none())
-        .build()
-        .map_err(|e| e.to_string())?;
-    fetch_resource(
-        &client,
-        target,
-        request_headers,
-        reqwest::Method::POST,
-        Some(body),
-        move |url, updated| browser_cookies(webview.clone(), url, updated),
-    )
+    fetch_resource(&client, target, request_headers, move |url, updated| {
+        browser_cookies(webview.clone(), url, updated)
+    })
     .await
 }
 
@@ -266,8 +224,6 @@ async fn fetch_resource<F, Fut>(
     client: &reqwest::Client,
     mut target: Url,
     mut request_headers: HeaderMap,
-    method: reqwest::Method,
-    body: Option<String>,
     exchange: F,
 ) -> Result<BrowserResource, String>
 where
@@ -277,16 +233,9 @@ where
     tokio::time::timeout(std::time::Duration::from_secs(15), async {
         for _ in 0..10 {
             let cookies = exchange(target.clone(), vec![]).await?;
-            let mut request = client
-                .request(method.clone(), target.clone())
-                .headers(request_headers.clone());
+            let mut request = client.get(target.clone()).headers(request_headers.clone());
             if !cookies.is_empty() {
                 request = request.header(COOKIE, cookies);
-            }
-            if method == reqwest::Method::POST {
-                if let Some(ref payload) = body {
-                    request = request.body(payload.clone());
-                }
             }
             let mut response = request
                 .send()
@@ -497,8 +446,6 @@ mod tests {
             &client,
             Url::parse(&format!("http://novels.example.org:{port}/chapter")).unwrap(),
             headers,
-            reqwest::Method::GET,
-            None,
             move |url, updated| {
                 let session = session.clone();
                 async move {
@@ -546,8 +493,6 @@ mod tests {
             ))
             .unwrap(),
             HeaderMap::new(),
-            reqwest::Method::GET,
-            None,
             |_, _| async { Ok(String::new()) },
         )
         .await;

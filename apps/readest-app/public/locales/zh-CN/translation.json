@@ -3044,7 +3044,10 @@
   "Wide (22–28)": "长行（22–28字）",
   "Expansive (28–35)": "宽幅（28–35字）",
   "Cascade Indentation": "阶梯缩进",
-  "Original Paragraph Marker": "原文自然段竖线标",
+  "Original Paragraph Marker": "原文自然段标记",
+  "Left Gutter Bar": "左槽静谧竖线",
+  "Top Subtle Divider": "顶部极淡短横线",
+  "Leading Subtle Dot": "首句微小圆点",
   "Double-Tap to Save Quote": "双击收藏金句",
   "Quote saved": "已收藏金句",
   "Quote removed": "已取消收藏金句",
@@ -3057,6 +3060,5 @@
   "LXGW WenKai Screen": "霞鹜文楷屏显版",
   "Noto Serif SC": "思源宋体",
   "ChillHuoSong_F": "寒蝉活宋体",
-  "Zhuque Fangsong": "朱雀仿宋",
-  "WeRead": "微信读书书源"
+  "Zhuque Fangsong": "朱雀仿宋"
 }
