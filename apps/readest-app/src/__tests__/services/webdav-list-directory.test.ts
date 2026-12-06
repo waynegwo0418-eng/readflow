@@ -1,6 +1,10 @@
 // @vitest-environment happy-dom
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
-import { listDirectory, type WebDAVConfig } from '@/services/sync/providers/webdav/client';
+import {
+  checkConnection,
+  listDirectory,
+  type WebDAVConfig,
+} from '@/services/sync/providers/webdav/client';
 
 /**
  * Tests for the PROPFIND listing parser, focused on the metadata fields
@@ -117,5 +121,39 @@ describe('listDirectory href decoding', () => {
     expect(entries).toHaveLength(1);
     expect(entries[0]!.name).toBe('Health & Life.epub');
     expect(entries[0]!.path).toBe('/books/Health & Life.epub');
+  });
+});
+
+describe('checkConnection with autoCreateRoot', () => {
+  test('returns ROOT_NOT_FOUND on 404 by default without MKCOL', async () => {
+    fetchMock.mockResolvedValueOnce(new Response('', { status: 404 }));
+    const res = await checkConnection(config, '/ReadFlow');
+    expect(res.success).toBe(false);
+    expect(res.code).toBe('ROOT_NOT_FOUND');
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+  });
+
+  test('creates missing nested directory via MKCOL and succeeds when autoCreateRoot is true', async () => {
+    fetchMock
+      .mockResolvedValueOnce(new Response('', { status: 404 }))
+      .mockResolvedValueOnce(new Response('', { status: 201 }))
+      .mockResolvedValueOnce(new Response('', { status: 201 }))
+      .mockResolvedValueOnce(new Response(multistatus(''), { status: 207 }));
+
+    const res = await checkConnection(config, '/apps/ReadFlow', { autoCreateRoot: true });
+    expect(res.success).toBe(true);
+    expect(fetchMock.mock.calls.map((c) => [c[0], c[1]?.method])).toEqual([
+      ['https://dav.example.com/apps/ReadFlow', 'PROPFIND'],
+      ['https://dav.example.com/apps', 'MKCOL'],
+      ['https://dav.example.com/apps/ReadFlow', 'MKCOL'],
+      ['https://dav.example.com/apps/ReadFlow', 'PROPFIND'],
+    ]);
+  });
+
+  test('surfaces AUTH_FAILED when credentials are rejected', async () => {
+    fetchMock.mockResolvedValueOnce(new Response('', { status: 401 }));
+    const res = await checkConnection(config, '/ReadFlow', { autoCreateRoot: true });
+    expect(res.success).toBe(false);
+    expect(res.code).toBe('AUTH_FAILED');
   });
 });

@@ -3060,5 +3060,10 @@
   "LXGW WenKai Screen": "霞鹜文楷屏显版",
   "Noto Serif SC": "思源宋体",
   "ChillHuoSong_F": "寒蝉活宋体",
-  "Zhuque Fangsong": "朱雀仿宋"
+  "Zhuque Fangsong": "朱雀仿宋",
+  "WebDAV Sync": "WebDAV 跨设备同步",
+  "Quick Presets": "常用服务预设",
+  "Nutstore": "坚果云",
+  "Nutstore tip: use your account email and an app-specific password from Security Settings.": "坚果云提示：请填写登录邮箱，密码需在坚果云「账户信息 → 安全选项 → 第三方应用管理」中生成专用应用密码。",
+  "Subfolder (e.g. /ReadFlow) will be created automatically on first connect.": "子目录（如 /ReadFlow）将在首次连接时自动创建。"
 }

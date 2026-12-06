@@ -55,7 +55,8 @@ const SettingsMenu: React.FC<SettingsMenuProps> = ({ onPullLibrary, setIsDropdow
   const { userProfilePlan, quotas } = useQuotaStats(true);
   const { handleLogout } = useUserActions();
   const { themeMode, setThemeMode } = useThemeStore();
-  const { settings, setSettingsDialogOpen } = useSettingsStore();
+  const { settings, setSettingsDialogOpen, setRequestedPanel, setRequestedSubPage } =
+    useSettingsStore();
   const [isAlwaysOnTop, setIsAlwaysOnTop] = useState(settings.alwaysOnTop);
   const [isOpenLastBooks, setIsOpenLastBooks] = useState(settings.openLastBooks);
   const [isAutoImportBooksOnOpen, setIsAutoImportBooksOnOpen] = useState(
@@ -235,6 +236,13 @@ const SettingsMenu: React.FC<SettingsMenuProps> = ({ onPullLibrary, setIsDropdow
 
   const openSettingsDialog = () => {
     setIsDropdownOpen?.(false);
+    setSettingsDialogOpen(true);
+  };
+
+  const openWebDAVSettings = () => {
+    setIsDropdownOpen?.(false);
+    setRequestedPanel?.('Integrations');
+    setRequestedSubPage?.('webdav');
     setSettingsDialogOpen(true);
   };
 
@@ -422,6 +430,12 @@ const SettingsMenu: React.FC<SettingsMenuProps> = ({ onPullLibrary, setIsDropdow
       />
       <MenuItem label={_('Reading Statistics')} Icon={PiChartBar} onClick={openReadingStats} />
       <MenuItem label={_('Vocabulary')} Icon={PiCardsThree} onClick={openVocabulary} />
+      <MenuItem
+        label={_('WebDAV Sync')}
+        description={settings.webdav?.enabled ? _('Connected') : undefined}
+        Icon={MdCloudSync}
+        onClick={openWebDAVSettings}
+      />
       <MenuItem label={_('Settings')} Icon={PiGear} onClick={openSettingsDialog} />
       <hr aria-hidden='true' className='border-base-200 my-1' />
       <MenuItem label={_('Advanced Settings')}>

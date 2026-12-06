@@ -59,10 +59,15 @@ const WebDAVForm: React.FC = () => {
   const [url, setUrl] = useState(stored?.serverUrl || '');
   const [username, setUsername] = useState(stored?.username || '');
   const [password, setPassword] = useState(stored?.password || '');
-  const [rootPath, setRootPath] = useState(stored?.rootPath || '/');
+  const [rootPath, setRootPath] = useState(stored?.rootPath || '/ReadFlow');
   const [isConnecting, setIsConnecting] = useState(false);
   const [isForgetting, setIsForgetting] = useState(false);
   const [showPassword, setShowPassword] = useState(false);
+
+  const applyPreset = (presetUrl: string, presetRoot = '/ReadFlow') => {
+    setUrl(presetUrl);
+    setRootPath(presetRoot);
+  };
 
   // Drop the drafts once the saved connection is gone, whether this window,
   // another window or another device forgot it: useState keeps its initial
@@ -72,7 +77,7 @@ const WebDAVForm: React.FC = () => {
     setUrl('');
     setUsername('');
     setPassword('');
-    setRootPath('/');
+    setRootPath('/ReadFlow');
     setShowPassword(false);
   }, [hasSavedConnection]);
 
@@ -80,7 +85,9 @@ const WebDAVForm: React.FC = () => {
     if (!url || !username) return;
     setIsConnecting(true);
     const normalizedRoot = normalizeRootPath(rootPath);
-    const result = await checkConnection({ serverUrl: url, username, password }, normalizedRoot);
+    const result = await checkConnection({ serverUrl: url, username, password }, normalizedRoot, {
+      autoCreateRoot: true,
+    });
     if (!result.success) {
       eventDispatcher.dispatch('toast', {
         type: 'error',
@@ -172,6 +179,49 @@ const WebDAVForm: React.FC = () => {
       }}
     >
       <div className='space-y-1.5'>
+        <SectionTitle className='block'>{_('Quick Presets')}</SectionTitle>
+        <div className='flex flex-wrap gap-2'>
+          <button
+            type='button'
+            onClick={() => applyPreset('https://dav.jianguoyun.com/dav/', '/ReadFlow')}
+            className='btn btn-sm btn-outline eink-bordered h-8 min-h-8 px-3 text-xs font-normal'
+          >
+            {_('Nutstore')}
+          </button>
+          <button
+            type='button'
+            onClick={() => applyPreset('https://your-server/dav', '/ReadFlow')}
+            className='btn btn-sm btn-outline eink-bordered h-8 min-h-8 px-3 text-xs font-normal'
+          >
+            Alist / OpenList
+          </button>
+          <button
+            type='button'
+            onClick={() =>
+              applyPreset('https://your-nas/remote.php/dav/files/username', '/ReadFlow')
+            }
+            className='btn btn-sm btn-outline eink-bordered h-8 min-h-8 px-3 text-xs font-normal'
+          >
+            Nextcloud / NAS
+          </button>
+          <button
+            type='button'
+            onClick={() => applyPreset('', '/ReadFlow')}
+            className='btn btn-sm btn-outline eink-bordered h-8 min-h-8 px-3 text-xs font-normal'
+          >
+            {_('Custom')}
+          </button>
+        </div>
+        {url.includes('jianguoyun.com') && (
+          <p className='text-base-content/70 text-xs leading-relaxed'>
+            {_(
+              'Nutstore tip: use your account email and an app-specific password from Security Settings.',
+            )}
+          </p>
+        )}
+      </div>
+
+      <div className='space-y-1.5'>
         <SectionTitle as='label' htmlFor='webdav-server-url' className='block'>
           {_('Server URL')}
         </SectionTitle>
@@ -246,12 +296,15 @@ const WebDAVForm: React.FC = () => {
         <input
           id='webdav-root'
           type='text'
-          placeholder='/'
+          placeholder='/ReadFlow'
           className='input eink-bordered h-11 w-full text-sm focus:outline-hidden'
           spellCheck='false'
           value={rootPath}
           onChange={(e) => setRootPath(e.target.value)}
         />
+        <p className='text-base-content/60 text-xs'>
+          {_('Subfolder (e.g. /ReadFlow) will be created automatically on first connect.')}
+        </p>
       </div>
 
       <div className='flex items-center justify-end gap-2 pt-1'>

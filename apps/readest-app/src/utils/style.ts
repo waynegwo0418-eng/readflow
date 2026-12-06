@@ -1045,15 +1045,16 @@ export const getSenseGroupStyles = (viewSettings: ViewSettings): string => {
   let paraMarkerRules = '';
   if (markerStyle === 'bar') {
     paraMarkerRules = `
-  [data-rf-orig-para="1"] {
-    padding-inline-start: 0.72em !important;
-    box-sizing: border-box;
+  [data-rf-orig-para="1"] > .rf-sent {
+    position: relative;
+    padding-inline-start: 0.78em !important;
+    box-sizing: border-box !important;
   }
-  [data-rf-orig-para="1"]::before {
+  [data-rf-orig-para="1"] > .rf-sent:first-child::before {
     content: "";
     position: absolute;
     inset-inline-start: 0.14em;
-    inset-block-start: 0.36em;
+    inset-block-start: 0.34em;
     inline-size: 2px;
     block-size: 0.85em;
     border-radius: 1px;

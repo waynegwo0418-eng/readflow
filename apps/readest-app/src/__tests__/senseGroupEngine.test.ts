@@ -222,7 +222,9 @@ describe('senseGroupReflowTransformer — chapter HTML/XHTML preservation', () =
       reflowMode: 'cascade',
       paraMarkerStyle: 'bar',
     } as ViewSettings);
-    expect(barCss).toContain('padding-inline-start: 0.72em');
+    expect(barCss).toContain('[data-rf-orig-para="1"] > .rf-sent');
+    expect(barCss).toContain('padding-inline-start: 0.78em !important');
+    expect(barCss).toContain('[data-rf-orig-para="1"] > .rf-sent:first-child::before');
     expect(barCss).toContain('inset-inline-start: 0.14em');
     expect(barCss).not.toContain('inset-inline-start: -');
     expect(barCss).toContain('padding-inline-start: 1.25em');

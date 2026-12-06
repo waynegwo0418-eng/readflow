@@ -292,14 +292,50 @@ const stripServerBasePath = (absolutePath: string, serverUrl: string): string =>
   return absolutePath;
 };
 
+const probeRootPropfind = (
+  fetchFn: ReturnType<typeof getFetch>,
+  url: string,
+  config: WebDAVConfig,
+): Promise<Response> =>
+  fetchWithTimeout(
+    fetchFn,
+    url,
+    {
+      method: 'PROPFIND',
+      headers: {
+        Authorization: buildAuthHeader(config.username, config.password),
+        Depth: '0',
+        'Content-Type': 'application/xml; charset=utf-8',
+      },
+      body: PROPFIND_BODY,
+    },
+    METADATA_TIMEOUT_MS,
+  );
+
+const mapProbeResponse = (response: Response): WebDAVConnectResult => {
+  if (response.status === 207 || response.status === 200) {
+    return { success: true, status: response.status };
+  }
+  if (response.status === 401 || response.status === 403) {
+    return { success: false, status: response.status, code: 'AUTH_FAILED' };
+  }
+  if (response.status === 404) {
+    return { success: false, status: response.status, code: 'ROOT_NOT_FOUND' };
+  }
+  return { success: false, status: response.status, code: 'UNEXPECTED_STATUS' };
+};
+
 /**
  * Simplest possible reachability probe: PROPFIND with Depth: 0 against the
  * configured root. Used by the Connect button to fail fast on bad
  * URL/credentials/root combinations before we ever try to list children.
+ * When `autoCreateRoot` is enabled, a 404 on a non-root directory automatically
+ * runs `MKCOL` along each missing ancestor segment and re-probes once.
  */
 export const checkConnection = async (
   config: WebDAVConfig,
   rootPath: string,
+  options?: { autoCreateRoot?: boolean },
 ): Promise<WebDAVConnectResult> => {
   if (!config.serverUrl) {
     return { success: false, code: 'SERVER_URL_REQUIRED' };
@@ -307,30 +343,35 @@ export const checkConnection = async (
   const url = buildUrl(config.serverUrl, rootPath);
   const fetchFn = getFetch();
   try {
-    const response = await fetchWithTimeout(
-      fetchFn,
-      url,
-      {
-        method: 'PROPFIND',
-        headers: {
-          Authorization: buildAuthHeader(config.username, config.password),
-          Depth: '0',
-          'Content-Type': 'application/xml; charset=utf-8',
-        },
-        body: PROPFIND_BODY,
-      },
-      METADATA_TIMEOUT_MS,
-    );
-    if (response.status === 207 || response.status === 200) {
-      return { success: true, status: response.status };
+    const response = await probeRootPropfind(fetchFn, url, config);
+    if (response.status === 404 && options?.autoCreateRoot) {
+      const normalized = normalizeRootPath(rootPath);
+      if (normalized !== '/') {
+        try {
+          const segments = normalized.split('/').filter(Boolean);
+          const ancestors = segments.map((_, idx) => `/${segments.slice(0, idx + 1).join('/')}`);
+          await ensureDirectory(config, ancestors);
+          const retry = await probeRootPropfind(fetchFn, url, config);
+          return mapProbeResponse(retry);
+        } catch (err) {
+          if (err instanceof WebDAVRequestError) {
+            if (err.code === 'AUTH_FAILED') {
+              return { success: false, status: err.status, code: 'AUTH_FAILED' };
+            }
+            if (err.code === 'NETWORK') {
+              return { success: false, code: 'NETWORK', message: err.message };
+            }
+            return { success: false, status: err.status, code: 'UNEXPECTED_STATUS' };
+          }
+          return {
+            success: false,
+            code: 'NETWORK',
+            message: err instanceof Error ? err.message : String(err),
+          };
+        }
+      }
     }
-    if (response.status === 401 || response.status === 403) {
-      return { success: false, status: response.status, code: 'AUTH_FAILED' };
-    }
-    if (response.status === 404) {
-      return { success: false, status: response.status, code: 'ROOT_NOT_FOUND' };
-    }
-    return { success: false, status: response.status, code: 'UNEXPECTED_STATUS' };
+    return mapProbeResponse(response);
   } catch (e) {
     // Keep the raw exception message in `message` for the dev console;
     // the UI uses `code` to render a localized string.
