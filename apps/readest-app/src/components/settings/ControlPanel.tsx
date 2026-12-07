@@ -161,11 +161,21 @@ const ControlPanel: React.FC<SettingsPanelPanelProp> = ({ bookKey, onRegisterRes
           { value: 'curl', label: _('Page Curl') },
         ]
       : []),
-    // Only the captured and native turns draw the flip.
-    ...(isTauriAppPlatform() ? [{ value: 'flip', label: _('Page Flip') }] : []),
+    // Only the captured and native turns draw the flip and wave sweep.
+    ...(isTauriAppPlatform()
+      ? [
+          { value: 'flip', label: _('Page Flip') },
+          { value: 'wave', label: _('Wave') },
+        ]
+      : []),
   ];
-  // On the web a synced flip turns as a curl.
-  const shownTurnStyle = pageTurnStyle === 'flip' && !isTauriAppPlatform() ? 'curl' : pageTurnStyle;
+  // On the web a synced flip turns as a curl, and wave falls back to slide.
+  const shownTurnStyle =
+    !isTauriAppPlatform() && pageTurnStyle === 'flip'
+      ? 'curl'
+      : !isTauriAppPlatform() && pageTurnStyle === 'wave'
+        ? 'slide'
+        : pageTurnStyle;
 
   const einkAutoRefreshIntervalOptions = [
     { value: '0', label: _('Off') },

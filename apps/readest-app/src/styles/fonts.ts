@@ -99,7 +99,11 @@ export const loadBundledLocalCJKFontCss = async (): Promise<string> => {
       }),
     );
     const combined = chunks.filter(Boolean).join('\n');
-    bundledLocalCJKCssCache = combined;
+    if (combined.length > 0) {
+      bundledLocalCJKCssCache = combined;
+    } else if (bundledLocalCJKCssOrigin === origin) {
+      bundledLocalCJKCssPromise = null;
+    }
     return combined;
   })();
 

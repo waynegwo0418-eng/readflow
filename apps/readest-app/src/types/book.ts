@@ -406,7 +406,8 @@ export interface BookLanguage {
 // over the still incoming page (Apple Books style, needs View Transitions).
 // 'flip' lifts the whole sheet over the spine. The apps' captured and native
 // turns draw it; a spread and the web turn it as a 'curl'.
-export type PageTurnStyle = 'push' | 'slide' | 'curl' | 'flip';
+// 'wave' sweeps a soft sine-wave boundary across the outgoing page (Lumi_Books port).
+export type PageTurnStyle = 'push' | 'slide' | 'curl' | 'flip' | 'wave';
 export interface ViewConfig {
   sideBarTab: string;
   uiLanguage: string;

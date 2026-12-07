@@ -3,6 +3,7 @@ package com.readflow.reader
 import android.os.Build
 import android.os.Bundle
 import android.view.ActionMode
+import android.view.Display
 import android.view.KeyEvent
 import android.view.MotionEvent
 import android.webkit.WebView
@@ -69,9 +70,9 @@ class MainActivity : TauriActivity(), KeyDownInterceptor {
     private var keyLearnModeEnabled = false
     // System pen engines (#7875); another vendor's engine is added to this list.
     private val penEngines: List<PenEngine> by lazy { listOf(HyperOsPenEngine(this)) }
-    // touchmove fires continuously; throttle its dispatch to ~10/s since each one
-    // is an evaluateJavascript round-trip into the WebView.
-    private val touchMoveThrottleMs = 100L
+    // touchmove fires continuously; match the active display's frame interval
+    // (e.g. ~8ms at 120Hz, 16ms at 60Hz) instead of clamping touch to 10Hz.
+    private var touchMoveThrottleMs = 16L
     private var lastTouchMoveTime = 0L
     // #3297: on Android 14+ the window can gain focus before the WebView has
     // loaded/painted its first frame, leaving a blank screen. Force a single
@@ -331,6 +332,7 @@ class MainActivity : TauriActivity(), KeyDownInterceptor {
         if (isEinkDevice()) setTheme(R.style.Theme_readest_Eink)
         enableEdgeToEdge()
         super.onCreate(savedInstanceState)
+        applyMaxRefreshRate()
 
         handleIncomingIntent(intent)
 
@@ -390,10 +392,47 @@ class MainActivity : TauriActivity(), KeyDownInterceptor {
         NativeBridgePlugin.deliverActivityResult(requestCode, resultCode, data)
     }
 
+    // Unlock the highest hardware refresh rate (e.g. 90/120/144Hz) on non-e-ink
+    // devices so WebView rAF auto-scroll, page turns, and touch gestures run at
+    // full display VSync speed instead of Android's 60Hz default cap.
+    private fun applyMaxRefreshRate() {
+        if (isEinkDevice()) return
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.M) return
+        try {
+            @Suppress("DEPRECATION")
+            val currentDisplay: Display? = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+                display
+            } else {
+                windowManager.defaultDisplay
+            }
+            val activeMode = currentDisplay?.mode ?: return
+            val bestMode = currentDisplay.supportedModes
+                .filter {
+                    it.physicalWidth == activeMode.physicalWidth &&
+                        it.physicalHeight == activeMode.physicalHeight
+                }
+                .maxByOrNull { it.refreshRate }
+                ?: activeMode
+            val params = window.attributes
+            if (params.preferredDisplayModeId != bestMode.modeId ||
+                params.preferredRefreshRate != bestMode.refreshRate
+            ) {
+                params.preferredDisplayModeId = bestMode.modeId
+                params.preferredRefreshRate = bestMode.refreshRate
+                window.attributes = params
+            }
+            touchMoveThrottleMs =
+                (1000f / bestMode.refreshRate.coerceIn(60f, 240f)).toLong().coerceIn(4L, 16L)
+        } catch (e: Exception) {
+            Log.w("MainActivity", "Failed to apply max refresh rate", e)
+        }
+    }
+
     // A pen engine sends its gestures to the registered app instead of the
     // system, so hold the registration only while Readest is in front.
     override fun onResume() {
         super.onResume()
+        applyMaxRefreshRate()
         penEngines.forEach { it.register() }
     }
 

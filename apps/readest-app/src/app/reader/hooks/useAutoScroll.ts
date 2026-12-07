@@ -90,7 +90,10 @@ export const useAutoScroll = (
   // Closing the book tears the session down through the same stop() path an
   // explicit stop takes — but it must leave the resume flag alone, since a
   // session that was still running at close is exactly what reopening resumes.
+  // closingRef distinction between close and explicit stop.
   const closingRef = useRef(false);
+  const scrollCheckAtRef = useRef(0);
+  const lastPosRef = useRef<number | null>(null);
 
   const scrollerRef = useRef<PacedScroller | null>(null);
   if (!scrollerRef.current) {
@@ -109,23 +112,31 @@ export const useAutoScroll = (
         const sign = renderer.scrollProp === 'scrollLeft' ? -1 : 1;
         const before = renderer.containerPosition;
         renderer.containerPosition = before + sign * delta;
-        if (renderer.containerPosition === before) {
-          // Clamped by the scroll bounds: at the end of the rendered content.
-          const now = Date.now();
-          if (stallStartRef.current === null) {
-            stallStartRef.current = now;
-          } else if (now - stallStartRef.current >= AUTO_SCROLL_STALL_MS) {
-            stallStartRef.current = now;
-            if (renderer.atEnd) {
-              scrollerRef.current?.stop();
-              eventDispatcher.dispatch('toast', { message: _('End of book'), type: 'info' });
-            } else {
-              // Single-section scroll mode parks at the section end; hop to
-              // the next section and keep going.
-              view?.next();
+        const now = Date.now();
+        const moved = lastPosRef.current !== null && before !== lastPosRef.current;
+        lastPosRef.current = before;
+        // Defer synchronous read-after-write checks outside stall bursts so scrolled
+        // frames stay compositor-bound instead of triggering forced layout every tick.
+        if (stallStartRef.current !== null || now - scrollCheckAtRef.current >= 200) {
+          scrollCheckAtRef.current = now;
+          if (renderer.containerPosition === before) {
+            if (stallStartRef.current === null) {
+              stallStartRef.current = now;
+            } else if (now - stallStartRef.current >= AUTO_SCROLL_STALL_MS) {
+              stallStartRef.current = now;
+              if (renderer.atEnd) {
+                scrollerRef.current?.stop();
+                eventDispatcher.dispatch('toast', { message: _('End of book'), type: 'info' });
+              } else {
+                // Single-section scroll mode parks at the section end; hop to
+                // the next section and keep going.
+                view?.next();
+              }
             }
+          } else {
+            stallStartRef.current = null;
           }
-        } else {
+        } else if (moved) {
           stallStartRef.current = null;
         }
       },
@@ -160,6 +171,9 @@ export const useAutoScroll = (
         // View menu switched to paginated mode before it stopped.
         const view = viewRef.current;
         const settings = getViewSettings(bookKey);
+        if (view?.renderer) {
+          view.renderer.autoScrolling = false;
+        }
         if (view && settings) {
           view.renderer.toggleAttribute('animated', !!settings.animated && !settings.isEink);
           applyPageTurnAttributes(view, settings, !!view.isFixedLayout);
@@ -238,8 +252,14 @@ export const useAutoScroll = (
     // A paused wipe shows the page being read, live, so any word on it can be
     // looked up or highlighted; play wipes on from where the line was.
     if (scroller.paused) {
+      if (viewRef.current?.renderer && !wipeRef.current) {
+        viewRef.current.renderer.autoScrolling = true;
+      }
       scroller.resume();
     } else {
+      if (viewRef.current?.renderer) {
+        viewRef.current.renderer.autoScrolling = false;
+      }
       scroller.pause();
       void wiperRef.current?.suspend();
     }
@@ -273,6 +293,11 @@ export const useAutoScroll = (
     if (wipeMode && view.isFixedLayout) return;
     wipeRef.current = wipeMode;
     setWipe(wipeMode);
+    if (!wipeMode) {
+      renderer.autoScrolling = true;
+    }
+    scrollCheckAtRef.current = 0;
+    lastPosRef.current = null;
     const speedNow = getViewSettings(bookKey)?.autoScrollSpeed ?? 100;
     setSpeedState(speedNow);
     stallStartRef.current = null;

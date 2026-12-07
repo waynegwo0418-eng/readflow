@@ -166,10 +166,10 @@ function createSpan(doc: Document, ns: string | null, className: string): Elemen
 
 function shouldSkipParagraph(el: Element): boolean {
   if (el.closest(SKIP_ANCESTOR_SELECTOR)) return true;
-  if (el.querySelector(NESTED_BLOCK_SELECTOR)) return true;
-  const plain = collectPlainText(el).trim();
-  if (!plain) return true;
-  if (el.tagName.toLowerCase() === 'div' && plain.length < 20) return true;
+  if (el.childElementCount > 0 && el.querySelector(NESTED_BLOCK_SELECTOR)) return true;
+  const plain = el.childElementCount === 0 ? el.textContent || '' : collectPlainText(el);
+  if (!plain.trim()) return true;
+  if (el.tagName.toLowerCase() === 'div' && plain.trim().length < 20) return true;
   return false;
 }
 
@@ -190,13 +190,14 @@ export function reflowChapterDocument(
   for (const el of candidates) {
     if (shouldSkipParagraph(el)) continue;
 
-    const plainText = collectPlainText(el);
+    const isPlainText = el.childElementCount === 0;
+    const plainText = isPlainText ? el.textContent || '' : collectPlainText(el);
     const scriptLang = detectParagraphScript(plainText, lang);
     const sentences = splitSentencesBilingual(plainText, scriptLang);
     if (sentences.length === 0) continue;
 
-    const snapshot = el.cloneNode(true) as Element;
-    const seenIds = new Set<string>();
+    const snapshot = isPlainText ? null : (el.cloneNode(true) as Element);
+    const seenIds = snapshot ? new Set<string>() : null;
     const ns = el.namespaceURI;
     const frag = doc.createDocumentFragment();
 
@@ -205,21 +206,31 @@ export function reflowChapterDocument(
       sentEl.setAttribute('data-rf-sent-idx', String(sentIdx++));
 
       if (mode === 'sentence') {
-        sliceNodeInto(doc, snapshot, 0, sSpan.start, sSpan.end, seenIds, sentEl);
+        if (snapshot && seenIds) {
+          sliceNodeInto(doc, snapshot, 0, sSpan.start, sSpan.end, seenIds, sentEl);
+        } else {
+          const textSlice = plainText.slice(sSpan.start, sSpan.end);
+          if (textSlice) sentEl.appendChild(doc.createTextNode(textSlice));
+        }
       } else {
         const chunks = segmentSenseGroupsDP(sSpan.text, rhythm, scriptLang, viewportChars);
         for (const chunk of chunks) {
           const chunkEl = createSpan(doc, ns, 'rf-chunk');
           chunkEl.setAttribute('data-rf-indent', String(chunk.indentLevel));
-          sliceNodeInto(
-            doc,
-            snapshot,
-            0,
-            sSpan.start + chunk.start,
-            sSpan.start + chunk.end,
-            seenIds,
-            chunkEl,
-          );
+          if (snapshot && seenIds) {
+            sliceNodeInto(
+              doc,
+              snapshot,
+              0,
+              sSpan.start + chunk.start,
+              sSpan.start + chunk.end,
+              seenIds,
+              chunkEl,
+            );
+          } else {
+            const chunkSlice = plainText.slice(sSpan.start + chunk.start, sSpan.start + chunk.end);
+            if (chunkSlice) chunkEl.appendChild(doc.createTextNode(chunkSlice));
+          }
           if (chunkEl.childNodes.length > 0) {
             sentEl.appendChild(chunkEl);
           }

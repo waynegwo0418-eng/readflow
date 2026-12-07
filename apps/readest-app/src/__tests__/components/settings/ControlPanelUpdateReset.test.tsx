@@ -180,7 +180,7 @@ describe('Behavior animation reset', () => {
 });
 
 describe('Animation style options', () => {
-  const useStyle = (style: 'curl' | 'flip') =>
+  const useStyle = (style: 'curl' | 'flip' | 'wave') =>
     useSettingsStore.setState({
       settings: {
         ...useSettingsStore.getState().settings,
@@ -191,11 +191,11 @@ describe('Animation style options', () => {
     screen.getByRole<HTMLSelectElement>('combobox', { name: 'Animation Style' });
   const styleValues = () => Array.from(styleSelect().options, (option) => option.value);
 
-  it('offers Page Flip in the apps', () => {
+  it('offers Page Flip and Wave in the apps', () => {
     platform.tauri = true;
     useStyle('flip');
     render(<ControlPanel bookKey='' onRegisterReset={() => {}} />);
-    expect(styleValues()).toEqual(['push', 'slide', 'curl', 'flip']);
+    expect(styleValues()).toEqual(['push', 'slide', 'curl', 'flip', 'wave']);
     expect(styleSelect().value).toBe('flip');
   });
 
@@ -206,5 +206,12 @@ describe('Animation style options', () => {
     render(<ControlPanel bookKey='' onRegisterReset={() => {}} />);
     expect(styleValues()).toEqual(['push', 'slide', 'curl']);
     expect(styleSelect().value).toBe('curl');
+  });
+
+  it('shows a synced Wave turn as Slide on the web', () => {
+    useStyle('wave');
+    render(<ControlPanel bookKey='' onRegisterReset={() => {}} />);
+    expect(styleValues()).toEqual(['push', 'slide', 'curl']);
+    expect(styleSelect().value).toBe('slide');
   });
 });

@@ -202,6 +202,18 @@ const isShortDialogueAttribution = (prevText: string, nextText: string): boolean
   return /(?:说|道|问|笑|叹|答|喊|叫|想|补|接)[。！!？?]*$/.test(n);
 };
 
+const sentenceSegmenterCache = new Map<string, Intl.Segmenter>();
+
+const getSentenceSegmenter = (locale: string): Intl.Segmenter | null => {
+  if (typeof Intl === 'undefined' || typeof Intl.Segmenter !== 'function') return null;
+  let cached = sentenceSegmenterCache.get(locale);
+  if (!cached) {
+    cached = new Intl.Segmenter(locale, { granularity: 'sentence' });
+    sentenceSegmenterCache.set(locale, cached);
+  }
+  return cached;
+};
+
 /**
  * Split paragraph plain text into exact bilingual sentences while protecting abbreviations,
  * decimals, closing quotes, and inline citations like [1] so citations never stand alone.
@@ -210,9 +222,9 @@ export function splitSentencesBilingual(text: string, lang?: string): SentenceSp
   if (!text || !text.trim()) return [];
   const locale = getSegmenterLocale(text, lang);
   const rawSpans: SentenceSpan[] = [];
+  const seg = getSentenceSegmenter(locale);
 
-  if (typeof Intl !== 'undefined' && typeof Intl.Segmenter === 'function') {
-    const seg = new Intl.Segmenter(locale, { granularity: 'sentence' });
+  if (seg) {
     for (const part of seg.segment(text)) {
       if (part.segment) {
         rawSpans.push({

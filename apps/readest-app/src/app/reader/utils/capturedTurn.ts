@@ -1,6 +1,7 @@
 import { CurlGrab, PageCurlRenderer } from '@/utils/pageCurl';
 import { PagePushRenderer } from '@/utils/pagePush';
 import { PageSlideRenderer, type PageSlideSettleOptions } from '@/utils/pageSlide';
+import { PageWaveRenderer } from '@/utils/pageWave';
 import { measurePageTurn, type PageTurnMeasurement } from './pageTurnDiagnostics';
 
 /**
@@ -104,7 +105,7 @@ export interface CapturedTurnHost {
   getPushTarget?: () => HTMLElement | null;
 }
 
-export type CapturedTurnStyle = 'curl' | 'slide' | 'push';
+export type CapturedTurnStyle = 'curl' | 'slide' | 'push' | 'wave';
 
 /** What the overlay draws each frame; PageCurlRenderer and PageSlideRenderer. */
 interface TurnRenderer {
@@ -223,6 +224,7 @@ const RELEASE_SETTLE_CONFIG = {
   slide: { minSpeed: 0.2, maxSpeed: 1, maxPlaybackRate: 2 },
   push: { minSpeed: 0.2, maxSpeed: 1, maxPlaybackRate: 2 },
   curl: { minSpeed: 0.3, maxSpeed: 1.5, maxPlaybackRate: 1.5 },
+  wave: { minSpeed: 0.25, maxSpeed: 1.2, maxPlaybackRate: 1.8 },
 } as const satisfies Record<
   CapturedTurnStyle,
   { minSpeed: number; maxSpeed: number; maxPlaybackRate: number }
@@ -1223,14 +1225,15 @@ export class CapturedPageTurn {
     // Android/iOS snapshots are capped at 2x. Rasterizing a 2x texture into
     // a 2.75x framebuffer adds 89% more pixels without more page detail.
     const renderDpr =
-      style === 'curl'
+      style === 'curl' || style === 'wave'
         ? Math.min(dpr, bitmap.width / rect.width, bitmap.height / rect.height)
         : dpr;
     const recycled = recycledCurl;
     recycledCurl = null;
     const reuse =
       recycled &&
-      style === 'curl' &&
+      (style === 'curl' || style === 'wave') &&
+      recycled.surface.style === style &&
       recycled.surface.rect.width === rect.width &&
       recycled.surface.rect.height === rect.height &&
       recycled.surface.renderDpr === renderDpr &&
@@ -1246,10 +1249,12 @@ export class CapturedPageTurn {
         ? new PageSlideRenderer()
         : style === 'push'
           ? new PagePushRenderer(() => this.#host.getPushTarget?.() ?? null)
-          : new PageCurlRenderer({
-              preserveDrawingBuffer: false,
-              pageFlip: this.#pageFlip(style),
-            }));
+          : style === 'wave'
+            ? new PageWaveRenderer()
+            : new PageCurlRenderer({
+                preserveDrawingBuffer: false,
+                pageFlip: this.#pageFlip(style),
+              }));
     overlay.setAttribute('aria-hidden', 'true');
     overlay.dataset['capturedTurnPrepared'] = String(preMount);
     Object.assign(overlay.style, {
@@ -1467,7 +1472,10 @@ export class CapturedPageTurn {
         ? Math.max(0, Math.min(1, (Math.abs(releaseVelocity) - minSpeed) / speedRange))
         : 0;
       const playbackRate = 1 + (maxPlaybackRate - 1) * releaseBoost;
-      const baseDuration = Math.max(1, this.#duration * Math.abs(span));
+      const baseDuration = Math.max(
+        1,
+        (active.style === 'wave' ? Math.min(this.#duration, 400) : this.#duration) * Math.abs(span),
+      );
       const duration =
         releaseBoost > 0
           ? Math.max(Math.min(MIN_BOOSTED_SETTLE_MS, baseDuration), baseDuration / playbackRate)
@@ -1602,7 +1610,7 @@ export class CapturedPageTurn {
     active.overlay.remove();
     if (
       !this.#disposed &&
-      active.style === 'curl' &&
+      (active.style === 'curl' || active.style === 'wave') &&
       !active.incoming &&
       active.renderer.isUsable?.() !== false
     ) {

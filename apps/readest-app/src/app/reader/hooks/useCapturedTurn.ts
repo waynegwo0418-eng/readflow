@@ -89,6 +89,7 @@ export const getCapturedTurnStyle = (
   if (!canCaptureTurn(viewSettings)) return null;
   if (isFixedLayout && isPanningFixedLayout(viewSettings)) return null;
   if (viewSettings.pageTurnStyle === 'curl' || viewSettings.pageTurnStyle === 'flip') return 'curl';
+  if (viewSettings.pageTurnStyle === 'wave') return 'wave';
   // Fixed-layout push uses retained page views. Reflowable books keep the
   // paginator's own push.
   if (viewSettings.pageTurnStyle === 'push') return isFixedLayout ? 'push' : null;
@@ -125,7 +126,9 @@ export const applyPageTurnAttributes = (
     ? null
     : viewSettings.pageTurnStyle === 'flip'
       ? 'curl'
-      : viewSettings.pageTurnStyle;
+      : viewSettings.pageTurnStyle === 'wave'
+        ? 'slide'
+        : viewSettings.pageTurnStyle;
   if (style && style !== 'push' && !captured && detectViewTransitionGroup()) {
     view.renderer.setAttribute('turn-style', style);
   } else {

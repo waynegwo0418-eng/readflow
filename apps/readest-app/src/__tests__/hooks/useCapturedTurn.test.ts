@@ -170,6 +170,23 @@ describe('Page Flip', () => {
   });
 });
 
+describe('Wave (Lumi_Books)', () => {
+  it('runs the captured wave sweep pipeline on Tauri', () => {
+    vi.stubEnv('NEXT_PUBLIC_APP_PLATFORM', 'tauri');
+    stubEngine({ startViewTransition: true, nestedGroups: true });
+    expect(getCapturedTurnStyle(settings('wave'), false, false)).toBe('wave');
+    expect(getCapturedTurnStyle(settings('wave'), true, false)).toBe('wave');
+  });
+
+  it('falls back to View Transition slide on web engines', () => {
+    vi.stubEnv('NEXT_PUBLIC_APP_PLATFORM', 'web');
+    stubEngine({ startViewTransition: true, nestedGroups: true });
+    const { view, renderer } = makeView();
+    applyPageTurnAttributes(view, settings('wave'), false, false);
+    expect(renderer.getAttribute('turn-style')).toBe('slide');
+  });
+});
+
 describe('applyPageTurnAttributes', () => {
   it('keeps the View Transition slide on fully supporting engines', () => {
     vi.stubEnv('NEXT_PUBLIC_APP_PLATFORM', 'web');

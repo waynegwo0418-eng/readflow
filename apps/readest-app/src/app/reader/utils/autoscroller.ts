@@ -128,9 +128,12 @@ export class PacedScroller {
   #lastTime = 0;
   #residual = 0;
   #frameId: number | null = null;
+  #hasCustomClock = false;
+  #syncedClock = false;
 
   constructor(opts: AutoscrollerOptions) {
     this.#opts = opts;
+    this.#hasCustomClock = typeof opts.now === 'function';
   }
 
   get active() {
@@ -185,12 +188,19 @@ export class PacedScroller {
 
   #resetClockAndRequestFrame() {
     this.#lastTime = (this.#opts.now ?? performance.now.bind(performance))();
+    this.#syncedClock = this.#hasCustomClock;
     this.#frameId = (this.#opts.raf ?? requestAnimationFrame)((time) => this.#tick(time));
   }
 
   #tick(time: number) {
     this.#frameId = null;
     if (!this.#active || this.#paused) return;
+    if (!this.#syncedClock) {
+      this.#syncedClock = true;
+      if (time < this.#lastTime - 50 || time - this.#lastTime > 1000) {
+        this.#lastTime = time;
+      }
+    }
     const dt = Math.min(Math.max(0, time - this.#lastTime), PACED_SCROLL_MAX_FRAME_MS);
     this.#lastTime = time;
     this.#residual += this.#velocity * (dt / 1000);
