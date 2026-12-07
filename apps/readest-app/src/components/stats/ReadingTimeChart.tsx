@@ -1,5 +1,5 @@
 import clsx from 'clsx';
-import React, { useRef, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { MdChevronLeft, MdChevronRight } from 'react-icons/md';
 import SegmentedControl from '@/components/SegmentedControl';
 import { useTranslation } from '@/hooks/useTranslation';
@@ -14,14 +14,28 @@ import { getLocale } from '@/utils/misc';
 
 interface ReadingTimeChartProps {
   daily: Map<string, number>;
+  controlledRange?: ReadingRange;
+  controlledPeriod?: Date;
+  hideControls?: boolean;
 }
 
-const ReadingTimeChart: React.FC<ReadingTimeChartProps> = ({ daily }) => {
+const ReadingTimeChart: React.FC<ReadingTimeChartProps> = ({
+  daily,
+  controlledRange,
+  controlledPeriod,
+  hideControls = false,
+}) => {
   const _ = useTranslation();
-  const [range, setRange] = useState<ReadingRange>('week');
-  const [period, setPeriod] = useState(() => new Date());
+  const [internalRange, setRange] = useState<ReadingRange>('week');
+  const [internalPeriod, setPeriod] = useState(() => new Date());
+  const range = controlledRange ?? internalRange;
+  const period = controlledPeriod ?? internalPeriod;
   const [selected, setSelected] = useState<number | null>(null);
   const pointerFocus = useRef(false);
+
+  useEffect(() => {
+    setSelected(null);
+  }, [controlledRange, controlledPeriod]);
 
   const locale = getLocale();
   const today = new Date();
@@ -106,52 +120,63 @@ const ReadingTimeChart: React.FC<ReadingTimeChartProps> = ({ daily }) => {
 
   return (
     <div className='flex flex-col gap-4'>
-      <SegmentedControl<ReadingRange>
-        fullWidth
-        ariaLabel={_('Time Range')}
-        options={[
-          { value: 'week', label: _('Week') },
-          { value: 'month', label: _('Month') },
-          { value: 'year', label: _('Year') },
-        ]}
-        value={range}
-        onChange={(value) => {
-          setRange(value);
-          setPeriod(new Date());
-          setSelected(null);
-        }}
-      />
-      <div className='flex items-center justify-between'>
-        <span className='font-medium tabular-nums'>{periodLabel}</span>
-        <div className='flex items-center gap-1'>
-          <button
-            type='button'
-            aria-label={previousLabel}
-            disabled={toDateKey(start) <= firstKey}
-            onClick={() => changePeriod(-1)}
-            className='btn btn-ghost btn-circle h-8 min-h-8 w-8 p-0 disabled:bg-transparent'
-          >
-            <MdChevronLeft className='h-5 w-5 rtl:-scale-x-100' />
-          </button>
-          <button
-            type='button'
-            aria-label={nextLabel}
-            disabled={isCurrent}
-            onClick={() => changePeriod(1)}
-            className='btn btn-ghost btn-circle h-8 min-h-8 w-8 p-0 disabled:bg-transparent'
-          >
-            <MdChevronRight className='h-5 w-5 rtl:-scale-x-100' />
-          </button>
+      {!hideControls && (
+        <>
+          <SegmentedControl<ReadingRange>
+            fullWidth
+            ariaLabel={_('Time Range')}
+            options={[
+              { value: 'week', label: _('Week') },
+              { value: 'month', label: _('Month') },
+              { value: 'year', label: _('Year') },
+            ]}
+            value={range}
+            onChange={(value) => {
+              setRange(value);
+              setPeriod(new Date());
+              setSelected(null);
+            }}
+          />
+          <div className='flex items-center justify-between'>
+            <span className='font-medium tabular-nums'>{periodLabel}</span>
+            <div className='flex items-center gap-1'>
+              <button
+                type='button'
+                aria-label={previousLabel}
+                disabled={toDateKey(start) <= firstKey}
+                onClick={() => changePeriod(-1)}
+                className='btn btn-ghost btn-circle h-8 min-h-8 w-8 p-0 disabled:bg-transparent'
+              >
+                <MdChevronLeft className='h-5 w-5 rtl:-scale-x-100' />
+              </button>
+              <button
+                type='button'
+                aria-label={nextLabel}
+                disabled={isCurrent}
+                onClick={() => changePeriod(1)}
+                className='btn btn-ghost btn-circle h-8 min-h-8 w-8 p-0 disabled:bg-transparent'
+              >
+                <MdChevronRight className='h-5 w-5 rtl:-scale-x-100' />
+              </button>
+            </div>
+          </div>
+          <div role='status'>
+            <div className='text-2xl font-semibold tabular-nums'>
+              {time(bar ? bar.seconds : total)}
+            </div>
+            <div className='text-base-content/70 text-[0.85em]'>
+              {bar
+                ? formatBarDate(bar.date)
+                : _('Daily average {{time}}', { time: time(total / days) })}
+            </div>
+          </div>
+        </>
+      )}
+      {hideControls && bar && (
+        <div role='status' className='text-base-content/75 text-xs font-medium tabular-nums'>
+          {formatBarDate(bar.date)} · {time(bar.seconds)}
         </div>
-      </div>
-      <div role='status'>
-        <div className='text-2xl font-semibold tabular-nums'>{time(bar ? bar.seconds : total)}</div>
-        <div className='text-base-content/70 text-[0.85em]'>
-          {bar
-            ? formatBarDate(bar.date)
-            : _('Daily average {{time}}', { time: time(total / days) })}
-        </div>
-      </div>
+      )}
       {/* eslint-disable-next-line jsx-a11y/click-events-have-key-events */}
       <div
         role='group'

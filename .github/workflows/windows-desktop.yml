@@ -23,6 +23,10 @@ jobs:
         with:
           submodules: recursive
 
+      - name: Allow long paths in Cargo git checkouts (Windows)
+        shell: pwsh
+        run: git config --global core.longpaths true
+
       - name: Apply ReadFlow foliate-js patches
         shell: bash
         run: git -C packages/foliate-js apply --whitespace=nowarn ../../patches/foliate-js-autoscroll.patch
@@ -74,8 +78,11 @@ jobs:
         env:
           NODE_OPTIONS: --max-old-space-size=8192
         run: |
+          $ErrorActionPreference = 'Stop'
           pnpm tauri icon ../../data/icons/readest-book.png
-          pnpm tauri build --target x86_64-pc-windows-msvc --bundles nsis --config src-tauri/tauri.windows.conf.json
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          pnpm tauri build --target x86_64-pc-windows-msvc --bundles nsis
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
           $installer = Get-ChildItem -Path ../../target, src-tauri/target -Recurse -Filter "*-setup.exe" -ErrorAction SilentlyContinue |
             Sort-Object LastWriteTime -Descending |
@@ -100,7 +107,20 @@ jobs:
 
       - name: Attach Windows installer to GitHub Release
         if: startsWith(github.ref, 'refs/tags/v')
-        uses: softprops/action-gh-release@v2
-        with:
-          files: apps/readest-app/dist/windows/*.exe
-          generate_release_notes: true
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          $tag = $env:GITHUB_REF_NAME
+          gh release view $tag *> $null
+          if ($LASTEXITCODE -ne 0) {
+            gh release create $tag --title "ReadFlow $tag" --generate-notes
+            if ($LASTEXITCODE -ne 0) { Start-Sleep -Seconds 3 }
+          }
+          $files = Get-ChildItem -Path "apps/readest-app/dist/windows" -Filter "*.exe" | ForEach-Object { $_.FullName }
+          for ($i = 1; $i -le 3; $i++) {
+            gh release upload $tag @files --clobber
+            if ($LASTEXITCODE -eq 0) { break }
+            if ($i -eq 3) { throw "Failed to upload Windows installer to Release $tag" }
+            Start-Sleep -Seconds 5
+          }

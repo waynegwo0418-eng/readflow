@@ -1,27 +1,14 @@
 import LibraryEmptyState from './LibraryEmptyState';
 import LibraryImportButton from './LibraryImportButton';
 import clsx from 'clsx';
-import {
-  MdAutoAwesomeMosaic,
-  MdGridView,
-  MdManageSearch,
-  MdViewCarousel,
-  MdViewList,
-  MdViewWeek,
-} from 'react-icons/md';
+import { MdManageSearch } from 'react-icons/md';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { PiPlus } from 'react-icons/pi';
 import { useOverlayScrollbars } from 'overlayscrollbars-react';
 import 'overlayscrollbars/overlayscrollbars.css';
 import { Book, BooksGroup, type LibrarySearchConfig, ReadingStatus } from '@/types/book';
-import {
-  LibraryGroupByType,
-  type LibraryLayoutType,
-  LibrarySortByType,
-  LibraryViewModeType,
-} from '@/types/settings';
-import { saveSysSettings } from '@/helpers/settings';
+import { LibraryGroupByType, LibrarySortByType, LibraryViewModeType } from '@/types/settings';
 import { useEnv } from '@/context/EnvContext';
 import { useThemeStore } from '@/store/themeStore';
 import { useAutoFocus } from '@/hooks/useAutoFocus';
@@ -1228,14 +1215,6 @@ const Bookshelf: React.FC<BookshelfProps> = ({
         ? DEFAULT_FOOTER_HEIGHT + 72
         : DEFAULT_FOOTER_HEIGHT;
 
-  const handleQuickLayoutChange = useCallback(
-    async (layout: LibraryLayoutType) => {
-      await saveSysSettings(envConfig, 'libraryViewMode', layout);
-      updateUrlParams({ view: layout });
-    },
-    [envConfig, updateUrlParams],
-  );
-
   const renderBookshelfItem = useCallback(
     (item: Book | BooksGroup, mode: LibraryViewModeType, shelf: BookshelfDefinition) => (
       <BookshelfDragItem
@@ -1355,9 +1334,9 @@ const Bookshelf: React.FC<BookshelfProps> = ({
       {visibleBooks.length > 0 && !queryTerm && !groupId && !contentSearch?.query.trim() && (
         <div
           data-testid='library-quick-bar'
-          className='flex shrink-0 items-center justify-between gap-2 px-4 pt-1 pb-2 sm:px-6'
+          className='flex shrink-0 items-center px-4 pt-1 pb-2 sm:px-6'
         >
-          <div className='no-scrollbar flex items-center gap-1.5 overflow-x-auto'>
+          <div className='no-scrollbar flex w-full items-center gap-2 overflow-x-auto'>
             {(
               [
                 { id: 'all', label: _('All'), count: statusCounts.all },
@@ -1373,7 +1352,7 @@ const Bookshelf: React.FC<BookshelfProps> = ({
                   type='button'
                   onClick={() => setStatusFilter(pill.id)}
                   className={clsx(
-                    'flex shrink-0 items-center gap-1 rounded-full px-3 py-1 text-xs font-medium transition-colors',
+                    'flex shrink-0 items-center gap-1.5 rounded-full px-3.5 py-1.5 text-xs font-medium transition-colors',
                     active
                       ? 'bg-primary text-primary-content eink:border eink:border-base-content'
                       : 'bg-base-300/60 text-base-content/75 hover:bg-base-300 eink:bg-base-100 eink:border eink:border-base-content/25',
@@ -1381,43 +1360,6 @@ const Bookshelf: React.FC<BookshelfProps> = ({
                 >
                   <span>{pill.label}</span>
                   <span className='tabular-nums opacity-70'>{pill.count}</span>
-                </button>
-              );
-            })}
-          </div>
-
-          <div
-            role='group'
-            aria-label={_('Library Layout')}
-            className='bg-base-300/50 eink:border-base-content/30 flex shrink-0 items-center gap-0.5 rounded-full p-0.5 eink:border eink:bg-base-100'
-          >
-            {(
-              [
-                { id: 'grid', icon: MdGridView, label: _('Grid') },
-                { id: 'list', icon: MdViewList, label: _('List') },
-                { id: 'masonry', icon: MdAutoAwesomeMosaic, label: _('Masonry') },
-                { id: 'coverflow', icon: MdViewCarousel, label: _('CoverFlow') },
-                { id: 'spine', icon: MdViewWeek, label: _('Spine') },
-              ] as const
-            ).map((opt) => {
-              const Icon = opt.icon;
-              const active = viewMode === opt.id;
-              return (
-                <button
-                  key={opt.id}
-                  type='button'
-                  title={opt.label}
-                  aria-label={opt.label}
-                  aria-pressed={active}
-                  onClick={() => void handleQuickLayoutChange(opt.id)}
-                  className={clsx(
-                    'flex h-7 w-7 items-center justify-center rounded-full transition-colors',
-                    active
-                      ? 'bg-base-100 text-base-content shadow-xs eink:bg-base-content eink:text-base-100'
-                      : 'text-base-content/55 hover:text-base-content',
-                  )}
-                >
-                  <Icon className='h-4 w-4' />
                 </button>
               );
             })}

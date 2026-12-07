@@ -50,6 +50,20 @@ const getItemSelected = (
   );
 };
 
+const COVERFLOW_LAST_ID_KEY = 'rf_coverflow_last_id';
+
+const resolveInitialCoverFlowIndex = (items: (Book | BooksGroup)[]): number => {
+  if (typeof window === 'undefined' || items.length === 0) return 0;
+  try {
+    const savedId = window.sessionStorage.getItem(COVERFLOW_LAST_ID_KEY);
+    if (!savedId) return 0;
+    const idx = items.findIndex((item) => getItemId(item) === savedId);
+    return idx >= 0 ? idx : 0;
+  } catch {
+    return 0;
+  }
+};
+
 export const BookshelfCoverFlow: React.FC<BookshelfCoverFlowProps> = ({
   items,
   width,
@@ -66,11 +80,16 @@ export const BookshelfCoverFlow: React.FC<BookshelfCoverFlowProps> = ({
   const { settings } = useSettingsStore();
   const isEink = !!settings.globalViewSettings?.isEink;
 
-  const [position, setPosition] = useState(0);
-  const positionRef = useRef(0);
-  const targetRef = useRef(0);
+  const initialIndexRef = useRef<number | null>(null);
+  if (initialIndexRef.current === null) {
+    initialIndexRef.current = resolveInitialCoverFlowIndex(items);
+  }
+  const [position, setPosition] = useState(initialIndexRef.current);
+  const positionRef = useRef(initialIndexRef.current);
+  const targetRef = useRef(initialIndexRef.current);
   const animRafRef = useRef<number | null>(null);
   const lastWheelAtRef = useRef(0);
+  const suppressClickUntilRef = useRef(0);
   const dragRef = useRef<{
     pointerId: number;
     startX: number;
@@ -142,6 +161,15 @@ export const BookshelfCoverFlow: React.FC<BookshelfCoverFlowProps> = ({
     ? Math.max(0, Math.min(items.length - 1, Math.round(position)))
     : 0;
   const activeItem = items[activeIndex];
+
+  useEffect(() => {
+    if (!activeItem || dragRef.current || typeof window === 'undefined') return;
+    try {
+      window.sessionStorage.setItem(COVERFLOW_LAST_ID_KEY, getItemId(activeItem));
+    } catch {
+      // ignore storage errors
+    }
+  }, [activeItem]);
 
   const handleOpenItem = useCallback(
     (item: Book | BooksGroup) => {
@@ -227,6 +255,9 @@ export const BookshelfCoverFlow: React.FC<BookshelfCoverFlowProps> = ({
         onPointerUp={(e) => {
           const drag = dragRef.current;
           if (!drag || drag.pointerId !== e.pointerId) return;
+          if (drag.moved) {
+            suppressClickUntilRef.current = performance.now() + 180;
+          }
           dragRef.current = null;
           const target = drag.moved
             ? coverFlowReleaseTarget(positionRef.current, drag.velocity, items.length, !isEink)
@@ -269,7 +300,9 @@ export const BookshelfCoverFlow: React.FC<BookshelfCoverFlowProps> = ({
                 tabIndex={-1}
                 aria-label={'hash' in item ? item.title : item.displayName}
                 onClick={() => {
-                  if (dragRef.current?.moved) return;
+                  if (dragRef.current?.moved || performance.now() < suppressClickUntilRef.current) {
+                    return;
+                  }
                   if (isFocused) {
                     handleOpenItem(item);
                   } else {

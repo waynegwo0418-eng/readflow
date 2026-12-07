@@ -2258,6 +2258,12 @@ const LibraryPageContent = ({ searchParams }: { searchParams: ReadonlyURLSearchP
           onOpenBook={(book, cfi) => void openBook(book, cfi)}
           onShowBookDetails={handleShowDetailsBook}
           onImportBooks={setImportMenuAnchor}
+          onOpenSearch={() => {
+            handleSelectMainTab('library');
+            setTimeout(() => {
+              document.querySelector<HTMLInputElement>('.search-input')?.focus();
+            }, 40);
+          }}
           onOpenWebDAV={handleOpenWebDAVSettings}
           onOpenSettings={() => setSettingsDialogOpen(true)}
           onSwitchTab={(tab, sub) => handleSelectMainTab(tab, sub)}
@@ -2274,6 +2280,10 @@ const LibraryPageContent = ({ searchParams }: { searchParams: ReadonlyURLSearchP
           initialSubView={statsInitialSubView}
           onSubViewConsumed={() => setStatsInitialSubView(undefined)}
           onRefreshStats={refreshStatsAndMemories}
+          onSyncStats={() => {
+            void pullLibrary();
+            refreshStatsAndMemories();
+          }}
           onOpenBook={(book, cfi) => void openBook(book, cfi)}
           onOpenSettings={() => setSettingsDialogOpen(true)}
         />

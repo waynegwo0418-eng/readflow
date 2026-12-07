@@ -10,7 +10,7 @@ describe('spineLayout', () => {
     const a1 = getSpineTraits('book-hash-123');
     const a2 = getSpineTraits('book-hash-123');
     expect(a1).toEqual(a2);
-    expect(a1.thickness).toBeGreaterThanOrEqual(32);
+    expect(a1.thickness).toBeGreaterThanOrEqual(36);
     expect(a1.thickness).toBeLessThanOrEqual(52);
 
     const folder = getSpineTraits('group-abc', true);
@@ -18,7 +18,7 @@ describe('spineLayout', () => {
     expect(folder.defaultPose).toBe('upright');
   });
 
-  it('never starts a row with an unsupported leaning spine', () => {
+  it('never starts a row with an unsupported leaning spine and reserves lean clearance', () => {
     const rows = paginateSpines(
       [
         { id: 'b1', poseOverride: 'leaning' },
@@ -29,6 +29,7 @@ describe('spineLayout', () => {
     expect(rows.length).toBe(1);
     expect(rows[0]!.items[0]!.pose).toBe('upright');
     expect(rows[0]!.items[1]!.pose).toBe('leaning');
+    expect(rows[0]!.items[1]!.width).toBeGreaterThan(rows[0]!.items[1]!.thickness);
   });
 
   it('packs items into rows that fit within shelf width', () => {

@@ -1,5 +1,5 @@
 import clsx from 'clsx';
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import {
   MdCheck,
   MdClose,
@@ -42,6 +42,17 @@ export const ReadingMemoryView: React.FC<ReadingMemoryViewProps> = ({ memories, 
   const [spotlightItem, setSpotlightItem] = useState<ReadingMemoryItem | null>(() =>
     pickRandomMemory(memories),
   );
+
+  useEffect(() => {
+    if (memories.length === 0) {
+      setSpotlightItem(null);
+      return;
+    }
+    setSpotlightItem((prev) => {
+      if (prev && memories.some((m) => m.id === prev.id)) return prev;
+      return pickRandomMemory(memories);
+    });
+  }, [memories]);
 
   const booksWithNotes = useMemo(() => {
     const map = new Map<string, string>();

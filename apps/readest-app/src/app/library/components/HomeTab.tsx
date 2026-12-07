@@ -11,6 +11,7 @@ import {
   MdMenuBook,
   MdOutlineSettings,
   MdRefresh,
+  MdSearch,
 } from 'react-icons/md';
 import { PiPlus } from 'react-icons/pi';
 import type { Book } from '@/types/book';
@@ -44,6 +45,7 @@ interface HomeTabProps {
   onOpenBook: (book: Book, cfi?: string) => void;
   onShowBookDetails: (book: Book) => void;
   onImportBooks: (anchor: HTMLElement) => void;
+  onOpenSearch?: () => void;
   onOpenWebDAV: () => void;
   onOpenSettings: () => void;
   onSwitchTab: (tab: 'home' | 'library' | 'stats', statsSubView?: 'overview' | 'memory') => void;
@@ -71,6 +73,7 @@ export const HomeTab: React.FC<HomeTabProps> = ({
   onOpenBook,
   onShowBookDetails,
   onImportBooks,
+  onOpenSearch,
   onOpenWebDAV,
   onOpenSettings,
   onSwitchTab,
@@ -210,7 +213,7 @@ export const HomeTab: React.FC<HomeTabProps> = ({
           touchStartYRef.current = null;
           setPullOffsetPx(0);
         }}
-        className='relative min-h-0 flex-1 overflow-y-auto'
+        className='relative min-h-0 flex-1 overflow-y-auto overscroll-y-contain'
         style={{ paddingTop: appService?.hasWindowBar ? '0px' : topSafePadding }}
       >
         {/* Pull-to-resume floating hint */}
@@ -262,6 +265,17 @@ export const HomeTab: React.FC<HomeTabProps> = ({
             </div>
 
             <div className='flex items-center gap-1.5'>
+              {onOpenSearch && (
+                <button
+                  type='button'
+                  onClick={onOpenSearch}
+                  aria-label={_('Search Books')}
+                  title={_('Search Books')}
+                  className='btn btn-ghost btn-sm btn-circle bg-base-100/80 border-base-content/10 border'
+                >
+                  <MdSearch className='h-4 w-4' />
+                </button>
+              )}
               <button
                 type='button'
                 onClick={(e) => onImportBooks(e.currentTarget)}

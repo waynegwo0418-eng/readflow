@@ -78,7 +78,7 @@ export function hashSpineId(id: string): number {
 
 export function getSpineTraits(id: string, isFolder = false): SpineTraits {
   const h = hashSpineId(id);
-  const thickness = isFolder ? SPINE_FOLDER_THICKNESS_PX : 32 + (h % 21); // 32..52 px
+  const thickness = isFolder ? SPINE_FOLDER_THICKNESS_PX : 36 + (h % 17); // 36..52 px
   const heightFraction = isFolder ? 0.92 : 0.74 + ((h >>> 8) % 25) / 100; // 0.74..0.98
   const poseBucket = (h >>> 16) % 100;
   const defaultPose: SpinePose = isFolder
@@ -112,7 +112,7 @@ export function computeSpineFootprintWidth(
   if (pose === 'flat') return SPINE_FLAT_WIDTH_PX;
   if (pose === 'leaning') {
     const rad = (leanDegrees * Math.PI) / 180;
-    return Math.ceil(thickness * Math.cos(rad) + heightPx * Math.sin(rad) * 0.45);
+    return Math.ceil(thickness * Math.cos(rad) + heightPx * Math.sin(rad));
   }
   return thickness;
 }

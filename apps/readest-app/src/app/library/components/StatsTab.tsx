@@ -11,6 +11,7 @@ import {
   MdLocalFireDepartment,
   MdMenuBook,
   MdOutlineSettings,
+  MdRefresh,
   MdSchedule,
 } from 'react-icons/md';
 import type { Book } from '@/types/book';
@@ -52,6 +53,7 @@ interface StatsTabProps {
   initialSubView?: StatsSubView;
   onSubViewConsumed?: () => void;
   onRefreshStats: () => void;
+  onSyncStats?: () => void;
   onOpenBook: (book: Book, cfi?: string) => void;
   onOpenSettings: () => void;
 }
@@ -73,6 +75,7 @@ export const StatsTab: React.FC<StatsTabProps> = ({
   initialSubView,
   onSubViewConsumed,
   onRefreshStats,
+  onSyncStats,
   onOpenBook,
   onOpenSettings,
 }) => {
@@ -102,7 +105,27 @@ export const StatsTab: React.FC<StatsTabProps> = ({
     }
   }, [initialSubView, onSubViewConsumed]);
 
-  const today = new Date();
+  useEffect(() => {
+    if (subView === 'overview') return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key !== 'Escape' || archiveBookMd5) return;
+      const target = e.target;
+      if (
+        target instanceof HTMLElement &&
+        (target.tagName === 'INPUT' || target.tagName === 'TEXTAREA' || target.tagName === 'SELECT')
+      ) {
+        return;
+      }
+      e.preventDefault();
+      setSelectingBookStats(false);
+      setSubView('overview');
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [subView, archiveBookMd5]);
+
+  const todayKey = toDateKey(new Date());
+  const today = useMemo(() => new Date(`${todayKey}T23:59:59`), [todayKey]);
   const { rangeStart, rangeEnd, periodLabel } = useMemo(() => {
     if (scope === 'all') {
       return { rangeStart: null as Date | null, rangeEnd: today, periodLabel: _('All Time') };
@@ -358,6 +381,15 @@ export const StatsTab: React.FC<StatsTabProps> = ({
             <div className='flex items-center gap-1.5'>
               <button
                 type='button'
+                onClick={() => (onSyncStats ? onSyncStats() : onRefreshStats())}
+                aria-label={_('Refresh')}
+                title={_('Refresh')}
+                className='btn btn-ghost btn-sm btn-circle bg-base-100/80 border-base-content/10 border'
+              >
+                <MdRefresh className={clsx('h-4 w-4', loadingStats && 'animate-spin')} />
+              </button>
+              <button
+                type='button'
                 onClick={() => setSubView('journal')}
                 className='btn btn-ghost btn-sm bg-base-100/80 border-base-content/10 gap-1.5 rounded-full border px-3'
               >
@@ -456,7 +488,12 @@ export const StatsTab: React.FC<StatsTabProps> = ({
               </div>
             </div>
             <div className='mt-3'>
-              <ReadingTimeChart daily={daily} />
+              <ReadingTimeChart
+                daily={daily}
+                controlledRange={scope === 'all' ? 'month' : scope}
+                controlledPeriod={scope === 'all' ? today : anchorDate}
+                hideControls
+              />
             </div>
           </section>
 

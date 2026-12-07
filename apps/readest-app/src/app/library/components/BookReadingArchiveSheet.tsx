@@ -1,4 +1,4 @@
-import React, { useMemo } from 'react';
+import React, { useEffect, useMemo } from 'react';
 import { MdClose, MdFormatQuote, MdMenuBook, MdSchedule } from 'react-icons/md';
 import type { Book } from '@/types/book';
 import BookCover from '@/components/BookCover';
@@ -31,6 +31,18 @@ export const BookReadingArchiveSheet: React.FC<BookReadingArchiveSheetProps> = (
 }) => {
   const _ = useTranslation();
   const locale = getLocale();
+
+  useEffect(() => {
+    if (!book) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        e.preventDefault();
+        onClose();
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [book, onClose]);
 
   const bookSessions = useMemo(
     () => (book ? sessions.filter((s) => s.bookMd5 === book.hash).slice(0, 10) : []),

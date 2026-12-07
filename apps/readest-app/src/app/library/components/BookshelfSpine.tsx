@@ -1,5 +1,5 @@
 import clsx from 'clsx';
-import React, { useMemo, useState } from 'react';
+import React, { useMemo, useRef, useState } from 'react';
 import { MdCheckCircle, MdCheckCircleOutline, MdFolder, MdRotateRight } from 'react-icons/md';
 import type { Book, BooksGroup } from '@/types/book';
 import { useTranslation } from '@/hooks/useTranslation';
@@ -51,6 +51,19 @@ export const BookshelfSpine: React.FC<BookshelfSpineProps> = ({
     loadSpinePoseOverrides(),
   );
   const [poseMenuId, setPoseMenuId] = useState<string | null>(null);
+  const longPressRef = useRef<{
+    timer: number | null;
+    x: number;
+    y: number;
+    fired: boolean;
+  }>({ timer: null, x: 0, y: 0, fired: false });
+
+  const clearLongPress = () => {
+    if (longPressRef.current.timer !== null) {
+      window.clearTimeout(longPressRef.current.timer);
+      longPressRef.current.timer = null;
+    }
+  };
 
   const shelfWidth = Math.max(240, (width || 360) - 32);
   const ROW_HEIGHT = 196;
@@ -128,12 +141,40 @@ export const BookshelfSpine: React.FC<BookshelfSpineProps> = ({
                     width: `${placed.width}px`,
                     height: isFlat ? `${placed.thickness}px` : `${itemHeight}px`,
                   }}
-                  className='relative flex shrink-0 items-end justify-center'
+                  className={clsx(
+                    'relative flex shrink-0 items-end',
+                    isLeaning ? 'justify-end' : 'justify-center',
+                  )}
                 >
                   <button
                     type='button'
+                    onPointerDown={(e) => {
+                      clearLongPress();
+                      longPressRef.current.fired = false;
+                      if (!isBook || e.pointerType === 'mouse') return;
+                      longPressRef.current.x = e.clientX;
+                      longPressRef.current.y = e.clientY;
+                      longPressRef.current.timer = window.setTimeout(() => {
+                        longPressRef.current.timer = null;
+                        longPressRef.current.fired = true;
+                        setPoseMenuId(placed.id);
+                      }, 450);
+                    }}
+                    onPointerMove={(e) => {
+                      if (longPressRef.current.timer === null) return;
+                      const dx = Math.abs(e.clientX - longPressRef.current.x);
+                      const dy = Math.abs(e.clientY - longPressRef.current.y);
+                      if (dx > 8 || dy > 8) clearLongPress();
+                    }}
+                    onPointerUp={clearLongPress}
+                    onPointerCancel={clearLongPress}
+                    onPointerLeave={clearLongPress}
                     onClick={(e) => {
                       e.stopPropagation();
+                      if (longPressRef.current.fired) {
+                        longPressRef.current.fired = false;
+                        return;
+                      }
                       handleOpen(item);
                     }}
                     onContextMenu={(e) => {
@@ -193,17 +234,13 @@ export const BookshelfSpine: React.FC<BookshelfSpineProps> = ({
                         )}
                       </div>
                     ) : (
-                      <div className='flex h-full w-full flex-col items-center justify-between px-1 py-2.5'>
+                      <div className='flex h-full w-full flex-col items-center justify-between gap-1.5 px-1 py-2.5'>
                         {!isBook && <MdFolder className='h-3.5 w-3.5 shrink-0 opacity-85' />}
-                        <span
-                          className={clsx(
-                            'flex-1 overflow-hidden text-ellipsis text-[11px] font-semibold tracking-wider',
-                            '[writing-mode:vertical-rl]',
-                          )}
-                          style={{ maxHeight: `${itemHeight - 36}px` }}
-                        >
-                          {isBook ? item.title : item.displayName}
-                        </span>
+                        <div className='flex min-h-0 w-full flex-1 items-center justify-center overflow-hidden'>
+                          <span className='block max-h-full overflow-hidden text-ellipsis whitespace-nowrap text-[11px] font-semibold leading-none tracking-[0.12em] [writing-mode:vertical-rl] [text-orientation:mixed]'>
+                            {isBook ? item.title : item.displayName}
+                          </span>
+                        </div>
                         {isBook ? (
                           <span
                             className='h-1.5 w-1.5 shrink-0 rounded-full'
