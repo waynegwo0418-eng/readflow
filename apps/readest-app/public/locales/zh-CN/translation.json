@@ -3141,5 +3141,13 @@
   "{{count}} folder(s)_other": "{{count}} 个文件夹",
   "Something went wrong. Please try again or return to your library.": "出现了一点意外，可点击重试或返回书库。",
   "Forget this WebDAV server? Its address and login are removed from this device and from your other synced devices. Files on the server are not touched.": "确定移除此 WebDAV 服务器？其地址和登录凭据将从此设备及其他已同步设备上移除，服务器上的文件不受影响。",
-  "Forget this S3 bucket? Its endpoint and keys are removed from this device and from your other synced devices. Files in the bucket are not touched.": "确定移除此 S3 存储桶？其端点和密钥将从此设备及其他已同步设备上移除，存储桶中的文件不受影响。"
+  "Forget this S3 bucket? Its endpoint and keys are removed from this device and from your other synced devices. Files in the bucket are not touched.": "确定移除此 S3 存储桶？其端点和密钥将从此设备及其他已同步设备上移除，存储桶中的文件不受影响。",
+  "Syncing...": "正在同步…",
+  "Sync complete": "同步完成",
+  "Configure WebDAV sync first": "请先配置 WebDAV 同步",
+  "Show Read-Aloud (TTS)": "显示听书（朗读）功能",
+  "Display the Read-Aloud button in the reader bar and TTS settings tab": "在阅读器底部栏显示听书按钮，并在设置中显示听书页签",
+  "Sleep timer: {{minutes}} min": "睡前定时：{{minutes}} 分钟后停止",
+  "Sleep timer off": "已关闭睡前定时",
+  "Sleep timer ended — Auto Scroll stopped": "睡前定时已到，已停止自动滚动"
 }

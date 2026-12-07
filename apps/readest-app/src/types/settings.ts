@@ -571,6 +571,8 @@ export interface SystemSettings {
    * otherwise land twice (issue #5979).
    */
   gamepadEnabled: boolean;
+  /** Show Read-Aloud (TTS) entry in reader bar and Settings dialog (default false). */
+  showTTSButton?: boolean;
   /** Mouse wheel down turns to the previous page in paginated mode (#6439). */
   reverseWheelPaging: boolean;
   /** Hide the e-ink library's Previous/Next buttons; keys still page. */

@@ -2,7 +2,7 @@
 
 import clsx from 'clsx';
 import React, { useCallback, useEffect, useRef, useState } from 'react';
-import { MdAdd, MdClose, MdPause, MdPlayArrow, MdRemove } from 'react-icons/md';
+import { MdAdd, MdBedtime, MdClose, MdPause, MdPlayArrow, MdRemove } from 'react-icons/md';
 import { Insets } from '@/types/misc';
 import { useEnv } from '@/context/EnvContext';
 import { useReaderStore } from '@/store/readerStore';
@@ -17,10 +17,19 @@ interface AutoScrollControlProps {
   bookKey: string;
   paused: boolean;
   speed: number;
+  sleepTimerMinutes?: number | null;
+  remainingSleepSeconds?: number | null;
+  onCycleSleepTimer?: () => void;
   onTogglePause: () => void;
   onAdjustSpeed: (dir: 1 | -1) => void;
   onStop: () => void;
   gridInsets: Insets;
+}
+
+function formatCountdown(seconds: number): string {
+  const m = Math.floor(seconds / 60);
+  const s = seconds % 60;
+  return `${String(m).padStart(2, '0')}:${String(s).padStart(2, '0')}`;
 }
 
 // The Auto Scroll session pill (#4998): speed −/+ around the current
@@ -31,6 +40,9 @@ const AutoScrollControl: React.FC<AutoScrollControlProps> = ({
   bookKey,
   paused,
   speed,
+  sleepTimerMinutes = null,
+  remainingSleepSeconds = null,
+  onCycleSleepTimer,
   onTogglePause,
   onAdjustSpeed,
   onStop,
@@ -124,6 +136,7 @@ const AutoScrollControl: React.FC<AutoScrollControlProps> = ({
       }}
     >
       <div
+        data-autoscroll-pill='true'
         className={clsx(
           'text-base-content flex items-center gap-1 rounded-full px-3 py-1.5',
           'not-eink:bg-base-300 eink-bordered',
@@ -165,6 +178,33 @@ const AutoScrollControl: React.FC<AutoScrollControlProps> = ({
         >
           {paused ? <MdPlayArrow size={iconSize} /> : <MdPause size={iconSize} />}
         </button>
+
+        {onCycleSleepTimer && (
+          <>
+            <div className='bg-base-content/10 mx-1 h-4 w-px' />
+            <button
+              onClick={onCycleSleepTimer}
+              className={clsx(
+                buttonClass,
+                'gap-1 px-2',
+                sleepTimerMinutes ? 'text-primary' : 'text-base-content/80',
+              )}
+              title={
+                sleepTimerMinutes
+                  ? _('Sleep timer: {{minutes}} min', { minutes: sleepTimerMinutes })
+                  : _('Sleep Timer')
+              }
+              aria-label={_('Sleep Timer')}
+            >
+              <MdBedtime size={iconSize} />
+              {remainingSleepSeconds !== null && (
+                <span className='text-xs font-medium tabular-nums'>
+                  {formatCountdown(remainingSleepSeconds)}
+                </span>
+              )}
+            </button>
+          </>
+        )}
 
         <div className='bg-base-content/10 mx-1 h-4 w-px' />
 

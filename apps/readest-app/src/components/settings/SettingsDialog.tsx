@@ -74,6 +74,7 @@ const SettingsDialog: React.FC<{ bookKey: string }> = ({ bookKey }) => {
   const [showAllTabLabels, setShowAllTabLabels] = useState(false);
   const [canScrollTabsForward, setCanScrollTabsForward] = useState(false);
   const {
+    settings,
     setFontPanelView,
     setSettingsDialogOpen,
     activeSettingsItemId,
@@ -129,6 +130,7 @@ const SettingsDialog: React.FC<{ bookKey: string }> = ({ bookKey }) => {
       tab: 'TTS',
       icon: PiSpeakerHigh,
       label: _('TTS'),
+      disabled: !settings?.showTTSButton,
     },
     {
       tab: 'Custom',
@@ -142,11 +144,11 @@ const SettingsDialog: React.FC<{ bookKey: string }> = ({ bookKey }) => {
     // dialog, honor that for the initial state. The store-clear lives in
     // a useEffect below so we never call a zustand setter during render
     // (would warn "Cannot update a component while rendering another").
-    if (requestedPanel && tabConfig.some((tab) => tab.tab === requestedPanel)) {
+    if (requestedPanel && tabConfig.some((tab) => tab.tab === requestedPanel && !tab.disabled)) {
       return requestedPanel as SettingsPanelType;
     }
     const lastPanel = localStorage.getItem('lastConfigPanel');
-    if (lastPanel && tabConfig.some((tab) => tab.tab === lastPanel)) {
+    if (lastPanel && tabConfig.some((tab) => tab.tab === lastPanel && !tab.disabled)) {
       return lastPanel as SettingsPanelType;
     }
     return 'Font' as SettingsPanelType;

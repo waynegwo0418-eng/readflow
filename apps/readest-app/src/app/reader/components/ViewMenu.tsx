@@ -3,7 +3,8 @@ import React, { useEffect } from 'react';
 import { useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { BiMoon, BiSun } from 'react-icons/bi';
-import { PiGear, PiChartBar, PiCardsThree } from 'react-icons/pi';
+import { PiGear, PiChartBar, PiCardsThree, PiScribbleLoop } from 'react-icons/pi';
+import { LuBookOpen, LuFile } from 'react-icons/lu';
 import { TbSunMoon } from 'react-icons/tb';
 import { MdZoomOut, MdZoomIn, MdCheck, MdInfoOutline, MdOutlineSensors } from 'react-icons/md';
 import { MdRemove, MdAdd, MdContrast } from 'react-icons/md';
@@ -32,14 +33,13 @@ import { useBookConfig, useBookData } from '@/store/bookDataStore';
 import { useSettingsStore } from '@/store/settingsStore';
 import { useTranslation } from '@/hooks/useTranslation';
 import { useCloudSyncStatus } from '@/hooks/useCloudSyncStatus';
-import { getStyles } from '@/utils/style';
-import { navigateToLogin } from '@/utils/nav';
 import { getScrollGapAttr } from '@/utils/webtoon';
-import { applyPageTurnAttributes } from '@/app/reader/hooks/useCapturedTurn';
 import { eventDispatcher } from '@/utils/event';
-import { getCurrentRendererLayout, useDuoPose } from '@/hooks/useDuoPose';
+import { useDuoPose } from '@/hooks/useDuoPose';
 import { nextThemeMode } from '@/utils/ambientLight';
 import { saveViewSettings } from '@/helpers/settings';
+import { navigateToLogin } from '@/utils/nav';
+import { applyScrolledModeChange } from '../utils/scrolledMode';
 import { canToggleFullScreen, toggleFullScreen } from '@/utils/window';
 import { setCoverSpread } from '@/utils/spread';
 import MenuItem from '@/components/MenuItem';
@@ -111,6 +111,19 @@ const ViewMenu: React.FC<ViewMenuProps> = ({
   const resetContrast = () => setContrast(100);
   const toggleScrolledMode = () => setScrolledMode(!isScrolledMode);
   const toggleWebtoonMode = () => setWebtoonMode(!webtoonMode);
+  const toggleDuoBookMode = () => {
+    saveViewSettings(envConfig, bookKey, 'duoBookMode', !duoBookMode, false, false);
+    eventDispatcher.dispatch('toast', {
+      type: 'info',
+      message: duoBookMode ? _('One page') : _('Two pages'),
+      timeout: 1500,
+    });
+    setIsDropdownOpen?.(false);
+  };
+  const toggleHandwriting = () => {
+    setIsDropdownOpen?.(false);
+    eventDispatcher.dispatch('handwriting', { action: 'toggle', bookKey });
+  };
   const toggleLockHorizontalPan = () => setLockHorizontalPan(!lockHorizontalPan);
   const toggleParagraphMode = () => {
     setParagraphMode(!isParagraphMode);
@@ -214,23 +227,21 @@ const ViewMenu: React.FC<ViewMenuProps> = ({
   }, [scrolledDirection]);
 
   useEffect(() => {
+    setScrolledMode(viewSettings!.scrolled);
+  }, [viewSettings?.scrolled]);
+
+  useEffect(() => {
     if (isScrolledMode === viewSettings!.scrolled) return;
-    viewSettings!.scrolled = isScrolledMode;
     if (!isScrolledMode && webtoonMode) setWebtoonMode(false);
-    getView(bookKey)?.renderer.setAttribute('flow', isScrolledMode ? 'scrolled' : 'paginated');
-    getView(bookKey)?.renderer.setAttribute(
-      'max-inline-size',
-      `${getCurrentRendererLayout(viewSettings!).maxInlineSize}px`,
-    );
-    getView(bookKey)?.renderer.setStyles?.(getStyles(viewSettings!));
-    // `scrolled` decides which engine owns a swipe: leaving it stale keeps the
-    // paginator's `turn-style` / cleared `no-swipe` from scroll flow, so the
-    // paginator animates the swipe itself while the touch interceptor — which
-    // recomputes eligibility live — runs a captured turn over the top, and
-    // three pages slide at once.
-    const view = getView(bookKey);
-    if (view) applyPageTurnAttributes(view, viewSettings!, !!bookData?.isFixedLayout);
-    setViewSettings(bookKey, viewSettings!);
+    applyScrolledModeChange({
+      envConfig,
+      bookKey,
+      nextScrolled: isScrolledMode,
+      viewSettings: viewSettings!,
+      view: getView(bookKey),
+      isFixedLayout: !!bookData?.isFixedLayout,
+      setViewSettings,
+    });
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [isScrolledMode]);
 
@@ -630,6 +641,18 @@ const ViewMenu: React.FC<ViewMenuProps> = ({
         }
         onClick={cycleThemeMode}
       />
+      <MenuItem
+        label={_('Instant {{action}}', { action: _('Draw') })}
+        Icon={PiScribbleLoop}
+        onClick={toggleHandwriting}
+      />
+      {duoOwnsSpread && !viewSettings?.vertical && (
+        <MenuItem
+          label={duoBookMode ? _('Show One Page') : _('Show Two Pages')}
+          Icon={duoBookMode ? LuBookOpen : LuFile}
+          onClick={toggleDuoBookMode}
+        />
+      )}
       <MenuItem label={_('Reading Statistics')} Icon={PiChartBar} onClick={openReadingStats} />
       <MenuItem label={_('Vocabulary')} Icon={PiCardsThree} onClick={openVocabulary} />
       <MenuItem label={_('Settings')} Icon={PiGear} onClick={openSettingsDialog} />

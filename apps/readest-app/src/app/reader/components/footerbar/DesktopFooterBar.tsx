@@ -1,10 +1,12 @@
 import clsx from 'clsx';
 import React, { useCallback, useEffect, useRef } from 'react';
 import { FaHeadphones } from 'react-icons/fa6';
+import { MdOutlineSettings } from 'react-icons/md';
 import { RiArrowLeftSLine, RiArrowRightSLine } from 'react-icons/ri';
 import { RiArrowGoBackLine, RiArrowGoForwardLine } from 'react-icons/ri';
 import { RiArrowLeftDoubleLine, RiArrowRightDoubleLine } from 'react-icons/ri';
 import { useReaderStore } from '@/store/readerStore';
+import { useSettingsStore } from '@/store/settingsStore';
 import { useTranslation } from '@/hooks/useTranslation';
 import type { FooterBarChildProps } from './types';
 import { getNavigationIcon } from './utils';
@@ -19,8 +21,10 @@ const DesktopFooterBar: React.FC<FooterBarChildProps> = ({
   navigationHandlers,
   forceMobileLayout,
   onSpeakText,
+  onOpenSettings,
 }) => {
   const _ = useTranslation();
+  const showTTSButton = useSettingsStore((s) => !!s.settings.showTTSButton);
   const { hoveredBookKey, getView, getViewState, getProgress, getViewSettings } = useReaderStore();
   const view = getView(bookKey);
   const progress = getProgress(bookKey);
@@ -125,10 +129,17 @@ const DesktopFooterBar: React.FC<FooterBarChildProps> = ({
         value={progressValue}
         onChange={(e) => handleProgressChange(parseInt(e.target.value, 10))}
       />
+      {showTTSButton && (
+        <Button
+          icon={<FaHeadphones className={viewState?.ttsEnabled ? 'text-blue-500' : ''} />}
+          onClick={onSpeakText!}
+          label={_('Speak')}
+        />
+      )}
       <Button
-        icon={<FaHeadphones className={viewState?.ttsEnabled ? 'text-blue-500' : ''} />}
-        onClick={onSpeakText!}
-        label={_('Speak')}
+        icon={<MdOutlineSettings />}
+        onClick={() => onOpenSettings?.()}
+        label={_('Settings')}
       />
       {!viewSettings?.showPaginationButtons && (
         <Button

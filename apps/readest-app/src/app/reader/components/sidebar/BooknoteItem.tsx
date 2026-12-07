@@ -22,6 +22,10 @@ import { writeTextToClipboard } from '@/utils/clipboard';
 import { nextBooknoteStamp } from '@/utils/booknoteStamp';
 import { DEFAULT_NOTE_EXPORT_CONFIG } from '@/services/constants';
 import { removeBookNoteOverlays } from '../../utils/annotatorUtil';
+import {
+  goToBookNoteWithFallback,
+  persistReanchoredBookNoteCfi,
+} from '../../utils/annotationReanchor';
 import { parseNoteMarkdown } from '../../utils/noteMarkdown';
 import { useSaveBooknoteNoteText } from '../../hooks/useSaveBooknoteNoteText';
 import { useInlineTextEditor } from '../../hooks/useInlineTextEditor';
@@ -128,7 +132,23 @@ const BooknoteItem: React.FC<BooknoteItemProps> = ({
     eventDispatcher.dispatch('navigate', { bookKey, cfi });
 
     onClick?.();
-    getView(bookKey)?.goTo(cfi, { focus: true, step: 'booknotes' });
+    void goToBookNoteWithFallback(
+      getView(bookKey),
+      item,
+      { focus: true, step: 'booknotes' },
+      (noteId, newCfi) => {
+        persistReanchoredBookNoteCfi({
+          envConfig,
+          bookKey,
+          noteId,
+          newCfi,
+          settings: useSettingsStore.getState().settings,
+          getConfig,
+          updateBooknotes,
+          saveConfig,
+        });
+      },
+    );
   };
 
   const deleteNote = (note: BookNote) => {

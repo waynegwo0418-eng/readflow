@@ -98,6 +98,7 @@ const ControlPanel: React.FC<SettingsPanelPanelProp> = ({ bookKey, onRegisterRes
   const [screenWakeLock, setScreenWakeLock] = useState(settings.screenWakeLock);
   const [autohideCursor, setAutohideCursor] = useState(settings.autohideCursor);
   const [gamepadEnabled, setGamepadEnabled] = useState(settings.gamepadEnabled);
+  const [showTTSButton, setShowTTSButton] = useState(!!settings.showTTSButton);
   const [explorerThumbnails, setExplorerThumbnails] = useState(false);
   const [explorerThumbnailsBusy, setExplorerThumbnailsBusy] = useState(true);
   const [explorerThumbnailsError, setExplorerThumbnailsError] = useState(false);
@@ -440,6 +441,12 @@ const ControlPanel: React.FC<SettingsPanelPanelProp> = ({ bookKey, onRegisterRes
     saveSysSettings(envConfig, 'gamepadEnabled', gamepadEnabled);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [gamepadEnabled]);
+
+  useEffect(() => {
+    if (showTTSButton === !!settings.showTTSButton) return;
+    saveSysSettings(envConfig, 'showTTSButton', showTTSButton);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [showTTSButton]);
 
   useEffect(() => {
     if (reverseWheelPaging === settings.reverseWheelPaging) return;
@@ -841,6 +848,13 @@ const ControlPanel: React.FC<SettingsPanelPanelProp> = ({ bookKey, onRegisterRes
           checked={gamepadEnabled}
           onChange={() => setGamepadEnabled(!gamepadEnabled)}
           data-setting-id='settings.control.gamepadEnabled'
+        />
+        <SettingsSwitchRow
+          label={_('Show Read-Aloud (TTS)')}
+          description={_('Display the Read-Aloud button in the reader bar and TTS settings tab')}
+          checked={showTTSButton}
+          onChange={() => setShowTTSButton(!showTTSButton)}
+          data-setting-id='settings.control.showTTSButton'
         />
       </BoxedList>
 

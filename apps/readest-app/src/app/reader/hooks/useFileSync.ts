@@ -28,6 +28,7 @@ import {
   settingsKeyForBackend,
 } from '@/services/sync/cloudSyncProvider';
 import { removeBookNoteOverlays } from '../utils/annotatorUtil';
+import { addAnnotationWithFallback } from '../utils/annotationReanchor';
 import { useWindowActiveChanged } from './useWindowActiveChanged';
 
 /**
@@ -533,11 +534,7 @@ export const useFileSync = (bookKey: string) => {
         if (note.type === 'annotation' && note.deletedAt && (!prev || !prev.deletedAt)) {
           getViewsById(bookKey.split('-')[0]!).forEach((v) => removeBookNoteOverlays(v, note));
         } else if (note.type === 'annotation' && !note.deletedAt && note.cfi && view) {
-          try {
-            view.addAnnotation(note);
-          } catch {
-            // The annotation may not belong to the current spine index.
-          }
+          void addAnnotationWithFallback(view, note);
         }
       }
     }

@@ -2041,11 +2041,63 @@ const LibraryPageContent = ({ searchParams }: { searchParams: ReadonlyURLSearchP
     refresh: refreshStatsAndMemories,
   } = useLibraryStatsAndMemories(libraryBooks, showBookshelf && activeTab !== 'library');
 
+  const [isQuickSyncing, setIsQuickSyncing] = useState(false);
+
   const handleOpenWebDAVSettings = useCallback(() => {
     setRequestedPanel('Integrations');
     setRequestedSubPage('webdav');
     setSettingsDialogOpen(true);
   }, [setRequestedPanel, setRequestedSubPage, setSettingsDialogOpen]);
+
+  const handleQuickHomeSync = useCallback(() => {
+    const hasConfiguredFileSync = Boolean(
+      settings.webdav?.enabled ||
+        settings.s3?.enabled ||
+        settings.onedrive?.enabled ||
+        settings.googleDrive?.enabled ||
+        settings.icloud?.enabled,
+    );
+    if (!hasConfiguredFileSync) {
+      handleOpenWebDAVSettings();
+      eventDispatcher.dispatch('toast', {
+        type: 'info',
+        message: _('Configure WebDAV sync first'),
+      });
+      return;
+    }
+    if (isQuickSyncing || isPullingLibrary || isSyncing) return;
+    setIsQuickSyncing(true);
+    void (async () => {
+      try {
+        await pullLibrary(true, true);
+        refreshStatsAndMemories();
+        eventDispatcher.dispatch('toast', {
+          type: 'info',
+          message: _('Sync complete'),
+        });
+      } catch (err) {
+        eventDispatcher.dispatch('toast', {
+          type: 'error',
+          message: err instanceof Error ? err.message : _('Sync failed'),
+        });
+      } finally {
+        setIsQuickSyncing(false);
+      }
+    })();
+  }, [
+    _,
+    settings.webdav?.enabled,
+    settings.s3?.enabled,
+    settings.onedrive?.enabled,
+    settings.googleDrive?.enabled,
+    settings.icloud?.enabled,
+    handleOpenWebDAVSettings,
+    isQuickSyncing,
+    isPullingLibrary,
+    isSyncing,
+    pullLibrary,
+    refreshStatsAndMemories,
+  ]);
 
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
@@ -2265,6 +2317,8 @@ const LibraryPageContent = ({ searchParams }: { searchParams: ReadonlyURLSearchP
             }, 40);
           }}
           onOpenWebDAV={handleOpenWebDAVSettings}
+          onQuickSync={handleQuickHomeSync}
+          isSyncing={isQuickSyncing || isPullingLibrary || isSyncing}
           onOpenSettings={() => setSettingsDialogOpen(true)}
           onSwitchTab={(tab, sub) => handleSelectMainTab(tab, sub)}
         />

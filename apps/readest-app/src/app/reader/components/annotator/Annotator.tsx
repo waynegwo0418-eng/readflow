@@ -100,6 +100,7 @@ import {
   removeEmptyAnnotationPlaceholder,
   resolveAnnotationClick,
 } from '../../utils/annotatorUtil';
+import { addAnnotationWithFallback } from '../../utils/annotationReanchor';
 import {
   type AnnotationIndex,
   buildAnnotationIndex,
@@ -194,7 +195,7 @@ const PositionFollowers: React.FC<{
     const { annotations, notes } = selectLocationAnnotations(annotationIndex, location);
 
     try {
-      Promise.all(annotations.map((annotation) => view?.addAnnotation(annotation)));
+      Promise.all(annotations.map((annotation) => addAnnotationWithFallback(view, annotation)));
       Promise.all(
         notes.map((note) => view?.addAnnotation({ ...note, value: `${NOTE_PREFIX}${note.cfi}` })),
       );

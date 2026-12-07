@@ -79,6 +79,10 @@ import { vocabularyLang } from '@/services/vocabulary/entry';
 import { initVocabularySync } from '@/services/vocabulary/vocabularySync';
 import { getBookDirFromLanguage, getBookDirFromWritingMode } from '@/utils/book';
 import { getIndexFromCfi } from '@/utils/cfi';
+import {
+  addAnnotationWithFallback,
+  persistReanchoredBookNoteCfi,
+} from '../utils/annotationReanchor';
 import { useUICSS } from '@/hooks/useUICSS';
 import {
   handleKeydown,
@@ -226,6 +230,8 @@ const FoliateViewer: React.FC<{
   const getBookData = useBookDataStore((s) => s.getBookData);
   const getConfig = useBookDataStore((s) => s.getConfig);
   const setConfig = useBookDataStore((s) => s.setConfig);
+  const updateBooknotes = useBookDataStore((s) => s.updateBooknotes);
+  const saveConfig = useBookDataStore((s) => s.saveConfig);
   const { applyBackgroundTexture } = useBackgroundTexture();
   const { applyEinkMode } = useEinkMode();
   const bookData = getBookData(bookKey);
@@ -253,6 +259,14 @@ const FoliateViewer: React.FC<{
   const autoScroll = useAutoScroll(bookKey, viewRef, wipeCommitRef);
   const { registerSpeedListeners, overlayVisible: speedOverlayVisible } =
     useAutoScrollSpeedGesture(autoScroll);
+  const [keySpeedOverlayVisible, setKeySpeedOverlayVisible] = useState(false);
+
+  useEffect(() => {
+    if (!autoScroll.speedFeedbackVersion) return;
+    setKeySpeedOverlayVisible(true);
+    const timer = setTimeout(() => setKeySpeedOverlayVisible(false), 1200);
+    return () => clearTimeout(timer);
+  }, [autoScroll.speedFeedbackVersion]);
   // The page copy of an Auto Scroll wipe takes the page's touches while up.
   const { registerBrightnessListeners, overlayVisible, overlayLevel } = useBrightnessGesture(
     bookKey,
@@ -774,8 +788,8 @@ const FoliateViewer: React.FC<{
 
       setTimeout(() => {
         const sectionIndex = detail.index;
-        const booknotes = config.booknotes || [];
-        booknotes
+        const liveBooknotes = getConfig(bookKey)?.booknotes || [];
+        liveBooknotes
           .filter(
             (item) =>
               !item.deletedAt &&
@@ -783,12 +797,19 @@ const FoliateViewer: React.FC<{
               item.style &&
               getIndexFromCfi(item.cfi) === sectionIndex,
           )
-          .map((annotation) => {
-            try {
-              viewRef.current?.addAnnotation(annotation);
-            } catch (err) {
-              console.warn('Failed to add annotation', { annotation, error: err });
-            }
+          .forEach((annotation) => {
+            void addAnnotationWithFallback(viewRef.current, annotation, (noteId, newCfi) => {
+              persistReanchoredBookNoteCfi({
+                envConfig,
+                bookKey,
+                noteId,
+                newCfi,
+                settings: useSettingsStore.getState().settings,
+                getConfig,
+                updateBooknotes,
+                saveConfig,
+              });
+            });
           });
       }, 100);
 
@@ -1788,6 +1809,9 @@ const FoliateViewer: React.FC<{
           bookKey={bookKey}
           paused={autoScroll.paused}
           speed={autoScroll.speed}
+          sleepTimerMinutes={autoScroll.sleepTimerMinutes}
+          remainingSleepSeconds={autoScroll.remainingSleepSeconds}
+          onCycleSleepTimer={autoScroll.cycleSleepTimer}
           onTogglePause={autoScroll.togglePause}
           onAdjustSpeed={autoScroll.adjustSpeed}
           onStop={autoScroll.stop}
@@ -1796,7 +1820,10 @@ const FoliateViewer: React.FC<{
       )}
       <BrightnessOverlay visible={overlayVisible} level={overlayLevel} />
       {autoScroll.active && (
-        <AutoScrollSpeedOverlay visible={speedOverlayVisible} speed={autoScroll.speed} />
+        <AutoScrollSpeedOverlay
+          visible={speedOverlayVisible || keySpeedOverlayVisible}
+          speed={autoScroll.speed}
+        />
       )}
       <ParagraphControl bookKey={bookKey} viewRef={viewRef} gridInsets={gridInsets} />
       {((!docLoaded.current && loading) || navigating || viewState?.loading) && (

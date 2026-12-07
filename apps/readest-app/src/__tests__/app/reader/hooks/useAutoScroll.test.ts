@@ -754,3 +754,65 @@ describe('useAutoScroll in paginated mode', () => {
     expect(commit.current).toHaveBeenCalled();
   });
 });
+
+describe('useAutoScroll — sleep timer and PC fine speed control', () => {
+  beforeEach(() => {
+    vi.useFakeTimers();
+    let frameTime = 0;
+    vi.spyOn(window, 'requestAnimationFrame').mockImplementation((cb) => {
+      return window.setTimeout(() => {
+        frameTime += 16;
+        cb(frameTime);
+      }, 16);
+    });
+    vi.spyOn(window, 'cancelAnimationFrame').mockImplementation((id) => clearTimeout(id));
+  });
+
+  afterEach(() => {
+    vi.useRealTimers();
+    vi.restoreAllMocks();
+  });
+
+  test('ArrowUp and ArrowDown adjust speed finely by 5% and increment speedFeedbackVersion', async () => {
+    const { result } = setup();
+    await toggle();
+    expect(result.current.active).toBe(true);
+    const v0 = result.current.speedFeedbackVersion;
+
+    act(() => {
+      window.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowUp', bubbles: true }));
+    });
+    expect(result.current.speed).toBe(105);
+    expect(result.current.speedFeedbackVersion).toBe(v0 + 1);
+
+    act(() => {
+      window.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowDown', bubbles: true }));
+    });
+    expect(result.current.speed).toBe(100);
+    expect(result.current.speedFeedbackVersion).toBe(v0 + 2);
+  });
+
+  test('cycles sleep timer 15 -> 30 -> 45 -> off and stops auto-scroll when timer expires', async () => {
+    const { result } = setup();
+    await toggle();
+    expect(result.current.active).toBe(true);
+    expect(result.current.sleepTimerMinutes).toBeNull();
+
+    act(() => result.current.cycleSleepTimer());
+    expect(result.current.sleepTimerMinutes).toBe(15);
+    act(() => result.current.cycleSleepTimer());
+    expect(result.current.sleepTimerMinutes).toBe(30);
+    act(() => result.current.cycleSleepTimer());
+    expect(result.current.sleepTimerMinutes).toBe(45);
+    act(() => result.current.cycleSleepTimer());
+    expect(result.current.sleepTimerMinutes).toBeNull();
+
+    act(() => result.current.setSleepTimer(1));
+    expect(result.current.sleepTimerMinutes).toBe(1);
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(61_000);
+    });
+    expect(result.current.active).toBe(false);
+    expect(result.current.sleepTimerMinutes).toBeNull();
+  });
+});

@@ -47,6 +47,8 @@ interface HomeTabProps {
   onImportBooks: (anchor: HTMLElement) => void;
   onOpenSearch?: () => void;
   onOpenWebDAV: () => void;
+  onQuickSync?: () => void;
+  isSyncing?: boolean;
   onOpenSettings: () => void;
   onSwitchTab: (tab: 'home' | 'library' | 'stats', statsSubView?: 'overview' | 'memory') => void;
 }
@@ -75,6 +77,8 @@ export const HomeTab: React.FC<HomeTabProps> = ({
   onImportBooks,
   onOpenSearch,
   onOpenWebDAV,
+  onQuickSync,
+  isSyncing = false,
   onOpenSettings,
   onSwitchTab,
 }) => {
@@ -287,12 +291,13 @@ export const HomeTab: React.FC<HomeTabProps> = ({
               </button>
               <button
                 type='button'
-                onClick={onOpenWebDAV}
-                aria-label={_('WebDAV Sync')}
-                title={_('WebDAV Sync')}
+                onClick={onQuickSync ?? onOpenWebDAV}
+                disabled={isSyncing}
+                aria-label={isSyncing ? _('Syncing...') : _('Sync Now')}
+                title={isSyncing ? _('Syncing...') : _('Sync Now')}
                 className='btn btn-ghost btn-sm btn-circle bg-base-100/80 border-base-content/10 border'
               >
-                <MdCloudSync className='h-4 w-4' />
+                <MdCloudSync className={clsx('h-4 w-4', isSyncing && 'animate-spin')} />
               </button>
               <button
                 type='button'

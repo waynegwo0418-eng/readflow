@@ -19,11 +19,19 @@ import { applyPageTurnAttributes } from './useCapturedTurn';
 // (section hop, or stop at the end of the book) — brief stalls can happen
 // while an adjacent section is still loading.
 const AUTO_SCROLL_STALL_MS = 800;
+const AUTO_SCROLL_FINE_STEP = 5;
+const SLEEP_TIMER_PRESETS = [15, 30, 45] as const;
 
 export interface AutoScrollState {
   active: boolean;
   paused: boolean;
   speed: number;
+  /** Monotonic counter bumped when speed changes via keyboard/wheel for overlay feedback. */
+  speedFeedbackVersion: number;
+  /** Active sleep timer target in minutes, or null when off. */
+  sleepTimerMinutes: number | null;
+  /** Remaining sleep countdown seconds, or null when off. */
+  remainingSleepSeconds: number | null;
   /** The session wipes pages in (paginated mode) instead of scrolling. */
   wipe: boolean;
   /** The line a page wipe draws. */
@@ -36,8 +44,10 @@ export interface AutoScrollState {
    */
   isWipeAhead: () => boolean;
   togglePause: () => void;
-  adjustSpeed: (dir: 1 | -1) => void;
+  adjustSpeed: (dir: 1 | -1, step?: number) => void;
   setSpeed: (value: number, persist?: boolean) => void;
+  cycleSleepTimer: () => void;
+  setSleepTimer: (minutes: number | null) => void;
   stop: () => void;
 }
 
@@ -72,6 +82,10 @@ export const useAutoScroll = (
   const [paused, setPaused] = useState(false);
   const [speed, setSpeedState] = useState(viewSettings?.autoScrollSpeed ?? 100);
   const speedRef = useRef(viewSettings?.autoScrollSpeed ?? 100);
+  const [speedFeedbackVersion, setSpeedFeedbackVersion] = useState(0);
+  const [sleepTimerMinutes, setSleepTimerMinutes] = useState<number | null>(null);
+  const [remainingSleepSeconds, setRemainingSleepSeconds] = useState<number | null>(null);
+  const sleepDeadlineRef = useRef<number | null>(null);
   const [wipe, setWipe] = useState(false);
   // The session's mode, for the scroller callbacks created once below.
   const wipeRef = useRef(false);
@@ -161,6 +175,9 @@ export const useAutoScroll = (
         void wiperRef.current?.stop();
         setActive(false);
         setPaused(false);
+        sleepDeadlineRef.current = null;
+        setSleepTimerMinutes(null);
+        setRemainingSleepSeconds(null);
         setAutoScrollEnabled(bookKey, false);
         if (!closingRef.current) {
           saveViewSettings(envConfig, bookKey, 'autoScrollRunning', false, true, false);
@@ -280,10 +297,44 @@ export const useAutoScroll = (
     if (persist) saveViewSettings(envConfig, bookKey, 'autoScrollSpeed', next, false, false);
   };
 
-  const adjustSpeed = (dir: 1 | -1) => {
-    const current = getViewSettings(bookKey)?.autoScrollSpeed ?? speedRef.current;
-    setSpeed(current + dir * AUTO_SCROLL_SPEED_STEP);
+  const adjustSpeed = (dir: 1 | -1, step: number = AUTO_SCROLL_SPEED_STEP) => {
+    const current = speedRef.current;
+    setSpeed(current + dir * step);
+    setSpeedFeedbackVersion((v) => v + 1);
   };
+
+  const setSleepTimer = useCallback((minutes: number | null) => {
+    if (minutes === null || minutes <= 0) {
+      sleepDeadlineRef.current = null;
+      setSleepTimerMinutes(null);
+      setRemainingSleepSeconds(null);
+      return;
+    }
+    const totalSeconds = Math.round(minutes * 60);
+    sleepDeadlineRef.current = Date.now() + totalSeconds * 1000;
+    setSleepTimerMinutes(minutes);
+    setRemainingSleepSeconds(totalSeconds);
+  }, []);
+
+  const cycleSleepTimer = useCallback(() => {
+    const idx = sleepTimerMinutes
+      ? SLEEP_TIMER_PRESETS.indexOf(sleepTimerMinutes as (typeof SLEEP_TIMER_PRESETS)[number])
+      : -1;
+    const nextMinutes =
+      idx === -1
+        ? SLEEP_TIMER_PRESETS[0]
+        : idx + 1 < SLEEP_TIMER_PRESETS.length
+          ? SLEEP_TIMER_PRESETS[idx + 1]!
+          : null;
+    setSleepTimer(nextMinutes);
+    eventDispatcher.dispatch('toast', {
+      type: 'info',
+      message: nextMinutes
+        ? _('Sleep timer: {{minutes}} min', { minutes: nextMinutes })
+        : _('Sleep timer off'),
+      timeout: 1800,
+    });
+  }, [_, sleepTimerMinutes, setSleepTimer]);
 
   const togglePauseRef = useRef(togglePause);
   togglePauseRef.current = togglePause;
@@ -338,10 +389,28 @@ export const useAutoScroll = (
       } else if (event.key === '-' || event.key === '_' || event.key === '[') {
         event.preventDefault();
         adjustSpeedRef.current(-1);
+      } else if (event.key === 'ArrowUp') {
+        event.preventDefault();
+        adjustSpeedRef.current(1, AUTO_SCROLL_FINE_STEP);
+      } else if (event.key === 'ArrowDown') {
+        event.preventDefault();
+        adjustSpeedRef.current(-1, AUTO_SCROLL_FINE_STEP);
       }
     };
+    const onWheel = (event: WheelEvent) => {
+      if (!scroller.active || event.deltaY === 0) return;
+      const inPill =
+        event.target instanceof Element && !!event.target.closest('[data-autoscroll-pill="true"]');
+      if (!event.shiftKey && !inPill) return;
+      event.preventDefault();
+      adjustSpeedRef.current(event.deltaY < 0 ? 1 : -1, AUTO_SCROLL_FINE_STEP);
+    };
     window.addEventListener('keydown', onKeydown, true);
-    const cleanups = [() => window.removeEventListener('keydown', onKeydown, true)];
+    window.addEventListener('wheel', onWheel, { passive: false, capture: true });
+    const cleanups = [
+      () => window.removeEventListener('keydown', onKeydown, true),
+      () => window.removeEventListener('wheel', onWheel, true),
+    ];
     if (wipeMode) cleanups.push(startWipe(view));
     sessionCleanupRef.current = () => cleanups.forEach((cleanup) => cleanup());
   };
@@ -418,6 +487,8 @@ export const useAutoScroll = (
         if (key === ' ') togglePauseRef.current();
         else if (key === '+' || key === '=' || key === ']') adjustSpeedRef.current(1);
         else if (key === '-' || key === '_' || key === '[') adjustSpeedRef.current(-1);
+        else if (key === 'ArrowUp') adjustSpeedRef.current(1, AUTO_SCROLL_FINE_STEP);
+        else if (key === 'ArrowDown') adjustSpeedRef.current(-1, AUTO_SCROLL_FINE_STEP);
       }
     };
     // A tap on the page pauses/resumes the session; consuming the click keeps
@@ -459,6 +530,28 @@ export const useAutoScroll = (
   }, [inited]);
 
   useEffect(() => {
+    if (!active || sleepTimerMinutes === null || sleepDeadlineRef.current === null) return;
+    const timer = setInterval(() => {
+      const deadline = sleepDeadlineRef.current;
+      if (deadline === null) return;
+      const secs = Math.max(0, Math.ceil((deadline - Date.now()) / 1000));
+      setRemainingSleepSeconds(secs);
+      if (secs <= 0) {
+        sleepDeadlineRef.current = null;
+        setSleepTimerMinutes(null);
+        setRemainingSleepSeconds(null);
+        scrollerRef.current?.stop();
+        eventDispatcher.dispatch('toast', {
+          type: 'info',
+          message: _('Sleep timer ended — Auto Scroll stopped'),
+        });
+      }
+    }, 1000);
+    return () => clearInterval(timer);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [active, sleepTimerMinutes]);
+
+  useEffect(() => {
     // Re-armed on every mount: StrictMode tears the effect down and sets this
     // up again, and a latched flag would suppress every later stop's write.
     closingRef.current = false;
@@ -472,6 +565,9 @@ export const useAutoScroll = (
     active,
     paused,
     speed,
+    speedFeedbackVersion,
+    sleepTimerMinutes,
+    remainingSleepSeconds,
     wipe,
     wipeLineRef,
     wipeCopyRef,
@@ -479,6 +575,8 @@ export const useAutoScroll = (
     togglePause,
     adjustSpeed,
     setSpeed,
+    cycleSleepTimer,
+    setSleepTimer,
     stop: () => scrollerRef.current?.stop(),
   };
 };

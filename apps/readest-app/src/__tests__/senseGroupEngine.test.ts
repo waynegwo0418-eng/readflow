@@ -1,4 +1,5 @@
 import { describe, expect, test } from 'vitest';
+import * as CFI from 'foliate-js/epubcfi.js';
 import type { ViewSettings } from '@/types/book';
 import { availableTransformers } from '@/services/transformers';
 import {
@@ -8,7 +9,10 @@ import {
   segmentSenseGroupsDP,
   splitSentencesBilingual,
 } from '@/services/transformers/senseGroupEngine';
-import { senseGroupReflowTransformer } from '@/services/transformers/senseGroupReflow';
+import {
+  reflowChapterDocument,
+  senseGroupReflowTransformer,
+} from '@/services/transformers/senseGroupReflow';
 import { getSenseGroupStyles, resolveParaMarkerStyle } from '@/utils/style';
 
 describe('senseGroupEngine — 4-tier rhythm system', () => {
@@ -285,5 +289,71 @@ describe('senseGroupReflowTransformer — chapter HTML/XHTML preservation', () =
     });
     expect(out).toContain('data-rf-lang="en"');
     expect(out).toContain('class="rf-chunk"');
+  });
+});
+
+describe('senseGroupReflow — cross-device CFI invariance', () => {
+  const sampleHtml = `<?xml version="1.0" encoding="utf-8"?>
+<html xmlns="http://www.w3.org/1999/xhtml">
+  <body>
+    <p>第一段文字保持稳定。当人们在电脑上读到喜欢的<em>精彩句子段落</em>时，就会顺手画下来。</p>
+    <p>系统架构必须可靠。只有在此基础上，双端同步划线才能够准确落到原文位置。</p>
+  </body>
+</html>`;
+
+  const parseXhtml = (raw: string) => new DOMParser().parseFromString(raw, 'application/xhtml+xml');
+
+  const findPhraseRange = (doc: Document, phrase: string): Range => {
+    const walker = doc.createTreeWalker(doc.body!, NodeFilter.SHOW_TEXT);
+    const segs: { node: Text; start: number; end: number }[] = [];
+    let full = '';
+    let n: Node | null;
+    while ((n = walker.nextNode())) {
+      const t = n as Text;
+      segs.push({ node: t, start: full.length, end: full.length + t.data.length });
+      full += t.data;
+    }
+    const idx = full.indexOf(phrase);
+    expect(idx).toBeGreaterThanOrEqual(0);
+    const end = idx + phrase.length;
+    const s = segs.find((seg) => idx < seg.end)!;
+    const e = segs.find((seg) => end <= seg.end)!;
+    const range = doc.createRange();
+    range.setStart(s.node, idx - s.start);
+    range.setEnd(e.node, end - e.start);
+    return range;
+  };
+
+  test('produces identical CFIs across original, sentence, wide PC cascade, and narrow mobile cascade', () => {
+    const origDoc = parseXhtml(sampleHtml);
+    const sentDoc = parseXhtml(sampleHtml);
+    const pcDoc = parseXhtml(sampleHtml);
+    const mobileDoc = parseXhtml(sampleHtml);
+
+    reflowChapterDocument(sentDoc, 'sentence', 'balanced', 'zh-CN', 40);
+    reflowChapterDocument(pcDoc, 'cascade', 'balanced', 'zh-CN', 56);
+    reflowChapterDocument(mobileDoc, 'cascade', 'balanced', 'zh-CN', 18);
+
+    // Every injected span carries cfi-skip
+    for (const span of Array.from(pcDoc.querySelectorAll('.rf-sent, .rf-chunk'))) {
+      expect(span.hasAttribute('cfi-skip')).toBe(true);
+    }
+
+    const phrase = '双端同步划线才能够准确落到原文位置';
+    const origCfi = CFI.fromRange(findPhraseRange(origDoc, phrase));
+    const sentCfi = CFI.fromRange(findPhraseRange(sentDoc, phrase));
+    const pcCfi = CFI.fromRange(findPhraseRange(pcDoc, phrase));
+    const mobileCfi = CFI.fromRange(findPhraseRange(mobileDoc, phrase));
+
+    expect(sentCfi).toBe(origCfi);
+    expect(pcCfi).toBe(origCfi);
+    expect(mobileCfi).toBe(origCfi);
+
+    // PC CFI resolves back cleanly on mobile DOM & original DOM
+    const parsed = CFI.parse(pcCfi);
+    const mobileResolved = CFI.toRange(mobileDoc, parsed);
+    const origResolved = CFI.toRange(origDoc, parsed);
+    expect(mobileResolved.toString()).toBe(phrase);
+    expect(origResolved.toString()).toBe(phrase);
   });
 });

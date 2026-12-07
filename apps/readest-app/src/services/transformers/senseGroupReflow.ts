@@ -69,7 +69,12 @@ function nodeTextLength(node: Node): number {
   return len;
 }
 
-function cloneShallowElement(doc: Document, source: Element, seenIds: Set<string>): Element {
+function cloneShallowElement(
+  doc: Document,
+  source: Element,
+  seenIds: Set<string>,
+  markCfiSkip = false,
+): Element {
   const ns = source.namespaceURI;
   const el = ns
     ? doc.createElementNS(ns, source.localName || source.tagName.toLowerCase())
@@ -82,6 +87,9 @@ function cloneShallowElement(doc: Document, source: Element, seenIds: Set<string
     }
     el.setAttribute(attr.name, attr.value);
   }
+  if (markCfiSkip) {
+    el.setAttribute('cfi-skip', '');
+  }
   return el;
 }
 
@@ -92,6 +100,7 @@ function sliceNodeInto(
   sliceStart: number,
   sliceEnd: number,
   seenIds: Set<string>,
+  splitSeen: WeakSet<Element>,
   targetParent: Node,
 ): void {
   if (node.nodeType === Node.TEXT_NODE) {
@@ -134,7 +143,9 @@ function sliceNodeInto(
   if (totalLen === 0) {
     // Preserve zero-width anchors/images cleanly in the containing slice
     if (absStart >= sliceStart && absStart < sliceEnd) {
-      targetParent.appendChild(cloneShallowElement(doc, el, seenIds));
+      const isContinuation = splitSeen.has(el);
+      splitSeen.add(el);
+      targetParent.appendChild(cloneShallowElement(doc, el, seenIds, isContinuation));
     }
     return;
   }
@@ -143,25 +154,28 @@ function sliceNodeInto(
     return;
   }
 
-  const wrapper = cloneShallowElement(doc, el, seenIds);
+  const isContinuation = splitSeen.has(el);
+  const wrapper = cloneShallowElement(doc, el, seenIds, isContinuation);
   let cursor = absStart;
   for (const child of Array.from(el.childNodes)) {
     const childLen = nodeTextLength(child);
-    sliceNodeInto(doc, child, cursor, sliceStart, sliceEnd, seenIds, wrapper);
+    sliceNodeInto(doc, child, cursor, sliceStart, sliceEnd, seenIds, splitSeen, wrapper);
     cursor += childLen;
   }
 
   if (wrapper.childNodes.length > 0) {
+    splitSeen.add(el);
     targetParent.appendChild(wrapper);
   }
 }
 
 function createSpan(doc: Document, ns: string | null, className: string): Element {
-  return (() => {
-    const el = ns ? doc.createElementNS(ns, 'span') : doc.createElement('span');
-    el.setAttribute('class', className);
-    return el;
-  })();
+  const el = ns ? doc.createElementNS(ns, 'span') : doc.createElement('span');
+  el.setAttribute('class', className);
+  // Make injected reflow spans transparent to epubcfi.js so CFIs remain identical
+  // across Original, Sentence, and Cascade modes on any screen width.
+  el.setAttribute('cfi-skip', '');
+  return el;
 }
 
 function shouldSkipParagraph(el: Element): boolean {
@@ -198,6 +212,7 @@ export function reflowChapterDocument(
 
     const snapshot = isPlainText ? null : (el.cloneNode(true) as Element);
     const seenIds = snapshot ? new Set<string>() : null;
+    const splitSeen = snapshot ? new WeakSet<Element>() : null;
     const ns = el.namespaceURI;
     const frag = doc.createDocumentFragment();
 
@@ -206,8 +221,8 @@ export function reflowChapterDocument(
       sentEl.setAttribute('data-rf-sent-idx', String(sentIdx++));
 
       if (mode === 'sentence') {
-        if (snapshot && seenIds) {
-          sliceNodeInto(doc, snapshot, 0, sSpan.start, sSpan.end, seenIds, sentEl);
+        if (snapshot && seenIds && splitSeen) {
+          sliceNodeInto(doc, snapshot, 0, sSpan.start, sSpan.end, seenIds, splitSeen, sentEl);
         } else {
           const textSlice = plainText.slice(sSpan.start, sSpan.end);
           if (textSlice) sentEl.appendChild(doc.createTextNode(textSlice));
@@ -217,7 +232,7 @@ export function reflowChapterDocument(
         for (const chunk of chunks) {
           const chunkEl = createSpan(doc, ns, 'rf-chunk');
           chunkEl.setAttribute('data-rf-indent', String(chunk.indentLevel));
-          if (snapshot && seenIds) {
+          if (snapshot && seenIds && splitSeen) {
             sliceNodeInto(
               doc,
               snapshot,
@@ -225,6 +240,7 @@ export function reflowChapterDocument(
               sSpan.start + chunk.start,
               sSpan.start + chunk.end,
               seenIds,
+              splitSeen,
               chunkEl,
             );
           } else {

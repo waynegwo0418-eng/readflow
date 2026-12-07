@@ -4,9 +4,10 @@ import { IoIosList as TOCIcon } from 'react-icons/io';
 import { RxSlider as SliderIcon } from 'react-icons/rx';
 import { RiFontFamily as FontIcon } from 'react-icons/ri';
 import { PiSun as ColorIcon } from 'react-icons/pi';
-import { MdOutlineHeadphones as TTSIcon } from 'react-icons/md';
+import { MdOutlineHeadphones as TTSIcon, MdOutlineSettings } from 'react-icons/md';
 import { useEnv } from '@/context/EnvContext';
 import { useReaderStore } from '@/store/readerStore';
+import { useSettingsStore } from '@/store/settingsStore';
 import { useTranslation } from '@/hooks/useTranslation';
 import { useSidebarStore } from '@/store/sidebarStore';
 import { useResponsiveSize } from '@/hooks/useResponsiveSize';
@@ -34,6 +35,7 @@ export const NavigationBar: React.FC<NavigationBarProps> = ({
   const isMobile = forceMobileLayout || window.innerWidth < 640 || window.innerHeight < 640;
   const _ = useTranslation();
   const { appService } = useEnv();
+  const showTTSButton = useSettingsStore((s) => !!s.settings.showTTSButton);
   const { getViewState } = useReaderStore();
   const { isSideBarVisible, isSideBarPinned } = useSidebarStore();
 
@@ -80,10 +82,17 @@ export const NavigationBar: React.FC<NavigationBarProps> = ({
         }
         onClick={() => onSetActionTab('font')}
       />
+      {showTTSButton && (
+        <Button
+          label={_('Speak')}
+          icon={<TTSIcon className={viewState?.ttsEnabled ? 'text-blue-500' : ''} />}
+          onClick={() => onSetActionTab('tts')}
+        />
+      )}
       <Button
-        label={_('Speak')}
-        icon={<TTSIcon className={viewState?.ttsEnabled ? 'text-blue-500' : ''} />}
-        onClick={() => onSetActionTab('tts')}
+        label={_('Settings')}
+        icon={<MdOutlineSettings size={fontIconSize} />}
+        onClick={() => onSetActionTab('settings')}
       />
     </div>
   );

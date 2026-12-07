@@ -19,6 +19,7 @@ import { useTranslation } from '@/hooks/useTranslation';
 import { getDirFromUILanguage } from '@/utils/rtl';
 import { useDeviceControlStore } from '@/store/deviceStore';
 import { useThemeStore } from '@/store/themeStore';
+import { useSettingsStore } from '@/store/settingsStore';
 import { eventDispatcher } from '@/utils/event';
 import type { FooterBarProps, NavigationHandlers, FooterBarChildProps } from './types';
 import { debounce } from '@/utils/debounce';
@@ -50,6 +51,7 @@ const FooterBar: React.FC<FooterBarProps> = ({
   const { hoveredBookKey, setHoveredBookKey, bottomBarTab, setBottomBarTab } = useReaderStore();
   const { getView, getViewState, getViewSettings } = useReaderStore();
   const { isSideBarVisible, isSideBarPinned, setSideBarVisible } = useSidebarStore();
+  const { setSettingsDialogOpen, setSettingsDialogBookKey } = useSettingsStore();
   const { acquireBackKeyInterception, releaseBackKeyInterception } = useDeviceControlStore();
 
   const view = getView(bookKey);
@@ -156,8 +158,18 @@ const FooterBar: React.FC<FooterBarProps> = ({
     eventDispatcher.dispatch(eventType, { bookKey });
   }, [view, getViewState, bookKey]);
 
+  const handleOpenSettings = useCallback(() => {
+    setHoveredBookKey('');
+    setSettingsDialogBookKey(bookKey);
+    setSettingsDialogOpen(true);
+  }, [bookKey, setHoveredBookKey, setSettingsDialogBookKey, setSettingsDialogOpen]);
+
   const handleSetActionTab = useCallback(
     (tab: string) => {
+      if (tab === 'settings') {
+        handleOpenSettings();
+        return;
+      }
       const config = getConfig(bookKey);
       setBottomBarTab(bottomBarTab === tab ? '' : tab);
 
@@ -192,6 +204,7 @@ const FooterBar: React.FC<FooterBarProps> = ({
       setSideBarVisible,
       setHoveredBookKey,
       handleSpeakText,
+      handleOpenSettings,
     ],
   );
 
@@ -267,6 +280,7 @@ const FooterBar: React.FC<FooterBarProps> = ({
     forceMobileLayout,
     onSetActionTab: handleSetActionTab,
     onSpeakText: handleSpeakText,
+    onOpenSettings: handleOpenSettings,
   };
 
   const needHorizontalScroll =

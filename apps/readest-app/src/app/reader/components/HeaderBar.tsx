@@ -1,8 +1,12 @@
 import clsx from 'clsx';
 import React, { useCallback, useEffect, useRef, useState } from 'react';
-import { PiScribbleLoop } from 'react-icons/pi';
 import { VscLibrary } from 'react-icons/vsc';
-import { MdOutlineMenu } from 'react-icons/md';
+import {
+  MdOutlineMenu,
+  MdOutlineSwapVert,
+  MdPauseCircleOutline,
+  MdPlayCircleOutline,
+} from 'react-icons/md';
 
 import { Insets } from '@/types/misc';
 import { useEnv } from '@/context/EnvContext';
@@ -37,9 +41,9 @@ import SidebarToggler from './SidebarToggler';
 import BookmarkToggler from './BookmarkToggler';
 import NotebookToggler from './NotebookToggler';
 import TranslationToggler from './TranslationToggler';
-import DuoBookModeToggler from './DuoBookModeToggler';
 import ViewMenu from './ViewMenu';
 import SyncInfoDialog from './SyncInfoDialog';
+import { applyScrolledModeChange } from '../utils/scrolledMode';
 
 interface HeaderBarProps {
   bookKey: string;
@@ -78,9 +82,13 @@ const HeaderBar: React.FC<HeaderBarProps> = ({
   // on that edge: the sidebar, or the notebook in an RTL UI.
   const uiRtl = getDirFromUILanguage() === 'rtl';
   const isTopLeftPanelVisible = uiRtl ? isNotebookVisible : isSideBarVisible;
-  const { getView, getViewSettings, setHoveredBookKey } = useReaderStore();
+  const { getView, getViewSettings, getViewState, setViewSettings, setHoveredBookKey } =
+    useReaderStore();
   const viewSettings = getViewSettings(bookKey);
+  const viewState = getViewState(bookKey);
   const bookData = useBookData(bookKey);
+  const autoScrollEnabled = !!viewState?.autoScrollEnabled;
+  const isScrolledMode = !!viewSettings?.scrolled;
   // Readest Cloud's per-book stamps. Includes the PUSH stamps so this agrees
   // with the View menu's sync row, which has always counted them — otherwise
   // the row could read "Synced 2 minutes ago" while this dialog said "Never
@@ -123,6 +131,39 @@ const HeaderBar: React.FC<HeaderBarProps> = ({
     setIsDropdownOpen(isOpen);
     onDropdownOpenChange?.(isOpen);
     if (!isOpen) setHoveredBookKey('');
+  };
+
+  const handleToggleScrolledMode = () => {
+    if (!viewSettings || bookData?.isFixedLayout) return;
+    applyScrolledModeChange({
+      envConfig,
+      bookKey,
+      nextScrolled: !isScrolledMode,
+      viewSettings,
+      view: getView(bookKey),
+      isFixedLayout: !!bookData?.isFixedLayout,
+      setViewSettings,
+    });
+  };
+
+  const handleToggleAutoScroll = () => {
+    if (bookData?.isFixedLayout && !isScrolledMode) return;
+    if (!autoScrollEnabled && !isScrolledMode && viewSettings && !bookData?.isFixedLayout) {
+      applyScrolledModeChange({
+        envConfig,
+        bookKey,
+        nextScrolled: true,
+        viewSettings,
+        view: getView(bookKey),
+        isFixedLayout: !!bookData?.isFixedLayout,
+        setViewSettings,
+      });
+      setTimeout(() => {
+        eventDispatcher.dispatch('autoscroll-toggle', { bookKey });
+      }, 50);
+      return;
+    }
+    eventDispatcher.dispatch('autoscroll-toggle', { bookKey });
   };
 
   const handleAnnotationQuickActionSelect = (action: AnnotationToolType | null) => {
@@ -312,13 +353,31 @@ const HeaderBar: React.FC<HeaderBarProps> = ({
               <VscLibrary size={iconSize18} className='fill-base-content' />
             </button>
             <BookmarkToggler bookKey={bookKey} />
-            <DuoBookModeToggler bookKey={bookKey} />
-            {/* Last in the scroller, so it sits beside the Quick Action
-                button: the two instant tools stay together (#8044). */}
+            {!bookData?.isFixedLayout && (
+              <Button
+                icon={
+                  <MdOutlineSwapVert
+                    size={iconSize18}
+                    className={clsx(isScrolledMode && 'text-blue-500')}
+                  />
+                }
+                label={_('Scrolled Mode')}
+                className={clsx(isScrolledMode && 'bg-base-300/50')}
+                onClick={handleToggleScrolledMode}
+              />
+            )}
             <Button
-              icon={<PiScribbleLoop size={iconSize18} />}
-              label={_('Instant {{action}}', { action: _('Draw') })}
-              onClick={() => eventDispatcher.dispatch('handwriting', { action: 'toggle', bookKey })}
+              icon={
+                autoScrollEnabled ? (
+                  <MdPauseCircleOutline size={iconSize18} className='text-blue-500' />
+                ) : (
+                  <MdPlayCircleOutline size={iconSize18} />
+                )
+              }
+              label={_('Auto Scroll')}
+              className={clsx(autoScrollEnabled && 'bg-base-300/50')}
+              disabled={!!bookData?.isFixedLayout && !isScrolledMode}
+              onClick={handleToggleAutoScroll}
             />
           </div>
           {enableAnnotationQuickActions && (
