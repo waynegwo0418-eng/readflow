@@ -24,7 +24,9 @@ import { bookshelfName } from '@/services/bookshelves/definitions';
 import { useTranslation } from '@/hooks/useTranslation';
 import { getDirFromUILanguage } from '@/utils/rtl';
 import { useLibraryPagination } from '../hooks/useLibraryPagination';
+import BookshelfCoverFlow from './BookshelfCoverFlow';
 import BookshelfMasonry from './BookshelfMasonry';
+import BookshelfSpine from './BookshelfSpine';
 
 export interface ShelfSection {
   definition: BookshelfDefinition;
@@ -54,6 +56,13 @@ interface StreamProps {
   scrollKey?: string;
   /** Remounts the scroller when it changes (into or out of a group), so each view restores its own position. */
   navigationKey?: string;
+  /** Callbacks used by CoverFlow and Spine shelf renderers. */
+  isSelectMode?: boolean;
+  selectedBookSet?: ReadonlySet<string>;
+  onOpenBook?: (book: Book) => void;
+  onOpenGroup?: (group: BooksGroup, shelfId?: string) => void;
+  onShowDetailsBook?: (book: Book) => void;
+  onToggleSelection?: (id: string, group?: BooksGroup) => void;
 }
 // Module-scoped so the position outlives the library page while the reader is open.
 // Virtuoso's measured sizes are per row index, so a snapshot is kept with the
@@ -65,7 +74,7 @@ let lastStreamWidth = 0;
 type StreamRow = {
   key: string;
   section: ShelfSection;
-  type: 'divider' | 'heading' | 'empty' | 'carousel' | 'masonry' | 'items';
+  type: 'divider' | 'heading' | 'empty' | 'carousel' | 'masonry' | 'coverflow' | 'spine' | 'items';
   items?: (Book | BooksGroup)[];
   hasImport?: boolean;
 };
@@ -100,6 +109,10 @@ export const buildBookshelfRows = (
     }
     if (section.definition.layout === 'carousel')
       return [...rows, { key: `${section.definition.id}:carousel`, section, type: 'carousel' }];
+    if (section.definition.layout === 'coverflow')
+      return [...rows, { key: `${section.definition.id}:coverflow`, section, type: 'coverflow' }];
+    if (section.definition.layout === 'spine')
+      return [...rows, { key: `${section.definition.id}:spine`, section, type: 'spine' }];
     // Masonry tiles don't line up in rows; the shelf places and windows them itself.
     if (section.definition.layout === 'masonry')
       return [
@@ -406,6 +419,12 @@ export default function BookshelfStream({
   navigationBottomInset = 0,
   scrollKey,
   navigationKey,
+  isSelectMode = false,
+  selectedBookSet,
+  onOpenBook,
+  onOpenGroup,
+  onShowDetailsBook,
+  onToggleSelection,
 }: StreamProps) {
   const _ = useTranslation();
   const root = useRef<HTMLDivElement>(null);
@@ -482,6 +501,42 @@ export default function BookshelfStream({
             hidePageButtons={hidePageButtons}
           />
         </div>
+      );
+    if (row.type === 'coverflow')
+      return (
+        <ShelfCovers definition={definition}>
+          <div data-shelf-layout='coverflow' className='transform-wrapper'>
+            <BookshelfCoverFlow
+              items={row.section.items}
+              width={width / scale}
+              coverFit={definition.coverFit || 'crop'}
+              skeuomorphicCovers={definition.skeuomorphicCovers}
+              isSelectMode={isSelectMode}
+              selectedBookSet={selectedBookSet}
+              onOpenBook={onOpenBook}
+              onOpenGroup={(group) => onOpenGroup?.(group, definition.id)}
+              onShowDetails={onShowDetailsBook}
+              onToggleSelection={onToggleSelection}
+            />
+          </div>
+        </ShelfCovers>
+      );
+    if (row.type === 'spine')
+      return (
+        <ShelfCovers definition={definition}>
+          <div data-shelf-layout='spine' className='transform-wrapper'>
+            <BookshelfSpine
+              items={row.section.items}
+              width={width / scale}
+              isSelectMode={isSelectMode}
+              selectedBookSet={selectedBookSet}
+              onOpenBook={onOpenBook}
+              onOpenGroup={(group) => onOpenGroup?.(group, definition.id)}
+              onShowDetails={onShowDetailsBook}
+              onToggleSelection={onToggleSelection}
+            />
+          </div>
+        </ShelfCovers>
       );
     if (row.type === 'masonry')
       return (

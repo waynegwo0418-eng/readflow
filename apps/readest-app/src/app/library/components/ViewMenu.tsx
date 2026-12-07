@@ -92,6 +92,8 @@ const ViewMenu: React.FC<ViewMenuProps> = ({ setIsDropdownOpen }) => {
     { label: _('List'), value: 'list' },
     { label: _('Grid'), value: 'grid' },
     { label: _('Masonry'), value: 'masonry' },
+    { label: _('CoverFlow'), value: 'coverflow' },
+    { label: _('Spine'), value: 'spine' },
   ];
 
   const groupByOptions = Object.entries(BOOKSHELF_GROUP_LABELS).map(([value, label]) => ({

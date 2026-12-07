@@ -17,8 +17,8 @@ import type { AnkiProfileSettings } from '@/services/vocabulary/types';
 
 export type ThemeType = 'light' | 'dark' | 'auto';
 export type LibraryViewModeType = 'grid' | 'list';
-/** Masonry lays grid tiles out at each cover's own height (#8264). */
-export type LibraryLayoutType = LibraryViewModeType | 'masonry';
+/** Masonry lays grid tiles out at each cover's own height (#8264). CoverFlow and Spine are render-only bookshelf layouts. */
+export type LibraryLayoutType = LibraryViewModeType | 'masonry' | 'coverflow' | 'spine';
 export const LibrarySortByType = {
   Custom: 'custom',
   Title: 'title',
@@ -724,6 +724,9 @@ export interface SystemSettings {
    * replica sync. Future replica kinds add new SyncCategory members.
    */
   syncCategories?: Partial<Record<SyncCategory, boolean>>;
+
+  /** Daily reading goal in minutes shown on Home & Statistics (defaults to 30; 0 disables). */
+  dailyReadingGoalMinutes?: number;
 
   // Global read settings that apply to the reader page
   globalReadSettings: ReadSettings;

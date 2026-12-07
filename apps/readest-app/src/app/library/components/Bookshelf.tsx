@@ -1,14 +1,27 @@
 import LibraryEmptyState from './LibraryEmptyState';
 import LibraryImportButton from './LibraryImportButton';
 import clsx from 'clsx';
-import { MdManageSearch } from 'react-icons/md';
+import {
+  MdAutoAwesomeMosaic,
+  MdGridView,
+  MdManageSearch,
+  MdViewCarousel,
+  MdViewList,
+  MdViewWeek,
+} from 'react-icons/md';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { PiPlus } from 'react-icons/pi';
 import { useOverlayScrollbars } from 'overlayscrollbars-react';
 import 'overlayscrollbars/overlayscrollbars.css';
 import { Book, BooksGroup, type LibrarySearchConfig, ReadingStatus } from '@/types/book';
-import { LibraryGroupByType, LibrarySortByType, LibraryViewModeType } from '@/types/settings';
+import {
+  LibraryGroupByType,
+  type LibraryLayoutType,
+  LibrarySortByType,
+  LibraryViewModeType,
+} from '@/types/settings';
+import { saveSysSettings } from '@/helpers/settings';
 import { useEnv } from '@/context/EnvContext';
 import { useThemeStore } from '@/store/themeStore';
 import { useAutoFocus } from '@/hooks/useAutoFocus';
@@ -121,6 +134,7 @@ interface BookshelfProps {
   contentSearch: ContentSearchRequest | null;
   onSearchContents: () => void;
   onSearchProgress?: (value: number | null) => void;
+  hasBottomTabBar?: boolean;
 }
 
 const DEFAULT_FOOTER_HEIGHT = 34;
@@ -145,6 +159,7 @@ const Bookshelf: React.FC<BookshelfProps> = ({
   contentSearch,
   onSearchContents,
   onSearchProgress,
+  hasBottomTabBar = false,
 }) => {
   const _ = useTranslation();
   const router = useRouter();
@@ -305,17 +320,55 @@ const Bookshelf: React.FC<BookshelfProps> = ({
     [libraryBooks, absServers, settings.absServers],
   );
 
+  const [statusFilter, setStatusFilter] = useState<'all' | 'reading' | 'finished' | 'unread'>(
+    'all',
+  );
+
+  const statusCounts = useMemo(() => {
+    let reading = 0;
+    let finished = 0;
+    let unread = 0;
+    for (const book of visibleBooks) {
+      if (book.readingStatus === 'finished') {
+        finished += 1;
+      } else if (book.readingStatus === 'reading' || (book.progress && book.progress[0] > 0)) {
+        reading += 1;
+      } else {
+        unread += 1;
+      }
+    }
+    return { all: visibleBooks.length, reading, finished, unread };
+  }, [visibleBooks]);
+
+  const statusFilteredBooks = useMemo(() => {
+    if (statusFilter === 'all' || queryTerm || groupId) return visibleBooks;
+    return visibleBooks.filter((book) => {
+      if (statusFilter === 'finished') return book.readingStatus === 'finished';
+      if (statusFilter === 'reading') {
+        return (
+          book.readingStatus === 'reading' ||
+          (book.readingStatus !== 'finished' && book.progress && book.progress[0] > 0)
+        );
+      }
+      return (
+        book.readingStatus !== 'finished' &&
+        book.readingStatus !== 'reading' &&
+        (!book.progress || book.progress[0] <= 0)
+      );
+    });
+  }, [visibleBooks, statusFilter, queryTerm, groupId]);
+
   const filteredBooks = useMemo(() => {
     const bookFilter = createBookFilter(queryTerm);
-    return queryTerm ? visibleBooks.filter((book) => bookFilter(book)) : visibleBooks;
-  }, [visibleBooks, queryTerm]);
+    return queryTerm ? visibleBooks.filter((book) => bookFilter(book)) : statusFilteredBooks;
+  }, [visibleBooks, statusFilteredBooks, queryTerm]);
 
   const manualGroupName = groupBy === LibraryGroupByType.Group ? getGroupName(groupId) : undefined;
   const pageDurations = useMedianPageDurationsSecs(libraryBooks, showTimeRemaining);
   const today = useBookshelfDate(definitions);
   const rawMatches = useMemo(
-    () => matchBookshelves(visibleBooks, definitions, today),
-    [visibleBooks, definitions, today],
+    () => matchBookshelves(statusFilteredBooks, definitions, today),
+    [statusFilteredBooks, definitions, today],
   );
   const ownership = useMemo(
     () => assignBookshelfOwnership(definitions, rawMatches),
@@ -324,7 +377,7 @@ const Bookshelf: React.FC<BookshelfProps> = ({
   const results = useMemo(
     () =>
       evaluateBookshelves(
-        visibleBooks,
+        statusFilteredBooks,
         definitions,
         uiLanguage,
         pageDurations,
@@ -332,7 +385,15 @@ const Bookshelf: React.FC<BookshelfProps> = ({
         ownership,
         globalSortOrder,
       ),
-    [visibleBooks, definitions, uiLanguage, pageDurations, rawMatches, ownership, globalSortOrder],
+    [
+      statusFilteredBooks,
+      definitions,
+      uiLanguage,
+      pageDurations,
+      rawMatches,
+      ownership,
+      globalSortOrder,
+    ],
   );
   // Searching book contents inside an opened group stays inside that group,
   // read from the same shelf the group was opened from.
@@ -1163,7 +1224,17 @@ const Bookshelf: React.FC<BookshelfProps> = ({
   const footerHeight =
     selectModeActionsHeight > 0
       ? selectModeActionsHeight + DEFAULT_FOOTER_HEIGHT
-      : DEFAULT_FOOTER_HEIGHT;
+      : hasBottomTabBar
+        ? DEFAULT_FOOTER_HEIGHT + 72
+        : DEFAULT_FOOTER_HEIGHT;
+
+  const handleQuickLayoutChange = useCallback(
+    async (layout: LibraryLayoutType) => {
+      await saveSysSettings(envConfig, 'libraryViewMode', layout);
+      updateUrlParams({ view: layout });
+    },
+    [envConfig, updateUrlParams],
+  );
 
   const renderBookshelfItem = useCallback(
     (item: Book | BooksGroup, mode: LibraryViewModeType, shelf: BookshelfDefinition) => (
@@ -1281,9 +1352,95 @@ const Bookshelf: React.FC<BookshelfProps> = ({
           </button>
         </div>
       )}
+      {visibleBooks.length > 0 && !queryTerm && !groupId && !contentSearch?.query.trim() && (
+        <div
+          data-testid='library-quick-bar'
+          className='flex shrink-0 items-center justify-between gap-2 px-4 pt-1 pb-2 sm:px-6'
+        >
+          <div className='no-scrollbar flex items-center gap-1.5 overflow-x-auto'>
+            {(
+              [
+                { id: 'all', label: _('All'), count: statusCounts.all },
+                { id: 'reading', label: _('Reading'), count: statusCounts.reading },
+                { id: 'finished', label: _('Finished'), count: statusCounts.finished },
+                { id: 'unread', label: _('Unread'), count: statusCounts.unread },
+              ] as const
+            ).map((pill) => {
+              const active = statusFilter === pill.id;
+              return (
+                <button
+                  key={pill.id}
+                  type='button'
+                  onClick={() => setStatusFilter(pill.id)}
+                  className={clsx(
+                    'flex shrink-0 items-center gap-1 rounded-full px-3 py-1 text-xs font-medium transition-colors',
+                    active
+                      ? 'bg-primary text-primary-content eink:border eink:border-base-content'
+                      : 'bg-base-300/60 text-base-content/75 hover:bg-base-300 eink:bg-base-100 eink:border eink:border-base-content/25',
+                  )}
+                >
+                  <span>{pill.label}</span>
+                  <span className='tabular-nums opacity-70'>{pill.count}</span>
+                </button>
+              );
+            })}
+          </div>
+
+          <div
+            role='group'
+            aria-label={_('Library Layout')}
+            className='bg-base-300/50 eink:border-base-content/30 flex shrink-0 items-center gap-0.5 rounded-full p-0.5 eink:border eink:bg-base-100'
+          >
+            {(
+              [
+                { id: 'grid', icon: MdGridView, label: _('Grid') },
+                { id: 'list', icon: MdViewList, label: _('List') },
+                { id: 'masonry', icon: MdAutoAwesomeMosaic, label: _('Masonry') },
+                { id: 'coverflow', icon: MdViewCarousel, label: _('CoverFlow') },
+                { id: 'spine', icon: MdViewWeek, label: _('Spine') },
+              ] as const
+            ).map((opt) => {
+              const Icon = opt.icon;
+              const active = viewMode === opt.id;
+              return (
+                <button
+                  key={opt.id}
+                  type='button'
+                  title={opt.label}
+                  aria-label={opt.label}
+                  aria-pressed={active}
+                  onClick={() => void handleQuickLayoutChange(opt.id)}
+                  className={clsx(
+                    'flex h-7 w-7 items-center justify-center rounded-full transition-colors',
+                    active
+                      ? 'bg-base-100 text-base-content shadow-xs eink:bg-base-content eink:text-base-100'
+                      : 'text-base-content/55 hover:text-base-content',
+                  )}
+                >
+                  <Icon className='h-4 w-4' />
+                </button>
+              );
+            })}
+          </div>
+        </div>
+      )}
       {!visibleBooks.length ? (
         <div className='flex min-h-0 flex-1 items-center-safe justify-center overflow-y-auto p-6'>
           <LibraryEmptyState onImport={handleImportBooks} />
+        </div>
+      ) : statusFilter !== 'all' &&
+        !sections.length &&
+        !queryTerm &&
+        !contentSearch?.query.trim() ? (
+        <div className='text-base-content/65 flex min-h-0 flex-1 flex-col items-center justify-center gap-3 p-6 text-center text-sm'>
+          <p>{_('No books match this filter.')}</p>
+          <button
+            type='button'
+            className='btn btn-sm btn-ghost rounded-full'
+            onClick={() => setStatusFilter('all')}
+          >
+            {_('Show All')}
+          </button>
         </div>
       ) : contentSearch?.query.trim() && appService ? (
         <LibrarySearchResults
@@ -1324,6 +1481,12 @@ const Bookshelf: React.FC<BookshelfProps> = ({
               importTile={importTile}
               renderItem={renderBookshelfItem}
               onScrollerRef={handleScrollerRef}
+              isSelectMode={isSelectMode}
+              selectedBookSet={selectedBookSet}
+              onOpenBook={openBook}
+              onOpenGroup={(group, sid) => handleLibraryNavigation(group.id, sid)}
+              onShowDetailsBook={handleShowDetailsBook}
+              onToggleSelection={(id, group) => toggleSelection(id, group)}
             />
           </BookshelfDragDrop>
         </div>

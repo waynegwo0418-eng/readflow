@@ -595,4 +595,38 @@ export class StatisticsDb {
       [key, value],
     );
   }
+
+  /** Page-read events inside [startTimeSec, endTimeSec) ordered chronologically for session merging. */
+  async getPageEventsInRange(
+    startTimeSec: number,
+    endTimeSec: number,
+  ): Promise<
+    Array<{
+      bookMd5: string;
+      title: string;
+      authors: string;
+      page: number;
+      startTime: number;
+      duration: number;
+      totalPages: number;
+    }>
+  > {
+    return this.db.select<{
+      bookMd5: string;
+      title: string;
+      authors: string;
+      page: number;
+      startTime: number;
+      duration: number;
+      totalPages: number;
+    }>(
+      `SELECT b.md5 AS bookMd5, b.title AS title, b.authors AS authors,
+              p.page AS page, p.start_time AS startTime, p.duration AS duration,
+              p.total_pages AS totalPages
+       FROM page_stat_data p JOIN book b ON b.id = p.id_book
+       WHERE p.start_time >= ? AND p.start_time < ? AND p.duration > 0
+       ORDER BY p.start_time ASC, p.page ASC`,
+      [startTimeSec, endTimeSec],
+    );
+  }
 }

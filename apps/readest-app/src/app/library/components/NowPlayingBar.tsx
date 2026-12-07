@@ -24,6 +24,7 @@ const formatCountdown = (msLeft: number) => {
 
 interface NowPlayingBarProps {
   isSelectMode: boolean;
+  hasBottomTabBar?: boolean;
 }
 
 // Floating pill shown while a background TTS session is alive: the only
@@ -31,7 +32,7 @@ interface NowPlayingBarProps {
 // book IN THIS WINDOW (bypassing openBookInNewWindow deliberately: the
 // session is a per-webview singleton, and a new window would open a reader
 // with no TTS while audio haunts this one).
-const NowPlayingBar = ({ isSelectMode }: NowPlayingBarProps) => {
+const NowPlayingBar = ({ isSelectMode, hasBottomTabBar = false }: NowPlayingBarProps) => {
   const _ = useTranslation();
   const router = useRouter();
   const { appService } = useEnv();
@@ -174,7 +175,9 @@ const NowPlayingBar = ({ isSelectMode }: NowPlayingBarProps) => {
         'motion-safe:transition-all motion-safe:duration-200',
         entered ? 'translate-y-0 opacity-100' : 'translate-y-2 opacity-0',
       )}
-      style={{ paddingBottom: `${(safeAreaInsets?.bottom ?? 0) / 4 + 16}px` }}
+      style={{
+        paddingBottom: `${(safeAreaInsets?.bottom ?? 0) / 4 + (hasBottomTabBar && !isSelectMode ? 76 : 16)}px`,
+      }}
     >
       <div
         role='button'

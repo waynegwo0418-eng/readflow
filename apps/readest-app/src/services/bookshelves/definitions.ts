@@ -46,7 +46,9 @@ export const bookshelfName = (shelf: BookshelfDefinition) =>
           : _('Default'));
 // The View menu's layout for shelves that aren't a carousel.
 export const viewModeLayout = (viewMode: string | undefined | null): BookshelfLayout =>
-  viewMode === 'list' || viewMode === 'masonry' ? viewMode : 'grid';
+  viewMode === 'list' || viewMode === 'masonry' || viewMode === 'coverflow' || viewMode === 'spine'
+    ? viewMode
+    : 'grid';
 // Keep existing serialized layouts compatible; only Carousel is a per-shelf choice.
 export const resolveBookshelfLayout = (
   shelf: BookshelfDefinition,
