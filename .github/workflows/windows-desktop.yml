@@ -19,7 +19,7 @@ jobs:
     timeout-minutes: 90
     steps:
       - name: Checkout repository with submodules
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
         with:
           submodules: recursive
 
@@ -32,12 +32,12 @@ jobs:
         run: git -C packages/foliate-js apply --whitespace=nowarn ../../patches/foliate-js-autoscroll.patch
 
       - name: Setup pnpm
-        uses: pnpm/action-setup@v4
+        uses: pnpm/action-setup@v6
         with:
           version: 11.1.1
 
       - name: Setup Node.js
-        uses: actions/setup-node@v4
+        uses: actions/setup-node@v7
         with:
           node-version: 24
           cache: pnpm
@@ -106,7 +106,7 @@ jobs:
           Get-Item $outExe | Format-List Name, Length
 
       - name: Upload ReadFlow Windows installer artifact
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: ReadFlow-windows-x64
           path: apps/readest-app/dist/windows/*.exe
