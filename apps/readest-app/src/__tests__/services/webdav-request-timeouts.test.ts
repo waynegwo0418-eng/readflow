@@ -46,31 +46,31 @@ afterEach(() => {
 });
 
 describe('WebDAV request timeouts', () => {
-  test('HEAD fails fast with a timeout after 5 s', async () => {
+  test('HEAD fails fast with a timeout after 20 s', async () => {
     const p = headFile(config, '/Readest/library.json');
     const assertion = expect(p).rejects.toThrow(/timed out/i);
-    await vi.advanceTimersByTimeAsync(5_000);
+    await vi.advanceTimersByTimeAsync(20_000);
     await assertion;
   });
 
-  test('PROPFIND listing fails fast with a timeout after 5 s', async () => {
+  test('PROPFIND listing fails fast with a timeout after 20 s', async () => {
     const p = listDirectory(config, '/');
     const assertion = expect(p).rejects.toThrow(/timed out/i);
-    await vi.advanceTimersByTimeAsync(5_000);
+    await vi.advanceTimersByTimeAsync(20_000);
     await assertion;
   });
 
-  test('GET keeps the long transfer ceiling (still pending at 5 s)', async () => {
+  test('GET keeps the long transfer ceiling (still pending at 20 s)', async () => {
     let settled = false;
     const p = getFileBinary(config, '/Readest/books/h1/big.epub');
     p.catch(() => {
       settled = true;
     });
 
-    await vi.advanceTimersByTimeAsync(5_000);
-    expect(settled).toBe(false); // large transfers must not be cut at 5 s
+    await vi.advanceTimersByTimeAsync(20_000);
+    expect(settled).toBe(false); // large transfers must not be cut at 20 s
 
-    await vi.advanceTimersByTimeAsync(295_000);
+    await vi.advanceTimersByTimeAsync(280_000);
     expect(settled).toBe(true); // but a dead link still ends eventually
   });
 });

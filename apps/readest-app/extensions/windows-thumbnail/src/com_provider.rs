@@ -116,7 +116,7 @@ fn is_readest_default_for_extension(ext: &str) -> bool {
         if result.is_ok() {
             let len = buffer.iter().position(|&c| c == 0).unwrap_or(buffer.len());
             let path = String::from_utf16_lossy(&buffer[..len]).to_lowercase();
-            return path.contains("readest");
+            return path.contains("readflow") || path.contains("readest");
         }
     }
 
@@ -597,9 +597,9 @@ unsafe fn register_server_impl() -> Result<(), HRESULT> {
 
     // CLSID key
     let clsid_key = create_reg_key(HKEY_CLASSES_ROOT, &format!("CLSID\\{}", clsid))?;
-    set_reg_value(clsid_key, "", "Readest Thumbnail Provider")?;
+    set_reg_value(clsid_key, "", "ReadFlow Thumbnail Provider")?;
     set_reg_value(clsid_key, "AppID", APPID_PREVHOST)?;
-    set_reg_value(clsid_key, "DisplayName", "Readest Preview Handler")?;
+    set_reg_value(clsid_key, "DisplayName", "ReadFlow Preview Handler")?;
 
     // CRITICAL: DisableProcessIsolation = 1
     let disable_isolation_name = to_wide("DisableProcessIsolation");
@@ -635,9 +635,12 @@ unsafe fn register_server_impl() -> Result<(), HRESULT> {
         }
     }
 
-    let handlers_key = create_reg_key(HKEY_LOCAL_MACHINE, PREVIEW_HANDLERS_KEY)?;
-    set_reg_value(handlers_key, &clsid, "Readest Preview Handler")?;
-    let _ = RegCloseKey(handlers_key);
+    if let Ok(handlers_key) = create_reg_key(HKEY_LOCAL_MACHINE, PREVIEW_HANDLERS_KEY)
+        .or_else(|_| create_reg_key(HKEY_CURRENT_USER, PREVIEW_HANDLERS_KEY))
+    {
+        let _ = set_reg_value(handlers_key, &clsid, "ReadFlow Preview Handler");
+        let _ = RegCloseKey(handlers_key);
+    }
     Ok(())
 }
 

@@ -72,6 +72,8 @@ export const stripMaps = (dir) => {
   return removed;
 };
 
+import { pathToFileURL } from 'node:url';
+
 const main = () => {
   if (!existsSync(staticDir)) {
     // Not an export build (e.g. `build-web`); nothing to do.
@@ -126,4 +128,4 @@ const main = () => {
   console.log(`Sentry: stripped ${removed} .js.map file(s) from the app bundle.`);
 };
 
-if (process.argv[1] && import.meta.url === `file://${process.argv[1]}`) main();
+if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) main();

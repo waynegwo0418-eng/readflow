@@ -372,30 +372,59 @@ export const useAutoScroll = (
     setAutoScrollEnabled(bookKey, true);
     saveViewSettings(envConfig, bookKey, 'autoScrollRunning', true, true, false);
 
-    const onKeydown = (event: KeyboardEvent) => {
+    const handleSessionKey = (event: KeyboardEvent, stopFn: () => void): boolean => {
+      if (isEditableKeyTarget(event.target)) return false;
       if (event.key === 'Escape') {
-        scroller.stop();
-        return;
+        event.preventDefault();
+        event.stopImmediatePropagation();
+        stopFn();
+        return true;
       }
-      if (event.ctrlKey || event.altKey || event.metaKey || isEditableKeyTarget(event.target)) {
-        return;
+      if (event.ctrlKey || event.altKey || event.metaKey) {
+        return false;
       }
       if (event.key === ' ') {
         event.preventDefault();
+        event.stopImmediatePropagation();
         togglePauseRef.current();
-      } else if (event.key === '+' || event.key === '=' || event.key === ']') {
-        event.preventDefault();
-        adjustSpeedRef.current(1);
-      } else if (event.key === '-' || event.key === '_' || event.key === '[') {
-        event.preventDefault();
-        adjustSpeedRef.current(-1);
-      } else if (event.key === 'ArrowUp') {
-        event.preventDefault();
-        adjustSpeedRef.current(1, AUTO_SCROLL_FINE_STEP);
-      } else if (event.key === 'ArrowDown') {
-        event.preventDefault();
-        adjustSpeedRef.current(-1, AUTO_SCROLL_FINE_STEP);
+        return true;
       }
+      if (event.key === '+' || event.key === '=' || event.key === ']') {
+        event.preventDefault();
+        event.stopImmediatePropagation();
+        adjustSpeedRef.current(1);
+        return true;
+      }
+      if (event.key === '-' || event.key === '_' || event.key === '[') {
+        event.preventDefault();
+        event.stopImmediatePropagation();
+        adjustSpeedRef.current(-1);
+        return true;
+      }
+      if (event.key === 'ArrowUp') {
+        event.preventDefault();
+        event.stopImmediatePropagation();
+        adjustSpeedRef.current(1, AUTO_SCROLL_FINE_STEP);
+        return true;
+      }
+      if (event.key === 'ArrowDown') {
+        event.preventDefault();
+        event.stopImmediatePropagation();
+        adjustSpeedRef.current(-1, AUTO_SCROLL_FINE_STEP);
+        return true;
+      }
+      return false;
+    };
+
+    const onKeydown = (event: KeyboardEvent) => {
+      handleSessionKey(event, () => scroller.stop());
+    };
+    const onIframeShortcutKeydown = (
+      ev: CustomEvent<{ bookKey?: string; event?: KeyboardEvent }>,
+    ) => {
+      const detail = ev.detail;
+      if (!scroller.active || detail?.bookKey !== bookKey || !detail.event) return false;
+      return handleSessionKey(detail.event, () => scroller.stop());
     };
     const onWheel = (event: WheelEvent) => {
       if (!scroller.active || event.deltaY === 0) return;
@@ -403,13 +432,16 @@ export const useAutoScroll = (
         event.target instanceof Element && !!event.target.closest('[data-autoscroll-pill="true"]');
       if (!event.shiftKey && !inPill) return;
       event.preventDefault();
+      event.stopPropagation();
       adjustSpeedRef.current(event.deltaY < 0 ? 1 : -1, AUTO_SCROLL_FINE_STEP);
     };
     window.addEventListener('keydown', onKeydown, true);
     window.addEventListener('wheel', onWheel, { passive: false, capture: true });
+    eventDispatcher.onSync('iframe-shortcut-keydown', onIframeShortcutKeydown);
     const cleanups = [
       () => window.removeEventListener('keydown', onKeydown, true),
       () => window.removeEventListener('wheel', onWheel, true),
+      () => eventDispatcher.offSync('iframe-shortcut-keydown', onIframeShortcutKeydown),
     ];
     if (wipeMode) cleanups.push(startWipe(view));
     sessionCleanupRef.current = () => cleanups.forEach((cleanup) => cleanup());
@@ -477,9 +509,23 @@ export const useAutoScroll = (
       if (scroller.active) scroller.stop();
       else startSession();
     };
-    // Escape, Space, +/- typed inside the book iframe arrive as forwarded messages.
+    const onStart = (event: CustomEvent) => {
+      if (event.detail?.bookKey !== bookKey) return;
+      if (!scroller.active) startSession();
+    };
+    // Escape, Space, +/-, Arrows and Shift+Wheel forwarded from the book iframe.
     const onMessage = (msg: MessageEvent) => {
-      if (msg.data?.type !== 'iframe-keydown' || !scroller.active) return;
+      if (!scroller.active) return;
+      if (msg.data?.bookKey && msg.data.bookKey !== bookKey) return;
+      if (msg.data?.type === 'iframe-wheel') {
+        if (msg.data.shiftKey && msg.data.deltaY) {
+          adjustSpeedRef.current(msg.data.deltaY < 0 ? 1 : -1, AUTO_SCROLL_FINE_STEP);
+        }
+        return;
+      }
+      if (msg.data?.type !== 'iframe-keydown' || msg.data.handled || msg.data.interactiveTarget) {
+        return;
+      }
       const key = msg.data.key as string | undefined;
       if (key === 'Escape') {
         scroller.stop();
@@ -499,10 +545,12 @@ export const useAutoScroll = (
       return true;
     };
     eventDispatcher.on('autoscroll-toggle', onToggle);
+    eventDispatcher.on('autoscroll-start', onStart);
     eventDispatcher.onSync('iframe-single-click', onSingleClick);
     window.addEventListener('message', onMessage);
     return () => {
       eventDispatcher.off('autoscroll-toggle', onToggle);
+      eventDispatcher.off('autoscroll-start', onStart);
       eventDispatcher.offSync('iframe-single-click', onSingleClick);
       window.removeEventListener('message', onMessage);
     };

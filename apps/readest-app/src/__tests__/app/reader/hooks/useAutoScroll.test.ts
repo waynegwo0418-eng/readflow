@@ -234,6 +234,24 @@ describe('useAutoScroll session persistence', () => {
       window.dispatchEvent(new KeyboardEvent('keydown', { key: '-' }));
     });
     expect(result.current.speed).toBeLessThan(boostedSpeed);
+
+    // Escape inside an editable input must NOT stop auto-scroll.
+    const editInput = document.createElement('input');
+    document.body.appendChild(editInput);
+    act(() => {
+      editInput.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+    });
+    expect(result.current.active).toBe(true);
+    editInput.remove();
+
+    // Auto-scroll speed keys call stopImmediatePropagation so sibling listeners do not double-fire.
+    const sibling = vi.fn();
+    window.addEventListener('keydown', sibling);
+    act(() => {
+      window.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowUp' }));
+    });
+    window.removeEventListener('keydown', sibling);
+    expect(sibling).not.toHaveBeenCalled();
   });
 });
 

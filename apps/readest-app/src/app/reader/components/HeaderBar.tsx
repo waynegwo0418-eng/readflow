@@ -109,6 +109,7 @@ const HeaderBar: React.FC<HeaderBarProps> = ({
   const [isDropdownOpen, setIsDropdownOpen] = useState(false);
   const [isMetaHashDialogOpen, setIsMetaHashDialogOpen] = useState(false);
   const [headerWidth, setHeaderWidth] = useState(0);
+  const autoScrollTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const view = getView(bookKey);
   const iconSize18 = useResponsiveSize(18);
 
@@ -133,6 +134,15 @@ const HeaderBar: React.FC<HeaderBarProps> = ({
     if (!isOpen) setHoveredBookKey('');
   };
 
+  useEffect(() => {
+    return () => {
+      if (autoScrollTimerRef.current) {
+        clearTimeout(autoScrollTimerRef.current);
+        autoScrollTimerRef.current = null;
+      }
+    };
+  }, []);
+
   const handleToggleScrolledMode = () => {
     if (!viewSettings || bookData?.isFixedLayout) return;
     applyScrolledModeChange({
@@ -148,6 +158,10 @@ const HeaderBar: React.FC<HeaderBarProps> = ({
 
   const handleToggleAutoScroll = () => {
     if (bookData?.isFixedLayout && !isScrolledMode) return;
+    if (autoScrollTimerRef.current) {
+      clearTimeout(autoScrollTimerRef.current);
+      autoScrollTimerRef.current = null;
+    }
     if (!autoScrollEnabled && !isScrolledMode && viewSettings && !bookData?.isFixedLayout) {
       applyScrolledModeChange({
         envConfig,
@@ -158,9 +172,10 @@ const HeaderBar: React.FC<HeaderBarProps> = ({
         isFixedLayout: !!bookData?.isFixedLayout,
         setViewSettings,
       });
-      setTimeout(() => {
-        eventDispatcher.dispatch('autoscroll-toggle', { bookKey });
-      }, 50);
+      autoScrollTimerRef.current = setTimeout(() => {
+        autoScrollTimerRef.current = null;
+        eventDispatcher.dispatch('autoscroll-start', { bookKey });
+      }, 60);
       return;
     }
     eventDispatcher.dispatch('autoscroll-toggle', { bookKey });
@@ -297,8 +312,12 @@ const HeaderBar: React.FC<HeaderBarProps> = ({
           `shadow-xs eink:border-b eink:border-base-content transition-[opacity,margin-top] duration-300`,
           // The traffic lights sit on the left: the header's start, or its end
           // in an RTL UI.
-          trafficLightInHeader && !uiRtl ? 'pl-20' : isSideBarVisible ? 'ps-4' : 'ps-4 sm:ps-1.5',
-          trafficLightInHeader && uiRtl ? 'pl-20' : 'pe-4',
+          trafficLightInHeader && !uiRtl
+            ? 'pl-20'
+            : isSideBarVisible
+              ? 'ps-4 max-[380px]:ps-2'
+              : 'ps-4 max-[380px]:ps-2 sm:ps-1.5',
+          trafficLightInHeader && uiRtl ? 'pl-20' : 'pe-4 max-[380px]:pe-2',
           appService?.hasRoundedWindow &&
             (uiRtl ? 'rounded-window-top-left' : 'rounded-window-top-right'),
           !isSideBarVisible &&
@@ -325,7 +344,7 @@ const HeaderBar: React.FC<HeaderBarProps> = ({
           }
         }}
       >
-        <div className='header-tools-start bg-base-100 sidebar-bookmark-toggler z-20 flex h-full min-w-0 items-center gap-x-4 pe-2 max-[350px]:gap-x-2'>
+        <div className='header-tools-start bg-base-100 sidebar-bookmark-toggler z-20 flex h-full min-w-0 items-center gap-x-4 pe-2 max-[380px]:gap-x-2 max-[380px]:pe-1'>
           {/* h-full so this scroller spans the whole bar: `overflow-x-auto`
               also clips vertically, and shrink-wrapped to the 32px icons it
               cut the buttons' touch halos back down to 32px (#5401). */}
@@ -335,7 +354,7 @@ const HeaderBar: React.FC<HeaderBarProps> = ({
               `scrollbar-width: none` alone does not remove that strip.
               px-1.5 reserves the 6px each 44px halo extends past its 32px
               button, so the halos do not create a draggable scroll range. */}
-          <div className='no-scrollbar flex h-full min-w-0 items-center gap-x-4 overflow-x-auto px-1.5 max-[350px]:gap-x-2'>
+          <div className='no-scrollbar flex h-full min-w-0 items-center gap-x-4 overflow-x-auto px-1.5 max-[380px]:gap-x-3'>
             {/* Tablets keep the toggle top-left in every orientation, where
                 it sits on desktop, so it is not mistaken for Go to Library
                 (#7292). Phones are hidden by `sm:`; iPhone Duo keeps the
@@ -439,7 +458,7 @@ const HeaderBar: React.FC<HeaderBarProps> = ({
           </div>
         </div>
 
-        <div className='header-tools-end bg-base-100 z-20 ms-auto flex h-full min-w-max items-center gap-x-4 ps-2 max-[350px]:gap-x-2'>
+        <div className='header-tools-end bg-base-100 z-20 ms-auto flex h-full min-w-max items-center gap-x-4 ps-2 max-[380px]:gap-x-3 max-[380px]:ps-1'>
           <TranslationToggler bookKey={bookKey} />
           <NotebookToggler bookKey={bookKey} />
           <Dropdown

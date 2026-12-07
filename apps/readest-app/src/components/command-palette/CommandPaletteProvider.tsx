@@ -121,7 +121,7 @@ export const CommandPaletteProvider: React.FC<CommandPaletteProviderProps> = ({ 
         toggleOpenLastBooks,
         showAbout,
         isDesktop,
-      }),
+      }).filter((item) => settings.showTTSButton || !item.id.startsWith('settings.tts.')),
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [
       _,
@@ -134,6 +134,7 @@ export const CommandPaletteProvider: React.FC<CommandPaletteProviderProps> = ({ 
       toggleOpenLastBooks,
       showAbout,
       isDesktop,
+      settings.showTTSButton,
     ],
   );
 

@@ -227,11 +227,17 @@ export const StatsTab: React.FC<StatsTabProps> = ({
           </div>
         )}
         <div
+          key={`subview-${subView}`}
           data-testid='stats-subview'
           className='min-h-0 flex-1 overflow-y-auto'
           style={{ paddingTop: appService?.hasWindowBar ? '0px' : topSafePadding }}
         >
-          <div className='mx-auto w-full max-w-5xl px-4 pt-3 pb-28 sm:px-6'>
+          <div
+            className='mx-auto w-full max-w-5xl px-4 pt-3 sm:px-6'
+            style={{
+              paddingBottom: `calc(${appService?.hasSafeAreaInset ? (insets?.bottom ?? 0) : 0}px + var(--now-playing-inset, 0px) + 6.5rem)`,
+            }}
+          >
             {subView === 'journal' && (
               <>
                 <SubPageHeader
@@ -362,11 +368,17 @@ export const StatsTab: React.FC<StatsTabProps> = ({
         </div>
       )}
       <div
+        key='overview'
         data-testid='stats-tab'
         className='min-h-0 flex-1 overflow-y-auto'
         style={{ paddingTop: appService?.hasWindowBar ? '0px' : topSafePadding }}
       >
-        <div className='mx-auto flex w-full max-w-5xl flex-col gap-5 px-4 pt-3 pb-28 sm:px-6'>
+        <div
+          className='mx-auto flex w-full max-w-5xl flex-col gap-5 px-4 pt-3 sm:px-6'
+          style={{
+            paddingBottom: `calc(${appService?.hasSafeAreaInset ? (insets?.bottom ?? 0) : 0}px + var(--now-playing-inset, 0px) + 6.5rem)`,
+          }}
+        >
           {/* Main Tab Header */}
           <header className='flex items-end justify-between gap-3 pt-1'>
             <div>
@@ -381,6 +393,7 @@ export const StatsTab: React.FC<StatsTabProps> = ({
             <div className='flex items-center gap-1.5'>
               <button
                 type='button'
+                disabled={loadingStats}
                 onClick={() => (onSyncStats ? onSyncStats() : onRefreshStats())}
                 aria-label={_('Refresh')}
                 title={_('Refresh')}

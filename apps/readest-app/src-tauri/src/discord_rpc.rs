@@ -51,10 +51,16 @@ impl DiscordRpcClient {
 
     fn truncate_string(s: &str, max_len: usize) -> String {
         if s.len() <= max_len {
-            s.to_string()
-        } else {
-            format!("{}...", &s[..max_len - 3])
+            return s.to_string();
         }
+        let target_bytes = max_len.saturating_sub(3);
+        let cut = s
+            .char_indices()
+            .take_while(|(idx, ch)| idx + ch.len_utf8() <= target_bytes)
+            .last()
+            .map(|(idx, ch)| idx + ch.len_utf8())
+            .unwrap_or(0);
+        format!("{}...", &s[..cut])
     }
 }
 

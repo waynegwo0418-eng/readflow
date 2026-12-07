@@ -27,7 +27,7 @@ export const useMouseEvent = (
   bookKey: string,
   handlePageFlip: (msg: MessageEvent | React.MouseEvent<HTMLDivElement, MouseEvent>) => void,
 ) => {
-  const { hoveredBookKey, getView, getViewSettings } = useReaderStore();
+  const { hoveredBookKey, getView, getViewState, getViewSettings } = useReaderStore();
   const getBookData = useBookDataStore((state) => state.getBookData);
   const wheelPinch = useRef<{
     renderer: FoliateView['renderer'];
@@ -92,6 +92,10 @@ export const useMouseEvent = (
     if (msg instanceof MessageEvent) {
       if (msg.data && msg.data.bookKey === bookKey) {
         if (msg.data.type === 'iframe-wheel') {
+          if (msg.data.shiftKey && getViewState(bookKey)?.autoScrollEnabled) {
+            wheelDetectorRef.current!.reset();
+            return;
+          }
           if (msg.data.ctrlKey) {
             // Pinch/ctrl-wheel zoom is not a page-turn gesture — drop any
             // travel accumulated so far so it can't bleed into a later flip.
@@ -239,7 +243,10 @@ export const useTouchEvent = (bookKey: string) => {
       renderer?.getAttribute?.('turn-style') ??
       renderer?.getAttribute?.(NATIVE_CAPTURED_TURN_ATTRIBUTE);
     return (
-      (turnStyle === 'slide' || turnStyle === 'curl' || turnStyle === 'push') &&
+      (turnStyle === 'slide' ||
+        turnStyle === 'curl' ||
+        turnStyle === 'push' ||
+        turnStyle === 'wave') &&
       viewSettings.animated &&
       !viewSettings.scrolled &&
       !viewSettings.isEink &&

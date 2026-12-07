@@ -100,7 +100,10 @@ import {
   removeEmptyAnnotationPlaceholder,
   resolveAnnotationClick,
 } from '../../utils/annotatorUtil';
-import { addAnnotationWithFallback } from '../../utils/annotationReanchor';
+import {
+  addAnnotationWithFallback,
+  persistReanchoredBookNoteCfi,
+} from '../../utils/annotationReanchor';
 import {
   type AnnotationIndex,
   buildAnnotationIndex,
@@ -175,6 +178,10 @@ const PositionFollowers: React.FC<{
   annotationIndex: AnnotationIndex;
   contentEpoch: number;
 }> = ({ bookKey, annotationIndex, contentEpoch }) => {
+  const { envConfig } = useEnv();
+  const getConfig = useBookDataStore((s) => s.getConfig);
+  const saveConfig = useBookDataStore((s) => s.saveConfig);
+  const updateBooknotes = useBookDataStore((s) => s.updateBooknotes);
   const getView = useReaderStore((s) => s.getView);
   const progress = useBookProgress(bookKey);
   useXRayAutoUpdate(bookKey, progress?.location);
@@ -194,8 +201,25 @@ const PositionFollowers: React.FC<{
     // elsewhere in the book.
     const { annotations, notes } = selectLocationAnnotations(annotationIndex, location);
 
+    const persistReanchored = (noteId: string, newCfi: string) => {
+      persistReanchoredBookNoteCfi({
+        envConfig,
+        bookKey,
+        noteId,
+        newCfi,
+        settings: useSettingsStore.getState().settings,
+        getConfig,
+        updateBooknotes,
+        saveConfig,
+      });
+    };
+
     try {
-      Promise.all(annotations.map((annotation) => addAnnotationWithFallback(view, annotation)));
+      Promise.all(
+        annotations.map((annotation) =>
+          addAnnotationWithFallback(view, annotation, persistReanchored),
+        ),
+      );
       Promise.all(
         notes.map((note) => view?.addAnnotation({ ...note, value: `${NOTE_PREFIX}${note.cfi}` })),
       );
@@ -237,7 +261,7 @@ const Annotator: React.FC<{ bookKey: string; contentInsets: Insets; gridInsets?:
   const { token } = useAuth();
   const { settings, setSettingsDialogBookKey, setSettingsDialogOpen, setActiveSettingsItemId } =
     useSettingsStore();
-  const { isDarkMode, themeCode } = useThemeStore();
+  const { themeCode } = useThemeStore();
   // Per-field selectors — see store/readerProgressStore.ts header for the
   // "destructure-subscribes-the-whole-store" rationale.
   const getConfig = useBookDataStore((s) => s.getConfig);
@@ -982,15 +1006,32 @@ const Annotator: React.FC<{ bookKey: string; contentInsets: Insets; gridInsets?:
 
     const activeAnnotations = booknotes.filter((b) => b.type === 'annotation' && !b.deletedAt);
 
+    const persistReanchored = (noteId: string, newCfi: string) => {
+      persistReanchoredBookNoteCfi({
+        envConfig,
+        bookKey,
+        noteId,
+        newCfi,
+        settings: useSettingsStore.getState().settings,
+        getConfig,
+        updateBooknotes,
+        saveConfig,
+      });
+    };
+
     // 1. Draw native overlays only for notes whose anchor (cfi) lives
     //    inside this section — same as before.
     activeAnnotations
       .filter((booknote) => getIndexFromCfi(booknote.cfi) === detail.index)
       .map((annotation) => {
-        try {
-          view?.addAnnotation(annotation);
-        } catch (err) {
-          console.warn('Failed to add annotation', { annotation, error: err });
+        if (annotation.style) {
+          void addAnnotationWithFallback(view, annotation, persistReanchored);
+        } else {
+          try {
+            view?.addAnnotation(annotation);
+          } catch (err) {
+            console.warn('Failed to add annotation', { annotation, error: err });
+          }
         }
       });
 
@@ -1012,10 +1053,12 @@ const Annotator: React.FC<{ bookKey: string; contentInsets: Insets; gridInsets?:
 
   const onDrawAnnotation = (event: Event) => {
     const viewSettings = getViewSettings(bookKey)!;
+    const liveSettings = useSettingsStore.getState().settings;
+    const liveDarkMode = useThemeStore.getState().isDarkMode;
     drawAnnotationOverlay((event as CustomEvent).detail, {
-      settings,
+      settings: liveSettings,
       viewSettings,
-      isDarkMode,
+      isDarkMode: liveDarkMode,
       isMobile: !!appService?.isMobile,
     });
   };
@@ -2399,6 +2442,7 @@ const Annotator: React.FC<{ bookKey: string; contentInsets: Insets; gridInsets?:
   // into "start the book from this paragraph" (#5011).
   const handleSpeakText = async (oneTime: boolean) => {
     if (!selection || !selection.text) return;
+    if (!useSettingsStore.getState().settings.showTTSButton) return;
     // TTS walks the main view's documents; a popup-window range can't seed it
     // (the toolbar button is disabled, this guards the keyboard shortcut).
     if (selection.popup) return;
@@ -3096,6 +3140,7 @@ const Annotator: React.FC<{ bookKey: string; contentInsets: Insets; gridInsets?:
       case 'translate':
         return { tooltipText: _(label), Icon, onClick: handleTranslation };
       case 'tts':
+        if (!settings.showTTSButton) return null;
         return {
           tooltipText: _(label),
           Icon,

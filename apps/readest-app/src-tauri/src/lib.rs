@@ -251,10 +251,11 @@ fn set_window_open_with_files<R: tauri::Runtime>(app: &AppHandle<R>, files: Vec<
         })
         .collect::<Vec<_>>()
         .join(",");
-    let window = app.get_webview_window("main").unwrap();
-    let script = format!("window.OPEN_WITH_FILES = [{files}];");
-    if let Err(e) = window.eval(&script) {
-        eprintln!("Failed to set open files variable: {e}");
+    if let Some(window) = app.get_webview_window("main") {
+        let script = format!("window.OPEN_WITH_FILES = [{files}];");
+        if let Err(e) = window.eval(&script) {
+            eprintln!("Failed to set open files variable: {e}");
+        }
     }
 }
 
@@ -763,14 +764,19 @@ pub fn run() {
         tauri_plugin_single_instance::Builder::new()
             .callback(move |app, argv, cwd| {
                 if let Some(window) = app.get_webview_window("main") {
+                    if window.is_minimized().unwrap_or(false) {
+                        let _ = window.unminimize();
+                    }
+                    let _ = window.show();
                     let _ = window.set_focus();
                 }
                 let files = get_files_from_argv(argv.clone());
                 if !files.is_empty() {
                     allow_file_in_scopes(app, files.clone());
                 }
-                app.emit("single-instance", SingleInstancePayload { args: argv, cwd })
-                    .unwrap();
+                if let Err(e) = app.emit("single-instance", SingleInstancePayload { args: argv, cwd }) {
+                    log::warn!("Failed to emit single-instance event: {e}");
+                }
             })
             .dbus_id(SINGLE_INSTANCE_DBUS_ID.to_owned())
             .build(),

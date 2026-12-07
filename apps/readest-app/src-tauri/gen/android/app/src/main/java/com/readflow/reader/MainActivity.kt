@@ -68,6 +68,9 @@ class MainActivity : TauriActivity(), KeyDownInterceptor {
     private var interceptBackKeyEnabled = false
     private var interceptPageTurnerKeysEnabled = false
     private var keyLearnModeEnabled = false
+    private var backPressedCallback: OnBackPressedCallback? = null
+    private var backInvokedCallback: Any? = null
+    private var backInvokedRegistered = false
     // System pen engines (#7875); another vendor's engine is added to this list.
     private val penEngines: List<PenEngine> by lazy { listOf(HyperOsPenEngine(this)) }
     // touchmove fires continuously; match the active display's frame interval
@@ -147,9 +150,39 @@ class MainActivity : TauriActivity(), KeyDownInterceptor {
         interceptVolumeKeysEnabled = enabled
     }
 
+    private fun syncBackInterception() {
+        runOnUiThread {
+            backPressedCallback?.isEnabled = interceptBackKeyEnabled
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                if (interceptBackKeyEnabled && !backInvokedRegistered) {
+                    val callback =
+                        (backInvokedCallback as? OnBackInvokedCallback)
+                            ?: OnBackInvokedCallback {
+                                Log.d("MainActivity", "Back intercepted (OnBackInvokedCallback)")
+                                wv?.evaluateJavascript(
+                                    """window.onNativeKeyDown("Back", ${KeyEvent.KEYCODE_BACK});""",
+                                    null
+                                )
+                            }.also { backInvokedCallback = it }
+                    onBackInvokedDispatcher.registerOnBackInvokedCallback(
+                        OnBackInvokedDispatcher.PRIORITY_DEFAULT,
+                        callback
+                    )
+                    backInvokedRegistered = true
+                } else if (!interceptBackKeyEnabled && backInvokedRegistered) {
+                    (backInvokedCallback as? OnBackInvokedCallback)?.let {
+                        onBackInvokedDispatcher.unregisterOnBackInvokedCallback(it)
+                    }
+                    backInvokedRegistered = false
+                }
+            }
+        }
+    }
+
     override fun interceptBackKey(enabled: Boolean) {
         Log.d("MainActivity", "Intercept back key: $enabled")
         interceptBackKeyEnabled = enabled
+        syncBackInterception()
     }
 
     override fun interceptPageTurnerKeys(enabled: Boolean) {
@@ -346,40 +379,33 @@ class MainActivity : TauriActivity(), KeyDownInterceptor {
             )
         }
 
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-            onBackInvokedDispatcher.registerOnBackInvokedCallback(
-                OnBackInvokedDispatcher.PRIORITY_DEFAULT,
-                OnBackInvokedCallback {
-                    Log.d("MainActivity", "Back invoked callback triggered ${interceptBackKeyEnabled}")
-                    if (interceptBackKeyEnabled) {
-                        Log.d("MainActivity", "Back intercepted (OnBackInvokedCallback)")
-                        wv?.evaluateJavascript(
-                            """window.onNativeKeyDown("Back", ${KeyEvent.KEYCODE_BACK});""",
-                            null
-                        )
-                    } else {
-                        finish()
-                    }
-                }
-            )
-        }
-
-        onBackPressedDispatcher.addCallback(this,
-            object : OnBackPressedCallback(true) {
-                override fun handleOnBackPressed() {
-                    if (interceptBackKeyEnabled) {
-                        Log.d("MainActivity", "Back intercepted (OnBackPressedDispatcher)")
-                        wv?.evaluateJavascript(
-                            """window.onNativeKeyDown("Back", ${KeyEvent.KEYCODE_BACK});""",
-                            null
-                        )
-                    } else {
-                        isEnabled = false
-                        onBackPressedDispatcher.onBackPressed()
-                    }
+        val backCallback = object : OnBackPressedCallback(interceptBackKeyEnabled) {
+            override fun handleOnBackPressed() {
+                if (interceptBackKeyEnabled) {
+                    Log.d("MainActivity", "Back intercepted (OnBackPressedDispatcher)")
+                    wv?.evaluateJavascript(
+                        """window.onNativeKeyDown("Back", ${KeyEvent.KEYCODE_BACK});""",
+                        null
+                    )
+                } else {
+                    isEnabled = false
+                    onBackPressedDispatcher.onBackPressed()
                 }
             }
-        )
+        }
+        backPressedCallback = backCallback
+        onBackPressedDispatcher.addCallback(this, backCallback)
+        syncBackInterception()
+    }
+
+    override fun onDestroy() {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU && backInvokedRegistered) {
+            (backInvokedCallback as? OnBackInvokedCallback)?.let {
+                onBackInvokedDispatcher.unregisterOnBackInvokedCallback(it)
+            }
+            backInvokedRegistered = false
+        }
+        super.onDestroy()
     }
 
     override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
@@ -443,29 +469,15 @@ class MainActivity : TauriActivity(), KeyDownInterceptor {
 
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
-        intent?.let { handleIncomingIntent(it) }
+        handleIncomingIntent(intent)
     }
 
     private fun handleIncomingIntent(intent: Intent) {
-        when (intent.action) {
-            Intent.ACTION_SEND -> {
-                if (intent.type != null) {
-                    // Browsers share article URLs as ACTION_SEND with
-                    // type "text/plain" and the URL in EXTRA_TEXT. File
-                    // shares (epub, pdf, etc.) put a content:// URI in
-                    // EXTRA_STREAM. Try text first; on a miss fall back
-                    // to the file path so the existing behaviour is
-                    // preserved.
-                    if (!handleSharedText(intent)) {
-                        handleSingleFile(intent)
-                    }
-                }
-            }
-            Intent.ACTION_SEND_MULTIPLE -> {
-                if (intent.type != null) {
-                    handleMultipleFiles(intent)
-                }
-            }
+        // File shares/opens (EXTRA_STREAM / ACTION_VIEW) are handled with
+        // persistable permissions and queued delivery in NativeBridgePlugin;
+        // MainActivity only needs to extract browser-shared URLs (EXTRA_TEXT).
+        if (intent.action == Intent.ACTION_SEND && intent.type != null) {
+            handleSharedText(intent)
         }
     }
 

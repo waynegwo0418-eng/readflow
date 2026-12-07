@@ -276,8 +276,11 @@ export class FileSyncEngine {
    * this session and de-duplicating concurrent creates of the same path. A
    * failed create is not cached, so it is retried on the next call.
    */
-  private async ensureDirs(dirs: string[]): Promise<void> {
+  private async ensureDirs(dirs: string[], force = false): Promise<void> {
     for (const dir of dirs) {
+      if (force) {
+        this.ensuredDirs.delete(dir);
+      }
       if (this.ensuredDirs.has(dir)) continue;
       let pending = this.ensuringDirs.get(dir);
       if (!pending) {
@@ -336,7 +339,7 @@ export class FileSyncEngine {
       await this.provider.writeText(path, body);
     } catch (e) {
       if (e instanceof FileSyncError && e.status === 409) {
-        await this.ensureDirs(dirs);
+        await this.ensureDirs(dirs, true);
         await this.provider.writeText(path, body);
         return;
       }
@@ -397,7 +400,7 @@ export class FileSyncEngine {
         if (!ok) {
           // Mirror the buffered path's one-shot retry: a parent may have been
           // recreated mid-PUT (409). Re-ensure directories and try once more.
-          await this.ensureDirs(dirs);
+          await this.ensureDirs(dirs, true);
           ok = await this.provider.uploadStream(path, src.path);
           if (!ok) throw new FileSyncError('Streaming upload failed', 'NETWORK');
         }
@@ -418,7 +421,7 @@ export class FileSyncEngine {
       await this.provider.writeBinary(path, local.bytes);
     } catch (e) {
       if (e instanceof FileSyncError && e.status === 409) {
-        await this.ensureDirs(dirs);
+        await this.ensureDirs(dirs, true);
         await this.provider.writeBinary(path, local.bytes);
       } else {
         throw e;
@@ -454,7 +457,7 @@ export class FileSyncEngine {
       await this.provider.writeBinary(path, local.bytes, 'image/png');
     } catch (e) {
       if (e instanceof FileSyncError && e.status === 409) {
-        await this.ensureDirs(dirs);
+        await this.ensureDirs(dirs, true);
         await this.provider.writeBinary(path, local.bytes, 'image/png');
       } else {
         throw e;

@@ -30,6 +30,7 @@ import NumberInput from './NumberInput';
 import PageTurnerSettings from './PageTurnerSettings';
 import AnnotationToolbarCustomizer from './AnnotationToolbarCustomizer';
 import { DEFAULT_ANNOTATION_TOOLBAR_ITEMS } from '@/utils/annotationToolbar';
+import { eventDispatcher } from '@/utils/event';
 import { canShareText } from '@/utils/share';
 import { useEinkRefreshSupported } from '@/hooks/useEinkRefreshSupported';
 import KeyboardShortcutsSettings from './KeyboardShortcutsSettings';
@@ -445,6 +446,14 @@ const ControlPanel: React.FC<SettingsPanelPanelProp> = ({ bookKey, onRegisterRes
   useEffect(() => {
     if (showTTSButton === !!settings.showTTSButton) return;
     saveSysSettings(envConfig, 'showTTSButton', showTTSButton);
+    if (!showTTSButton) {
+      const readerState = useReaderStore.getState?.();
+      Object.entries(readerState?.viewStates ?? {}).forEach(([key, state]) => {
+        if (state?.ttsEnabled) {
+          eventDispatcher.dispatch('tts-stop', { bookKey: key });
+        }
+      });
+    }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [showTTSButton]);
 

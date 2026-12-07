@@ -129,4 +129,27 @@ describe('file sync stats', () => {
     const written = parseRemoteStatsPayload(writtenRaw);
     expect(written?.events.map((e) => e.bookMd5)).toEqual(['b-phone', 'b-pc']);
   });
+
+  it('prunes deleted books and pre-deletion events when merging stats tombstones', () => {
+    const local = {
+      books: [{ ...makeBook('b-del', 'Deleted Book'), deletedAt: 5000 }],
+      events: [],
+    };
+    const remote = {
+      books: [makeBook('b-del', 'Deleted Book'), makeBook('b-keep', 'Kept Book')],
+      events: [
+        makeEvent('b-del', 1, 1000, 30),
+        makeEvent('b-del', 2, 6000, 45),
+        makeEvent('b-keep', 1, 2000, 60),
+      ],
+    };
+
+    const merged = mergeStatsPayloads(local, remote);
+    expect(merged.books.find((b) => b.bookMd5 === 'b-del')?.deletedAt).toBe(5000);
+    // Event before deletedAt (1000) is pruned; newer post-delete event (6000) survives
+    expect(merged.events.map((e) => [e.bookMd5, e.startTime])).toEqual([
+      ['b-keep', 2000],
+      ['b-del', 6000],
+    ]);
+  });
 });

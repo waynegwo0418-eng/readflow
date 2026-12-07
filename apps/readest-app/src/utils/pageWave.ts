@@ -125,7 +125,27 @@ export class PageWaveRenderer {
       return;
     }
 
-    const ctx2d = canvas.getContext('2d');
+    // Once getContext('webgl') is requested on a canvas, getContext('2d') on that
+    // same canvas always returns null per spec. Swap in a fresh canvas for 2D fallback.
+    canvas.removeEventListener('webglcontextlost', this.handleContextLost);
+    canvas.removeEventListener('contextlost', this.handleContextLost);
+    canvas.remove();
+    const fallbackCanvas = document.createElement('canvas');
+    fallbackCanvas.width = canvas.width;
+    fallbackCanvas.height = canvas.height;
+    Object.assign(fallbackCanvas.style, {
+      position: 'fixed',
+      inset: '0',
+      width: '100vw',
+      height: '100vh',
+      pointerEvents: 'none',
+      zIndex: '50',
+      willChange: 'transform',
+    });
+    container.appendChild(fallbackCanvas);
+    this.canvas = fallbackCanvas;
+
+    const ctx2d = fallbackCanvas.getContext('2d');
     if (!ctx2d) {
       this.usable = false;
       return;

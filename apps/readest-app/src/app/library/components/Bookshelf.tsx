@@ -320,7 +320,7 @@ const Bookshelf: React.FC<BookshelfProps> = ({
       const resolved = resolveBookReadingStatus(book);
       if (resolved === 'finished') finished += 1;
       else if (resolved === 'reading') reading += 1;
-      else unread += 1;
+      else if (resolved === 'unread') unread += 1;
     }
     return { all: visibleBooks.length, reading, finished, unread };
   }, [visibleBooks]);
@@ -1197,7 +1197,7 @@ const Bookshelf: React.FC<BookshelfProps> = ({
     selectModeActionsHeight > 0
       ? selectModeActionsHeight + DEFAULT_FOOTER_HEIGHT
       : hasBottomTabBar
-        ? DEFAULT_FOOTER_HEIGHT + 72
+        ? DEFAULT_FOOTER_HEIGHT + 72 + (safeAreaInsets?.bottom || 0)
         : DEFAULT_FOOTER_HEIGHT;
 
   const renderBookshelfItem = useCallback(
@@ -1335,7 +1335,10 @@ const Bookshelf: React.FC<BookshelfProps> = ({
                 <button
                   key={pill.id}
                   type='button'
-                  onClick={() => setStatusFilter(pill.id)}
+                  onClick={() => {
+                    setStatusFilter(pill.id);
+                    if (isSelectMode) setSelectedBooks([]);
+                  }}
                   className={clsx(
                     'flex shrink-0 items-center gap-1.5 rounded-full px-3.5 py-1.5 text-xs font-medium transition-colors',
                     active

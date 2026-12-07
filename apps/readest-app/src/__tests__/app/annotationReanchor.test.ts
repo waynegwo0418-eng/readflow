@@ -99,4 +99,44 @@ describe('annotationReanchor', () => {
     expect(goTo).toHaveBeenNthCalledWith(1, legacyNote.cfi, { focus: true, step: 'booknotes' });
     expect(goTo).toHaveBeenNthCalledWith(2, healedCfi, { focus: true, step: 'booknotes' });
   });
+
+  test('does not persist a re-anchored CFI when the quote appears multiple times (ambiguous)', async () => {
+    const doc = new DOMParser().parseFromString(
+      `<html xmlns="http://www.w3.org/1999/xhtml">
+        <body>
+          <p>重复出现的短语在第一段。</p>
+          <p>重复出现的短语在第二段。</p>
+        </body>
+      </html>`,
+      'application/xhtml+xml',
+    );
+    const note: BookNote = {
+      id: 'dup-note',
+      type: 'annotation',
+      cfi: 'epubcfi(/6/4!/4/2/99:0,/4/2/99:4)',
+      text: '重复出现的短语',
+      note: '',
+      style: 'highlight',
+      color: 'yellow',
+      createdAt: 1000,
+      updatedAt: 1000,
+    };
+    const addAnnotation = vi.fn();
+    const getCFI = vi.fn().mockReturnValue('epubcfi(/6/4!/4/2/1:0,/4/2/1:7)');
+    const view = {
+      renderer: { getContents: () => [{ index: 1, doc }] },
+      resolveNavigation: vi.fn().mockResolvedValue({ index: 1, anchor: () => null }),
+      getCFI,
+      addAnnotation,
+      goTo: vi.fn().mockResolvedValue(undefined),
+    } as unknown as FoliateView;
+
+    const onReanchored = vi.fn();
+    await addAnnotationWithFallback(view, note, onReanchored);
+    expect(addAnnotation).toHaveBeenCalledWith(expect.objectContaining({ cfi: note.cfi }), true);
+    expect(addAnnotation).toHaveBeenCalledWith(
+      expect.objectContaining({ cfi: 'epubcfi(/6/4!/4/2/1:0,/4/2/1:7)' }),
+    );
+    expect(onReanchored).not.toHaveBeenCalled();
+  });
 });

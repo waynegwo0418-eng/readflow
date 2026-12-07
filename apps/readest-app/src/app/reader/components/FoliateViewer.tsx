@@ -277,14 +277,18 @@ const FoliateViewer: React.FC<{
   // open, so listeners left on its transformTarget would keep the closed view,
   // its iframes and their listeners alive, one more set per open (#6710).
   const removeTransformListenersRef = useRef<(() => void) | null>(null);
+  const annotationTimersRef = useRef<Set<ReturnType<typeof setTimeout>>>(new Set());
   const unmountedRef = useRef(false);
 
   // A pending anti-flash timer must not fire setNavigating on an unmounted component.
   useEffect(() => {
     unmountedRef.current = false;
+    const timers = annotationTimersRef.current;
     return () => {
       unmountedRef.current = true;
       removeTransformListenersRef.current?.();
+      timers.forEach((t) => clearTimeout(t));
+      timers.clear();
       if (navSpinnerTimerRef.current) clearTimeout(navSpinnerTimerRef.current);
       if (librarySearchHighlightTimerRef.current) {
         clearTimeout(librarySearchHighlightTimerRef.current);
@@ -604,7 +608,13 @@ const FoliateViewer: React.FC<{
     };
   }, [bookKey, invalidateChapterScreens]);
 
-  const getDocTransformHandler = ({ width, height }: { width: number; height: number }) => {
+  const getDocTransformHandler = ({
+    fallbackWidth,
+    fallbackHeight,
+  }: {
+    fallbackWidth: number;
+    fallbackHeight: number;
+  }) => {
     return (event: Event) => {
       const { detail } = event as CustomEvent;
       detail.data = Promise.resolve(detail.data)
@@ -615,11 +625,23 @@ const FoliateViewer: React.FC<{
           const type = normalizeMediaType(detail.type);
           // the loader reads the type after the data resolves
           detail.type = section ? getSectionDocumentType(type) : type;
+          const liveWidth =
+            (viewRef.current?.clientWidth && viewRef.current.clientWidth > 0
+              ? viewRef.current.clientWidth
+              : (appService?.isMobile ? screen.width : window.innerWidth) -
+                insets.left -
+                insets.right) || fallbackWidth;
+          const liveHeight =
+            (viewRef.current?.clientHeight && viewRef.current.clientHeight > 0
+              ? viewRef.current.clientHeight
+              : (appService?.isMobile ? screen.height : window.innerHeight) -
+                insets.top -
+                insets.bottom) || fallbackHeight;
           if (viewSettings && detail.type === 'text/css')
             return transformStylesheet(
               data,
-              width,
-              height,
+              liveWidth,
+              liveHeight,
               viewSettings.vertical,
               bookData?.isFixedLayout,
             );
@@ -631,8 +653,8 @@ const FoliateViewer: React.FC<{
             const ctx: TransformContext = {
               bookKey,
               viewSettings,
-              width,
-              height,
+              width: liveWidth,
+              height: liveHeight,
               isFixedLayout: bookData.isFixedLayout,
               primaryLanguage: bookData.book?.primaryLanguage,
               userLocale: getLocale(),
@@ -786,7 +808,9 @@ const FoliateViewer: React.FC<{
         manageDialogueHighlight(detail.doc, viewSettings);
       }
 
-      setTimeout(() => {
+      const timer = setTimeout(() => {
+        annotationTimersRef.current.delete(timer);
+        if (unmountedRef.current || !viewRef.current) return;
         const sectionIndex = detail.index;
         const liveBooknotes = getConfig(bookKey)?.booknotes || [];
         liveBooknotes
@@ -812,6 +836,7 @@ const FoliateViewer: React.FC<{
             });
           });
       }, 100);
+      annotationTimersRef.current.add(timer);
 
       if (!detail.doc.isEventListenersAdded) {
         // listened events in iframes are posted to the main window
@@ -1201,7 +1226,10 @@ const FoliateViewer: React.FC<{
       const viewHeight = appService?.isMobile ? screen.height : window.innerHeight;
       const width = viewWidth - insets.left - insets.right;
       const height = viewHeight - insets.top - insets.bottom;
-      const handleTransformData = getDocTransformHandler({ width, height });
+      const handleTransformData = getDocTransformHandler({
+        fallbackWidth: width,
+        fallbackHeight: height,
+      });
       book.transformTarget?.addEventListener('load', handleTransformLoad);
       book.transformTarget?.addEventListener('data', handleTransformData);
       removeTransformListenersRef.current = () => {

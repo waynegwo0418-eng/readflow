@@ -137,15 +137,45 @@ export class StatisticsDb {
     sharedDb = null;
   }
 
+  private tombstoneTableReady = false;
+
+  private async ensureTombstoneTable(): Promise<void> {
+    if (this.tombstoneTableReady) return;
+    await this.db.execute(
+      `CREATE TABLE IF NOT EXISTS readest_deleted_stat_books (
+         book_md5 TEXT PRIMARY KEY,
+         deleted_at INTEGER NOT NULL
+       )`,
+    );
+    this.tombstoneTableReady = true;
+  }
+
+  private async recordDeletedTombstone(bookMd5: string, deletedAt: number): Promise<void> {
+    await this.ensureTombstoneTable();
+    await this.db.execute(
+      `INSERT INTO readest_deleted_stat_books (book_md5, deleted_at)
+       VALUES (?, ?)
+       ON CONFLICT(book_md5) DO UPDATE SET deleted_at = max(readest_deleted_stat_books.deleted_at, excluded.deleted_at)`,
+      [bookMd5, deletedAt],
+    );
+  }
+
   async upsertBook(book: StatBook): Promise<number> {
-    const existing = await this.db.select<BookRow>(`SELECT id FROM book WHERE md5 = ? LIMIT 1`, [
-      book.bookMd5,
-    ]);
+    const existing = await this.db.select<BookRow>(
+      `SELECT id, title, authors FROM book WHERE md5 = ? LIMIT 1`,
+      [book.bookMd5],
+    );
     if (existing[0]) {
-      // md5 is the identity; keep the latest title/authors (LWW, matches server stat_books).
+      const incomingHasRealTitle = !!book.title && book.title !== book.bookMd5;
+      const existingHasRealTitle = !!existing[0].title && existing[0].title !== book.bookMd5;
+      const nextTitle =
+        incomingHasRealTitle || !existingHasRealTitle
+          ? book.title || existing[0].title || book.bookMd5
+          : existing[0].title;
+      const nextAuthors = book.authors || existing[0].authors || '';
       await this.db.execute(`UPDATE book SET title = ?, authors = ? WHERE id = ?`, [
-        book.title,
-        book.authors,
+        nextTitle,
+        nextAuthors,
         existing[0].id,
       ]);
       return existing[0].id;
@@ -170,7 +200,12 @@ export class StatisticsDb {
       `INSERT INTO page_stat_data (id_book, page, start_time, duration, total_pages)
        VALUES (?, ?, ?, ?, ?)
        ON CONFLICT(id_book, page, start_time)
-       DO UPDATE SET duration = max(duration, excluded.duration), total_pages = excluded.total_pages`,
+       DO UPDATE SET
+         duration = max(duration, excluded.duration),
+         total_pages = CASE
+           WHEN excluded.total_pages > 0 THEN excluded.total_pages
+           ELSE page_stat_data.total_pages
+         END`,
       [idBook, e.page, e.startTime, e.duration, e.totalPages],
     );
   }
@@ -290,6 +325,10 @@ export class StatisticsDb {
   ): Promise<void> {
     if (!e.speed?.length) return;
     await this.db.execute(
+      `DELETE FROM readest_page_ext WHERE book_hash = ? AND page = ? AND start_time = ?`,
+      [md5, e.page, e.startTime],
+    );
+    await this.db.execute(
       `INSERT INTO readest_page_ext (book_hash, page, start_time, ext) VALUES (?, ?, ?, ?)
        ON CONFLICT DO NOTHING`,
       [md5, e.page, e.startTime, JSON.stringify({ speed: e.speed })],
@@ -406,6 +445,25 @@ export class StatisticsDb {
         });
       }
     }
+    const tombstones = await this.exclusive(async () => {
+      await this.ensureTombstoneTable();
+      return this.db.select<{ bookMd5: string; deletedAt: number }>(
+        `SELECT book_md5 AS bookMd5, deleted_at AS deletedAt FROM readest_deleted_stat_books`,
+      );
+    });
+    for (const t of tombstones) {
+      const existing = bookMap.get(t.bookMd5);
+      if (existing) {
+        existing.deletedAt = Math.max(existing.deletedAt ?? 0, t.deletedAt);
+      } else {
+        bookMap.set(t.bookMd5, {
+          bookMd5: t.bookMd5,
+          title: t.bookMd5,
+          authors: '',
+          deletedAt: t.deletedAt,
+        });
+      }
+    }
     return { events, books: [...bookMap.values()] };
   }
 
@@ -439,9 +497,13 @@ export class StatisticsDb {
     );
   }
 
-  /** Delete every page event of a book, and its book row. */
+  /** Delete every page event of a book, and its book row, keeping a sync tombstone. */
   async deleteBook(md5: string): Promise<void> {
-    await this.exclusive(() => this.deleteEventsBefore(md5, Number.MAX_SAFE_INTEGER));
+    await this.exclusive(async () => {
+      const deletedAt = Math.floor(Date.now() / 1000) + 1;
+      await this.recordDeletedTombstone(md5, deletedAt);
+      await this.deleteEventsBefore(md5, Number.MAX_SAFE_INTEGER);
+    });
   }
 
   /** Every page event of a book with its speed, oldest first. */
@@ -507,6 +569,7 @@ export class StatisticsDb {
            WHERE book_md5 = ? ON CONFLICT DO NOTHING`,
           [target.bookMd5, source],
         );
+        await this.recordDeletedTombstone(source, Math.floor(Date.now() / 1000) + 1);
         await this.deleteEventsBefore(source, Number.MAX_SAFE_INTEGER);
         await this.db.execute('COMMIT');
       } catch (err) {
@@ -570,7 +633,10 @@ export class StatisticsDb {
         for (const id of touched) await this.recomputeBookTotals(id);
         // A book whose statistics were deleted on another device (#7494).
         for (const b of books) {
-          if (b.deletedAt !== undefined) await this.deleteEventsBefore(b.bookMd5, b.deletedAt);
+          if (b.deletedAt !== undefined) {
+            await this.recordDeletedTombstone(b.bookMd5, b.deletedAt);
+            await this.deleteEventsBefore(b.bookMd5, b.deletedAt);
+          }
         }
         await this.db.execute('COMMIT');
       } catch (err) {

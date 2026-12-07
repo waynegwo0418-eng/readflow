@@ -1,7 +1,7 @@
 import type { BookConfig, BookNote } from '@/types/book';
 import type { SystemSettings } from '@/types/settings';
 import type { EnvConfigType } from '@/services/environment';
-import type { FoliateView } from '@/types/view';
+import { NOTE_PREFIX, type FoliateView } from '@/types/view';
 import { nextBooknoteStamp } from '@/utils/booknoteStamp';
 import { getIndexFromCfi } from '@/utils/cfi';
 
@@ -55,36 +55,67 @@ interface TextSegment {
   end: number;
 }
 
-/**
- * Find the first DOM Range matching `text` across contiguous or reflow-split
- * text nodes (e.g. `<span class="rf-sent"><span class="rf-chunk">`), ignoring
- * ruby `<rt>/<rp>`, `<script>`, `<style>`, and `[cfi-inert]`.
- */
-export function findTextRangeAcrossNodes(doc: Document, text: string): Range | null {
+const isSkippedInertAncestor = (node: Node | null): boolean => {
+  let p = node;
+  while (p) {
+    if (p.nodeType === Node.ELEMENT_NODE) {
+      const el = p as Element;
+      const tag = el.tagName.toLowerCase();
+      if (
+        tag === 'rt' ||
+        tag === 'rp' ||
+        tag === 'script' ||
+        tag === 'style' ||
+        el.hasAttribute('cfi-inert')
+      ) {
+        return true;
+      }
+    }
+    p = p.parentNode;
+  }
+  return false;
+};
+
+function extractVisibleRangeText(range: Range): string {
+  const doc = range.startContainer.ownerDocument;
+  if (!doc) return range.toString();
+  const ancestor = range.commonAncestorContainer;
+  if (ancestor.nodeType === Node.TEXT_NODE) {
+    return isSkippedInertAncestor(ancestor.parentNode) ? '' : range.toString();
+  }
+  const walker = doc.createTreeWalker(ancestor, NodeFilter.SHOW_TEXT, {
+    acceptNode: (node) =>
+      isSkippedInertAncestor(node.parentNode) ? NodeFilter.FILTER_REJECT : NodeFilter.FILTER_ACCEPT,
+  });
+  let out = '';
+  let node: Node | null;
+  while ((node = walker.nextNode())) {
+    const textNode = node as Text;
+    let intersects = false;
+    try {
+      intersects = range.intersectsNode(textNode);
+    } catch {
+      intersects = false;
+    }
+    if (!intersects) continue;
+    const start = textNode === range.startContainer ? range.startOffset : 0;
+    const end = textNode === range.endContainer ? range.endOffset : textNode.data.length;
+    if (end > start) {
+      out += textNode.data.slice(start, end);
+    }
+  }
+  return out;
+}
+
+const MAX_QUOTE_MATCHES = 20;
+
+export function findAllTextRangesAcrossNodes(doc: Document, text: string): Range[] {
   const root = doc.body ?? doc.documentElement;
-  if (!root || !text) return null;
+  if (!root || !text) return [];
 
   const walker = doc.createTreeWalker(root, NodeFilter.SHOW_TEXT, {
-    acceptNode: (node) => {
-      let p: Node | null = node.parentNode;
-      while (p) {
-        if (p.nodeType === Node.ELEMENT_NODE) {
-          const el = p as Element;
-          const tag = el.tagName.toLowerCase();
-          if (
-            tag === 'rt' ||
-            tag === 'rp' ||
-            tag === 'script' ||
-            tag === 'style' ||
-            el.hasAttribute('cfi-inert')
-          ) {
-            return NodeFilter.FILTER_REJECT;
-          }
-        }
-        p = p.parentNode;
-      }
-      return NodeFilter.FILTER_ACCEPT;
-    },
+    acceptNode: (node) =>
+      isSkippedInertAncestor(node.parentNode) ? NodeFilter.FILTER_REJECT : NodeFilter.FILTER_ACCEPT,
   });
 
   const segments: TextSegment[] = [];
@@ -100,76 +131,8 @@ export function findTextRangeAcrossNodes(doc: Document, text: string): Range | n
     totalLen += data.length;
   }
 
-  if (segments.length === 0) return null;
+  if (segments.length === 0) return [];
   const fullText = parts.join('');
-
-  let matchStart = fullText.indexOf(text);
-  let matchEnd = matchStart !== -1 ? matchStart + text.length : -1;
-
-  if (matchStart === -1) {
-    const trimmed = text.trim();
-    if (trimmed) {
-      matchStart = fullText.indexOf(trimmed);
-      if (matchStart !== -1) {
-        matchEnd = matchStart + trimmed.length;
-      }
-    }
-  }
-
-  if (matchStart === -1) {
-    const needle = normalizeQuote(text);
-    if (needle.length >= 2) {
-      let normalized = '';
-      const rawMap: number[] = [];
-      let inSpace = true;
-      for (let i = 0; i < fullText.length; i++) {
-        const ch = fullText[i]!;
-        if (/\s/.test(ch)) {
-          if (!inSpace && normalized.length > 0) {
-            normalized += ' ';
-            rawMap.push(i);
-            inSpace = true;
-          }
-        } else {
-          normalized += ch;
-          rawMap.push(i);
-          inSpace = false;
-        }
-      }
-      if (normalized.endsWith(' ')) {
-        normalized = normalized.slice(0, -1);
-        rawMap.pop();
-      }
-      const normIdx = normalized.indexOf(needle);
-      if (normIdx !== -1 && rawMap.length > normIdx + needle.length - 1) {
-        matchStart = rawMap[normIdx]!;
-        matchEnd = rawMap[normIdx + needle.length - 1]! + 1;
-      }
-    }
-  }
-
-  // Pass 3: whitespace-agnostic match (handles source XHTML newlines/indentation between inline spans)
-  if (matchStart === -1) {
-    const compactNeedle = text.replace(/\s+/g, '');
-    if (compactNeedle.length >= 2) {
-      let compact = '';
-      const rawMap: number[] = [];
-      for (let i = 0; i < fullText.length; i++) {
-        const ch = fullText[i]!;
-        if (!/\s/.test(ch)) {
-          compact += ch;
-          rawMap.push(i);
-        }
-      }
-      const compactIdx = compact.indexOf(compactNeedle);
-      if (compactIdx !== -1 && rawMap.length > compactIdx + compactNeedle.length - 1) {
-        matchStart = rawMap[compactIdx]!;
-        matchEnd = rawMap[compactIdx + compactNeedle.length - 1]! + 1;
-      }
-    }
-  }
-
-  if (matchStart === -1 || matchEnd <= matchStart) return null;
 
   const locate = (offset: number, preferEnd: boolean): { node: Text; offset: number } | null => {
     for (const seg of segments) {
@@ -184,18 +147,129 @@ export function findTextRangeAcrossNodes(doc: Document, text: string): Range | n
     return { node: last.node, offset: last.node.data.length };
   };
 
-  const startPos = locate(matchStart, false);
-  const endPos = locate(matchEnd, true);
-  if (!startPos || !endPos) return null;
+  const buildRange = (matchStart: number, matchEnd: number): Range | null => {
+    if (matchStart < 0 || matchEnd <= matchStart) return null;
+    const startPos = locate(matchStart, false);
+    const endPos = locate(matchEnd, true);
+    if (!startPos || !endPos) return null;
+    try {
+      const range = doc.createRange();
+      range.setStart(startPos.node, startPos.offset);
+      range.setEnd(endPos.node, endPos.offset);
+      return range.collapsed ? null : range;
+    } catch {
+      return null;
+    }
+  };
 
-  try {
-    const range = doc.createRange();
-    range.setStart(startPos.node, startPos.offset);
-    range.setEnd(endPos.node, endPos.offset);
-    return range.collapsed ? null : range;
-  } catch {
-    return null;
+  const collectRanges = (spans: Array<[number, number]>): Range[] => {
+    const out: Range[] = [];
+    for (const [s, e] of spans) {
+      const r = buildRange(s, e);
+      if (r) out.push(r);
+      if (out.length >= MAX_QUOTE_MATCHES) break;
+    }
+    return out;
+  };
+
+  const findExactSpans = (needle: string): Array<[number, number]> => {
+    if (!needle) return [];
+    const spans: Array<[number, number]> = [];
+    let from = 0;
+    while (from <= fullText.length - needle.length && spans.length < MAX_QUOTE_MATCHES) {
+      const idx = fullText.indexOf(needle, from);
+      if (idx === -1) break;
+      spans.push([idx, idx + needle.length]);
+      from = idx + Math.max(needle.length, 1);
+    }
+    return spans;
+  };
+
+  let spans = findExactSpans(text);
+  if (spans.length === 0) {
+    const trimmed = text.trim();
+    if (trimmed && trimmed !== text) spans = findExactSpans(trimmed);
   }
+  if (spans.length > 0) return collectRanges(spans);
+
+  // Pass 2: collapsed whitespace match
+  const needle = normalizeQuote(text);
+  if (needle.length >= 2) {
+    let normalized = '';
+    const rawMap: number[] = [];
+    let inSpace = true;
+    for (let i = 0; i < fullText.length; i++) {
+      const ch = fullText[i]!;
+      if (/\s/.test(ch)) {
+        if (!inSpace && normalized.length > 0) {
+          normalized += ' ';
+          rawMap.push(i);
+          inSpace = true;
+        }
+      } else {
+        normalized += ch;
+        rawMap.push(i);
+        inSpace = false;
+      }
+    }
+    if (normalized.endsWith(' ')) {
+      normalized = normalized.slice(0, -1);
+      rawMap.pop();
+    }
+    const normSpans: Array<[number, number]> = [];
+    let from = 0;
+    while (from <= normalized.length - needle.length && normSpans.length < MAX_QUOTE_MATCHES) {
+      const normIdx = normalized.indexOf(needle, from);
+      if (normIdx === -1) break;
+      if (rawMap.length > normIdx + needle.length - 1) {
+        normSpans.push([rawMap[normIdx]!, rawMap[normIdx + needle.length - 1]! + 1]);
+      }
+      from = normIdx + Math.max(needle.length, 1);
+    }
+    if (normSpans.length > 0) return collectRanges(normSpans);
+  }
+
+  // Pass 3: whitespace-agnostic match (source XHTML newlines/indentation between inline spans)
+  const compactNeedle = text.replace(/\s+/g, '');
+  if (compactNeedle.length >= 2) {
+    let compact = '';
+    const rawMap: number[] = [];
+    for (let i = 0; i < fullText.length; i++) {
+      const ch = fullText[i]!;
+      if (!/\s/.test(ch)) {
+        compact += ch;
+        rawMap.push(i);
+      }
+    }
+    const compactSpans: Array<[number, number]> = [];
+    let from = 0;
+    while (
+      from <= compact.length - compactNeedle.length &&
+      compactSpans.length < MAX_QUOTE_MATCHES
+    ) {
+      const compactIdx = compact.indexOf(compactNeedle, from);
+      if (compactIdx === -1) break;
+      if (rawMap.length > compactIdx + compactNeedle.length - 1) {
+        compactSpans.push([
+          rawMap[compactIdx]!,
+          rawMap[compactIdx + compactNeedle.length - 1]! + 1,
+        ]);
+      }
+      from = compactIdx + Math.max(compactNeedle.length, 1);
+    }
+    if (compactSpans.length > 0) return collectRanges(compactSpans);
+  }
+
+  return [];
+}
+
+/**
+ * Find the first DOM Range matching `text` across contiguous or reflow-split
+ * text nodes (e.g. `<span class="rf-sent"><span class="rf-chunk">`), ignoring
+ * ruby `<rt>/<rp>`, `<script>`, `<style>`, and `[cfi-inert]`.
+ */
+export function findTextRangeAcrossNodes(doc: Document, text: string): Range | null {
+  return findAllTextRangesAcrossNodes(doc, text)[0] ?? null;
 }
 
 function isRangeMatchingQuote(range: unknown, expectedText: string | undefined): range is Range {
@@ -206,7 +280,7 @@ function isRangeMatchingQuote(range: unknown, expectedText: string | undefined):
   const expected = normalizeQuote(expectedText);
   if (expected.length < 2) return true;
 
-  const actual = normalizeQuote(r.toString());
+  const actual = normalizeQuote(extractVisibleRangeText(r));
   if (!actual) return false;
   if (actual === expected) return true;
   if (actual.includes(expected) || expected.includes(actual)) {
@@ -220,39 +294,100 @@ function isRangeMatchingQuote(range: unknown, expectedText: string | undefined):
 export async function resolveSectionAnnotation(
   view: FoliateView,
   note: AnnotatableBookNote,
-): Promise<{ range: Range; doc: Document; index: number; reanchoredCfi?: string } | null> {
+): Promise<{
+  range: Range;
+  doc: Document;
+  index: number;
+  reanchoredCfi?: string;
+  ambiguous?: boolean;
+} | null> {
   const cfi = note.value || note.cfi;
   if (!cfi) return null;
 
   const sectionIndex = getIndexFromCfi(cfi);
   if (sectionIndex === null || sectionIndex === undefined || sectionIndex < 0) return null;
 
-  const content = view.renderer?.getContents?.().find((c) => c.index === sectionIndex);
-  const doc = content?.doc;
-  if (!doc) return null;
+  const contents =
+    view.renderer?.getContents?.().filter((c) => c.index === sectionIndex && !!c.doc) ?? [];
+  if (contents.length === 0) return null;
 
+  let cfiNavAnchor: unknown;
   try {
     const resolved = await view.resolveNavigation(cfi);
-    const rawRange =
-      typeof resolved?.anchor === 'function' ? resolved.anchor(doc) : resolved?.anchor;
-    if (isRangeMatchingQuote(rawRange, note.text)) {
-      return { range: rawRange, doc, index: sectionIndex };
+    cfiNavAnchor = resolved?.anchor;
+    for (const { doc } of contents) {
+      const rawRange =
+        typeof cfiNavAnchor === 'function'
+          ? (cfiNavAnchor as (d: Document) => Range)(doc)
+          : cfiNavAnchor;
+      if (isRangeMatchingQuote(rawRange, note.text)) {
+        return { range: rawRange, doc, index: sectionIndex };
+      }
     }
   } catch {
     // Fall through to text-quote re-anchoring below.
   }
 
   if (!note.text) return null;
-  const fallbackRange = findTextRangeAcrossNodes(doc, note.text);
-  if (!fallbackRange) return null;
 
-  const reanchoredCfi = view.getCFI?.(sectionIndex, fallbackRange);
+  const matches: Array<{ doc: Document; range: Range }> = [];
+  for (const { doc } of contents) {
+    for (const r of findAllTextRangesAcrossNodes(doc, note.text)) {
+      matches.push({ doc, range: r });
+      if (matches.length >= MAX_QUOTE_MATCHES) break;
+    }
+    if (matches.length >= MAX_QUOTE_MATCHES) break;
+  }
+  if (matches.length === 0) return null;
+
+  const first = matches[0]!;
+  const ambiguous = matches.length > 1;
+  const reanchoredCfi = view.getCFI?.(sectionIndex, first.range);
   return {
-    range: fallbackRange,
-    doc,
+    range: first.range,
+    doc: first.doc,
     index: sectionIndex,
+    ambiguous,
     ...(reanchoredCfi && reanchoredCfi !== note.cfi ? { reanchoredCfi } : {}),
   };
+}
+
+async function redrawNoteAtCfi(
+  view: FoliateView,
+  note: AnnotatableBookNote,
+  oldCfi: string | undefined,
+  newCfi: string,
+): Promise<void> {
+  if (oldCfi && oldCfi !== newCfi) {
+    try {
+      await view.addAnnotation({ ...note, cfi: oldCfi, value: oldCfi }, true);
+    } catch {
+      // Ignore missing overlay cleanup failures.
+    }
+    if (note.note?.trim()) {
+      try {
+        await view.addAnnotation({ ...note, cfi: oldCfi, value: `${NOTE_PREFIX}${oldCfi}` }, true);
+      } catch {
+        // Ignore missing note bubble cleanup failures.
+      }
+    }
+  }
+  await view.addAnnotation({
+    ...note,
+    cfi: newCfi,
+    value: newCfi,
+  });
+  if (note.note?.trim()) {
+    try {
+      await view.addAnnotation({
+        ...note,
+        cfi: newCfi,
+        value: `${NOTE_PREFIX}${newCfi}`,
+      });
+    } catch {
+      // Ignore note bubble draw failures.
+    }
+  }
 }
 
 export async function addAnnotationWithFallback(
@@ -267,12 +402,12 @@ export async function addAnnotationWithFallback(
   try {
     const resolved = await resolveSectionAnnotation(view, normalized);
     if (resolved?.reanchoredCfi) {
-      await view.addAnnotation({
-        ...normalized,
-        cfi: resolved.reanchoredCfi,
-        value: resolved.reanchoredCfi,
-      });
-      onReanchored?.(note.id, resolved.reanchoredCfi);
+      await redrawNoteAtCfi(view, normalized, note.cfi, resolved.reanchoredCfi);
+      // Only persist the healed CFI when the quote match is unambiguous in this section;
+      // otherwise duplicate quotes later in a chapter could overwrite the real CFI.
+      if (!resolved.ambiguous) {
+        onReanchored?.(note.id, resolved.reanchoredCfi);
+      }
       return;
     }
   } catch {
@@ -286,6 +421,8 @@ export async function addAnnotationWithFallback(
   }
 }
 
+let latestBookNoteNavToken = 0;
+
 export async function goToBookNoteWithFallback(
   view: FoliateView | null | undefined,
   note: BookNote,
@@ -293,26 +430,40 @@ export async function goToBookNoteWithFallback(
   onReanchored?: (noteId: string, newCfi: string) => void,
 ): Promise<void> {
   if (!view || !note.cfi) return;
+  const navToken = ++latestBookNoteNavToken;
 
-  await view.goTo(note.cfi, options);
+  try {
+    await view.goTo(note.cfi, options);
+  } catch {
+    const sectionIndex = getIndexFromCfi(note.cfi);
+    if (sectionIndex !== null && sectionIndex !== undefined && sectionIndex >= 0) {
+      try {
+        await view.goTo(sectionIndex, options);
+      } catch {
+        return;
+      }
+    }
+  }
 
-  // Give foliate-js a tick if navigation just loaded the section.
-  for (let attempt = 0; attempt < 2; attempt++) {
+  const delays = [0, 100, 200];
+  for (let attempt = 0; attempt < delays.length; attempt++) {
+    if (navToken !== latestBookNoteNavToken) return;
+    if (delays[attempt]! > 0) {
+      await new Promise((r) => setTimeout(r, delays[attempt]!));
+      if (navToken !== latestBookNoteNavToken) return;
+    }
     const resolved = await resolveSectionAnnotation(view, note);
     if (resolved) {
       if (resolved.reanchoredCfi) {
         await view.goTo(resolved.reanchoredCfi, options);
         if (note.type === 'annotation' && !note.deletedAt && note.style) {
-          await view.addAnnotation({
-            ...note,
-            cfi: resolved.reanchoredCfi,
-            value: resolved.reanchoredCfi,
-          });
+          await redrawNoteAtCfi(view, note, note.cfi, resolved.reanchoredCfi);
         }
-        onReanchored?.(note.id, resolved.reanchoredCfi);
+        if (!resolved.ambiguous) {
+          onReanchored?.(note.id, resolved.reanchoredCfi);
+        }
       }
       return;
     }
-    await new Promise((r) => setTimeout(r, 80));
   }
 }

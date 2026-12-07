@@ -405,7 +405,7 @@ const LibrarySearchResults = ({
         className='min-h-0 flex-1 overflow-y-auto px-4 sm:px-6'
         style={{
           paddingBottom:
-            'calc(var(--now-playing-inset, 0px) + var(--safe-area-inset-bottom, 0px) + 0.75rem)',
+            'calc(var(--now-playing-inset, 0px) + var(--safe-area-inset-bottom, 0px) + 5.5rem)',
         }}
       >
         {displayedQueryIssue && (

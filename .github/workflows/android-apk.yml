@@ -101,8 +101,8 @@ jobs:
           ABI="${{ inputs.abi || 'aarch64' }}"
           rm -rf src-tauri/gen/android
           pnpm tauri android init
-          pnpm tauri icon ../../data/icons/readest-book.png
           git checkout -- src-tauri
+          pnpm tauri icon ../../data/icons/readest-book.png
 
           KS_PATH="$RUNNER_TEMP/readflow.jks"
           if [ -n "$ANDROID_KEY_BASE64" ]; then
@@ -110,6 +110,7 @@ jobs:
             KS_ALIAS="${ANDROID_KEY_ALIAS}"
             KS_PASS="${ANDROID_KEY_PASSWORD}"
           else
+            echo "::warning::ANDROID_KEY_BASE64 not set; signing APK with ephemeral keystore (upgrades from prior releases may fail signature check)"
             KS_ALIAS="readflow"
             KS_PASS="readflow-android"
             keytool -genkeypair -v -keystore "$KS_PATH" \

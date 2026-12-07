@@ -24,9 +24,10 @@ export const usePullToRefresh = (
   ref: React.RefObject<HTMLDivElement | null>,
   onTriggerStage1: () => Promise<void> | void,
   onTriggerStage2?: () => Promise<void> | void,
+  targetEl?: HTMLDivElement | null,
 ) => {
   useEffect(() => {
-    const el = ref.current;
+    const el = targetEl ?? ref.current;
     if (!el) return;
 
     const appr = createApprFunction(DAMPING_MAX, DAMPING_K);
@@ -307,5 +308,5 @@ export const usePullToRefresh = (
       el.removeEventListener('touchstart', handleTouchStart);
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [ref.current]);
+  }, [ref.current, targetEl]);
 };

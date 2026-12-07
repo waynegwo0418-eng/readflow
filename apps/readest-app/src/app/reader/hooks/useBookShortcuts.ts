@@ -9,6 +9,7 @@ import { tauriHandleClose, tauriHandleToggleFullScreen, tauriQuitApp } from '@/u
 import { eventDispatcher } from '@/utils/event';
 import { useEnv } from '@/context/EnvContext';
 import { saveViewSettings } from '@/helpers/settings';
+import { applyScrolledModeChange } from '../utils/scrolledMode';
 import {
   DEFAULT_BOOK_FONT,
   FONT_SIZE_STEP,
@@ -19,12 +20,10 @@ import {
   ZOOM_STEP,
 } from '@/services/constants';
 import { getParagraphActionForKey } from '@/utils/paragraphPresentation';
-import { getScrollGapAttr } from '@/utils/webtoon';
 import { applyVimMotion, extendSelectionFromContents, KeyModifiers } from '@/utils/sel';
 import { getLiveVimFind, useVimFindStore } from '@/store/vimFindStore';
 import { getReadingAreaRect, keyboardTurnDirection } from './useAutoPageTurn';
 import { viewPagination } from './usePagination';
-import { applyPageTurnAttributes } from './useCapturedTurn';
 import useShortcuts from '@/hooks/useShortcuts';
 import { loadShortcuts } from '@/helpers/shortcuts';
 import { matchesShortcut } from '@/utils/shortcutKeys';
@@ -71,21 +70,15 @@ const useBookShortcuts = ({ sideBarBookKey, bookKeys }: UseBookShortcutsProps) =
   const toggleScrollMode = () => {
     const viewSettings = getViewSettings(sideBarBookKey ?? '');
     if (viewSettings && sideBarBookKey) {
-      viewSettings.scrolled = !viewSettings.scrolled;
-      // Webtoon Mode requires scrolled flow; leaving scrolled exits Webtoon Mode
-      // and restores the default page gap (mirror the View menu's behavior).
-      if (!viewSettings.scrolled && viewSettings.webtoonMode) {
-        viewSettings.webtoonMode = false;
-        getView(sideBarBookKey)?.renderer.setAttribute('scroll-gap', getScrollGapAttr(false));
-      }
-      setViewSettings(sideBarBookKey, viewSettings!);
-      const flowMode = viewSettings.scrolled ? 'scrolled' : 'paginated';
-      const view = getView(sideBarBookKey);
-      view?.renderer.setAttribute('flow', flowMode);
-      // Recompute no-swipe as ViewMenu does: a captured paginated turn's
-      // no-swipe would otherwise block single-section boundary swipes.
-      if (view)
-        applyPageTurnAttributes(view, viewSettings, !!getBookData(sideBarBookKey)?.isFixedLayout);
+      applyScrolledModeChange({
+        envConfig,
+        bookKey: sideBarBookKey,
+        nextScrolled: !viewSettings.scrolled,
+        viewSettings,
+        view: getView(sideBarBookKey),
+        isFixedLayout: !!getBookData(sideBarBookKey)?.isFixedLayout,
+        setViewSettings,
+      });
     }
     return true;
   };
@@ -440,6 +433,9 @@ const useBookShortcuts = ({ sideBarBookKey, bookKeys }: UseBookShortcutsProps) =
     if (!sideBarBookKey) return;
     const bookKey = sideBarBookKey;
     const viewState = getViewState(bookKey);
+    if (!viewState?.ttsEnabled && !useSettingsStore.getState().settings.showTTSButton) {
+      return;
+    }
     eventDispatcher.dispatch(viewState?.ttsEnabled ? 'tts-stop' : 'tts-speak', { bookKey });
   };
 

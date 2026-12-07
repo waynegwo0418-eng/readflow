@@ -116,7 +116,7 @@ const AutoScrollControl: React.FC<AutoScrollControlProps> = ({
         // the viewport: with a pinned sidebar (or a split view) the reading
         // column is off the window center and the pill must stay under the
         // text it controls.
-        'absolute bottom-6 left-1/2 z-50 -translate-x-1/2',
+        'absolute bottom-6 left-1/2 z-50 max-w-[calc(100%-1rem)] -translate-x-1/2',
         'transition-[opacity,filter,transform] duration-200 ease-out',
         isVisible
           ? 'pointer-events-auto translate-y-0 scale-100 opacity-100 blur-0'
@@ -138,7 +138,7 @@ const AutoScrollControl: React.FC<AutoScrollControlProps> = ({
       <div
         data-autoscroll-pill='true'
         className={clsx(
-          'text-base-content flex items-center gap-1 rounded-full px-3 py-1.5',
+          'text-base-content flex items-center gap-1 rounded-full px-3 py-1.5 max-[360px]:gap-0.5 max-[360px]:px-2',
           'not-eink:bg-base-300 eink-bordered',
           'not-eink:border-base-content/10 not-eink:border',
           'shadow-xs backdrop-blur-md',
@@ -154,7 +154,7 @@ const AutoScrollControl: React.FC<AutoScrollControlProps> = ({
           <MdRemove size={iconSize} />
         </button>
 
-        <div className='flex min-w-[3.5rem] items-center justify-center'>
+        <div className='flex min-w-[3.5rem] items-center justify-center max-[360px]:min-w-[2.75rem]'>
           <span className='text-sm font-medium tabular-nums'>{speed}%</span>
         </div>
 

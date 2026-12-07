@@ -356,4 +356,29 @@ describe('senseGroupReflow — cross-device CFI invariance', () => {
     expect(mobileResolved.toString()).toBe(phrase);
     expect(origResolved.toString()).toBe(phrase);
   });
+
+  test('inline markup across sentences/chunks never nests <p>/<li> and preserves English spaces', () => {
+    const richHtml = `<?xml version="1.0" encoding="utf-8"?>
+<html xmlns="http://www.w3.org/1999/xhtml" lang="en">
+  <body>
+    <p><em>First sentence</em> stays clean inside inline tags. The <strong>second sentence</strong> builds genuine empathy and clear focus across paragraphs.</p>
+    <ul><li><strong>Item one</strong> starts here. And <em>item two</em> follows cleanly with balanced cascade chunks.</li></ul>
+  </body>
+</html>`;
+    const origDoc = parseXhtml(richHtml);
+    const reflowDoc = parseXhtml(richHtml);
+
+    reflowChapterDocument(reflowDoc, 'cascade', 'balanced', 'en', 28);
+
+    expect(reflowDoc.querySelector('p p')).toBeNull();
+    expect(reflowDoc.querySelector('li li')).toBeNull();
+    expect(reflowDoc.body?.textContent?.replace(/\s+/g, ' ').trim()).toBe(
+      origDoc.body?.textContent?.replace(/\s+/g, ' ').trim(),
+    );
+
+    const phrase = 'builds genuine empathy';
+    expect(CFI.fromRange(findPhraseRange(reflowDoc, phrase))).toBe(
+      CFI.fromRange(findPhraseRange(origDoc, phrase)),
+    );
+  });
 });

@@ -5,6 +5,7 @@ import { getCurrentRendererLayout } from '@/hooks/useDuoPose';
 import { applyPageTurnAttributes } from '@/app/reader/hooks/useCapturedTurn';
 import { saveViewSettings } from '@/helpers/settings';
 import { getStyles } from '@/utils/style';
+import { getScrollGapAttr } from '@/utils/webtoon';
 
 export function applyScrolledModeChange(params: {
   envConfig: EnvConfigType;
@@ -18,6 +19,7 @@ export function applyScrolledModeChange(params: {
   const { envConfig, bookKey, nextScrolled, viewSettings, view, isFixedLayout, setViewSettings } =
     params;
 
+  const wasWebtoonMode = !!viewSettings.webtoonMode;
   viewSettings.scrolled = nextScrolled;
   if (!nextScrolled) {
     viewSettings.webtoonMode = false;
@@ -25,6 +27,9 @@ export function applyScrolledModeChange(params: {
   const updated: ViewSettings = { ...viewSettings };
 
   view?.renderer.setAttribute('flow', nextScrolled ? 'scrolled' : 'paginated');
+  if (!nextScrolled && wasWebtoonMode) {
+    view?.renderer.setAttribute('scroll-gap', getScrollGapAttr(false));
+  }
   view?.renderer.setAttribute(
     'max-inline-size',
     `${getCurrentRendererLayout(updated).maxInlineSize}px`,
@@ -35,7 +40,7 @@ export function applyScrolledModeChange(params: {
   }
   setViewSettings(bookKey, updated);
   void saveViewSettings(envConfig, bookKey, 'scrolled', nextScrolled, false, false);
-  if (!nextScrolled && viewSettings.webtoonMode) {
+  if (!nextScrolled && wasWebtoonMode) {
     void saveViewSettings(envConfig, bookKey, 'webtoonMode', false, false, false);
   }
   return updated;
