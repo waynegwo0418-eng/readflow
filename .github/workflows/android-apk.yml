@@ -29,6 +29,9 @@ jobs:
         with:
           submodules: recursive
 
+      - name: Apply ReadFlow foliate-js patches
+        run: git -C packages/foliate-js apply --whitespace=nowarn ../../patches/foliate-js-autoscroll.patch
+
       - name: Setup pnpm
         uses: pnpm/action-setup@v4
         with:

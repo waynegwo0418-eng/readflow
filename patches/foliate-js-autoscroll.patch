@@ -1,0 +1,157 @@
+diff --git a/paginator.js b/paginator.js
+index b1d286c..af878ae 100644
+--- a/paginator.js
++++ b/paginator.js
+@@ -2110,6 +2110,10 @@ export class Paginator extends HTMLElement {
+     // the primary view: the container's debounced scroll listener then has
+     // nothing left to do at that position.
+     #relocatedAt = null
++    #autoScrolling = false
++    #cachedRenderedViewSize = null
++    #lastPreloadCheckAt = 0
++    #lastPreloadCheckPos = -1
+     // A scroll that landed on a view still loading, with nothing to report
+     // there yet: `{ reason }`, relocated once that view renders.
+     #pendingRelocate = null
+@@ -2360,7 +2364,17 @@ export class Paginator extends HTMLElement {
+             // is still 4+ pages deep during a one-page drag, and the scroll that
+             // settles the gesture re-fires this with the finger already up, so the
+             // top-up just moves off the active drag instead of being skipped.
+-            if (!this.noPreload && !this.noContinuousScroll && !this.#filling
++            const checkPreload = !this.#autoScrolling || (() => {
++                const now = Date.now()
++                const pos = this.#renderedStart
++                if (now - this.#lastPreloadCheckAt < 180
++                    && Math.abs(pos - this.#lastPreloadCheckPos) < Math.max(64, this.size * 0.25))
++                    return false
++                this.#lastPreloadCheckAt = now
++                this.#lastPreloadCheckPos = pos
++                return true
++            })()
++            if (checkPreload && !this.noPreload && !this.noContinuousScroll && !this.#filling
+                 && !this.#stabilizing && !this.#touchScrolled) {
+                 const minPages = 5
+                 const pagesAhead = this.size > 0
+@@ -2387,7 +2401,7 @@ export class Paginator extends HTMLElement {
+             // previous section unloaded (readest/readest#4112). The
+             // #loadAdjacentSection scroll compensation keeps the viewport
+             // anchored as the section is inserted above.
+-            if (this.scrolled && !this.noPreload && !this.noContinuousScroll
++            if (checkPreload && this.scrolled && !this.noPreload && !this.noContinuousScroll
+                 && !this.#filling && !this.#stabilizing) {
+                 const minPages = 5
+                 const pagesBehind = this.size > 0
+@@ -2420,8 +2434,9 @@ export class Paginator extends HTMLElement {
+             // release settles through the debounce anyway (readest#4785).
+             if (this.scrolled && !this.#isAnimating && !this.#touchScrolled) {
+                 const now = Date.now()
++                const relocateInterval = this.#autoScrolling ? 2500 : SCROLL_RELOCATE_MAX_WAIT
+                 if (scrollBurstStart == null) scrollBurstStart = now
+-                else if (now - scrollBurstStart >= SCROLL_RELOCATE_MAX_WAIT) {
++                else if (now - scrollBurstStart >= relocateInterval) {
+                     scrollBurstStart = now
+                     scrolledScrollRelocate()
+                 }
+@@ -2700,6 +2715,7 @@ export class Paginator extends HTMLElement {
+             existing.destroy()
+             this.#container.removeChild(existing.element)
+             this.#views.delete(index)
++            this.#invalidateRenderedViewSize()
+         }
+         let offsetBeforeExpand = null
+         const view = new View({
+@@ -2710,6 +2726,7 @@ export class Paginator extends HTMLElement {
+                     ? this.containerPosition : null
+             },
+             onExpand: () => {
++                this.#invalidateRenderedViewSize()
+                 this.#layOutViewsAfter(index)
+                 this.#padLastPage()
+                 // The primary view, or one before it, reflowed: what the
+@@ -2733,6 +2750,7 @@ export class Paginator extends HTMLElement {
+             },
+         })
+         this.#views.set(index, view)
++        this.#invalidateRenderedViewSize()
+         const sorted = this.#sortedViews
+         const myPos = sorted.findIndex(([i]) => i === index)
+         const nextEntry = sorted[myPos + 1]
+@@ -2802,6 +2820,7 @@ export class Paginator extends HTMLElement {
+         this.#views.delete(index)
+         this.#viewSizes.delete(index)
+         this.#viewColumns.delete(index)
++        this.#invalidateRenderedViewSize()
+         this.#layOutViewsAfter(index)
+         if (shift) this.containerPosition = position + shift
+         this.#padLastPage()
+@@ -3120,6 +3139,7 @@ export class Paginator extends HTMLElement {
+         for (const [, view] of this.#views) {
+             if (view.document) view.render(layout)
+         }
++        this.#invalidateRenderedViewSize()
+         // Scroll synchronously to prevent visible layout shift during resize.
+         // RAF deferral is only needed for initial display and mode switches
+         // (handled by #display), not for resize re-renders.
+@@ -3218,11 +3238,17 @@ export class Paginator extends HTMLElement {
+     get isOverflowY() {
+         return false
+     }
++    #invalidateRenderedViewSize() {
++        this.#cachedRenderedViewSize = null
++    }
+     get #renderedViewSize() {
++        if (this.#autoScrolling && this.#cachedRenderedViewSize != null)
++            return this.#cachedRenderedViewSize
+         if (this.#views.size === 0) return 0
+         let total = 0
+         for (const [, view] of this.#views)
+             total += view.element.getBoundingClientRect()[this.sideProp]
++        if (this.#autoScrolling) this.#cachedRenderedViewSize = total
+         return total
+     }
+     get #renderedStart() {
+@@ -3263,6 +3289,25 @@ export class Paginator extends HTMLElement {
+     // container's scrollable overflow, which desynchronizes the scroll math
+     // (readest#5663). Transforming the scrollport moves it as a whole and
+     // leaves its scrollable overflow untouched.
++    get autoScrolling() {
++        return this.#autoScrolling
++    }
++    set autoScrolling(value) {
++        const next = Boolean(value)
++        if (next === this.#autoScrolling) return
++        this.#autoScrolling = next
++        this.#cachedRenderedViewSize = null
++        this.#lastPreloadCheckAt = 0
++        this.#lastPreloadCheckPos = -1
++        if (next) {
++            this.#container.style.willChange = 'transform'
++            if (!this.#container.style.transform)
++                this.#container.style.transform = 'translate3d(0px, 0px, 0px)'
++        } else {
++            this.#container.style.willChange = ''
++            if (this.#subpixelOffset === 0) this.#container.style.transform = ''
++        }
++    }
+     get subpixelOffset() {
+         return this.#subpixelOffset
+     }
+@@ -3272,9 +3317,15 @@ export class Paginator extends HTMLElement {
+         this.#subpixelOffset = value
+         // Scrolling forward by `value` moves the content back by the same
+         // amount. Vertical writing pages along the inline axis in scrolled mode.
+-        const axis = this.scrollProp === 'scrollLeft' ? 'X' : 'Y'
+-        this.#container.style.transform = value
+-            ? `translate${axis}(${-value}px) translateZ(0)` : ''
++        const isHorizontal = this.scrollProp === 'scrollLeft'
++        if (value) {
++            const x = isHorizontal ? -value : 0
++            const y = isHorizontal ? 0 : -value
++            this.#container.style.transform = `translate3d(${x}px, ${y}px, 0px)`
++        } else {
++            this.#container.style.transform = this.#autoScrolling
++                ? 'translate3d(0px, 0px, 0px)' : ''
++        }
+     }
+     get scrollLocked() {
+         return this.#scrollLocked
