@@ -239,7 +239,7 @@ const ABSForm: React.FC<ABSFormProps> = ({ onBack }) => {
               <Tips>
                 <li>
                   {_(
-                    'Using Readest on the web? Add {{origin}} to Allowed CORS Origins in your Audiobookshelf server settings.',
+                    'Using ReadFlow on the web? Add {{origin}} to Allowed CORS Origins in your Audiobookshelf server settings.',
                     { origin: webOrigin },
                   )}{' '}
                   <a

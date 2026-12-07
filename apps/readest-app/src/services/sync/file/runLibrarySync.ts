@@ -339,3 +339,56 @@ export const runFileFontDownload = async (
   }
   return false;
 };
+
+const STATS_AUTO_SYNC_COOLDOWN_MS = 15_000;
+let statsAutoSyncInFlight = false;
+let lastStatsAutoSyncAt = 0;
+
+export const resetStatsAutoSyncStateForTest = () => {
+  statsAutoSyncInFlight = false;
+  lastStatsAutoSyncAt = 0;
+};
+
+/**
+ * Lightweight bidirectional stats-only sync pass (used when hiding or closing the reader)
+ * so WebDAV/cloud devices reflect recent reading minutes immediately.
+ */
+export const runFileStatsSyncPass = async (
+  envConfig: EnvConfigType,
+  options?: { force?: boolean },
+): Promise<boolean> => {
+  if (!isSyncCategoryEnabled('stats')) return false;
+  const settings = useSettingsStore.getState().settings;
+  const backends = getReadyFileSyncBackends(settings);
+  if (backends.length === 0) return false;
+
+  const now = Date.now();
+  if (statsAutoSyncInFlight) return false;
+  if (!options?.force && now - lastStatsAutoSyncAt < STATS_AUTO_SYNC_COOLDOWN_MS) {
+    return false;
+  }
+
+  statsAutoSyncInFlight = true;
+  let anySynced = false;
+  try {
+    const appService = await envConfig.getAppService();
+    for (const kind of backends) {
+      try {
+        const provider = await createFileSyncProvider(kind, settings);
+        if (!provider) continue;
+        const ps = settings[settingsKeyForBackend(kind)];
+        const strategy = ps?.strategy === 'prompt' ? 'silent' : (ps?.strategy ?? 'silent');
+        await syncStats(appService, provider, strategy);
+        anySynced = true;
+      } catch (e) {
+        console.warn('[cloudSync] background stats sync failed', kind, e);
+      }
+    }
+    if (anySynced) {
+      lastStatsAutoSyncAt = Date.now();
+    }
+  } finally {
+    statsAutoSyncInFlight = false;
+  }
+  return anySynced;
+};

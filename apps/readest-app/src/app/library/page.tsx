@@ -1598,7 +1598,7 @@ const LibraryPageContent = ({ searchParams }: { searchParams: ReadonlyURLSearchP
         type: 'warning',
         timeout: 6000,
         message: _(
-          'iOS doesn\'t allow importing the "On My iPhone" root. Open it and pick a specific subfolder (e.g. Readest, Downloads), then try again.',
+          'iOS doesn\'t allow importing the "On My iPhone" root. Open it and pick a specific subfolder (e.g. ReadFlow, Downloads), then try again.',
         ),
       });
       return false;
@@ -2275,14 +2275,16 @@ const LibraryPageContent = ({ searchParams }: { searchParams: ReadonlyURLSearchP
           stats={libraryStats}
           sessions={journalSessions}
           memories={readingMemories}
-          loadingStats={loadingStats}
+          loadingStats={loadingStats || isPullingLibrary || isSyncing}
           statsFailed={statsFailed}
           initialSubView={statsInitialSubView}
           onSubViewConsumed={() => setStatsInitialSubView(undefined)}
           onRefreshStats={refreshStatsAndMemories}
           onSyncStats={() => {
-            void pullLibrary();
-            refreshStatsAndMemories();
+            void (async () => {
+              await pullLibrary(true, true);
+              refreshStatsAndMemories();
+            })();
           }}
           onOpenBook={(book, cfi) => void openBook(book, cfi)}
           onOpenSettings={() => setSettingsDialogOpen(true)}

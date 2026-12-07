@@ -30,6 +30,7 @@ import {
   expandBookshelfSelection,
   getCommonGroupName,
   findSelectedManualGroup,
+  resolveBookReadingStatus,
   resolveCurrentShelfBooks,
   selectAbsOfflineBooks,
   selectDownloadableBooks,
@@ -316,33 +317,17 @@ const Bookshelf: React.FC<BookshelfProps> = ({
     let finished = 0;
     let unread = 0;
     for (const book of visibleBooks) {
-      if (book.readingStatus === 'finished') {
-        finished += 1;
-      } else if (book.readingStatus === 'reading' || (book.progress && book.progress[0] > 0)) {
-        reading += 1;
-      } else {
-        unread += 1;
-      }
+      const resolved = resolveBookReadingStatus(book);
+      if (resolved === 'finished') finished += 1;
+      else if (resolved === 'reading') reading += 1;
+      else unread += 1;
     }
     return { all: visibleBooks.length, reading, finished, unread };
   }, [visibleBooks]);
 
   const statusFilteredBooks = useMemo(() => {
     if (statusFilter === 'all' || queryTerm || groupId) return visibleBooks;
-    return visibleBooks.filter((book) => {
-      if (statusFilter === 'finished') return book.readingStatus === 'finished';
-      if (statusFilter === 'reading') {
-        return (
-          book.readingStatus === 'reading' ||
-          (book.readingStatus !== 'finished' && book.progress && book.progress[0] > 0)
-        );
-      }
-      return (
-        book.readingStatus !== 'finished' &&
-        book.readingStatus !== 'reading' &&
-        (!book.progress || book.progress[0] <= 0)
-      );
-    });
+    return visibleBooks.filter((book) => resolveBookReadingStatus(book) === statusFilter);
   }, [visibleBooks, statusFilter, queryTerm, groupId]);
 
   const filteredBooks = useMemo(() => {

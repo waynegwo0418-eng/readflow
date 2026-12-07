@@ -127,7 +127,7 @@ const S3Form: React.FC = () => {
   const handleForget = async () => {
     const confirmed = await appService?.ask(
       _(
-        'Forget this S3 bucket? Its endpoint and keys are removed from this device, from Readest Cloud and from your other devices that are not connected to it. Files in the bucket are not touched.',
+        'Forget this S3 bucket? Its endpoint and keys are removed from this device and from your other synced devices. Files in the bucket are not touched.',
       ),
     );
     if (!confirmed) return;

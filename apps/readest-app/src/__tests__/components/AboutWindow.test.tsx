@@ -7,7 +7,7 @@
  * keep its plain-text look: no button chrome, same classes as before.
  */
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
-import { render, screen, cleanup, fireEvent, waitFor, act } from '@testing-library/react';
+import { render, screen, cleanup, fireEvent, waitFor } from '@testing-library/react';
 import type { ReactNode } from 'react';
 
 const {
@@ -15,13 +15,11 @@ const {
   mockDispatch,
   mockIsTauriAppPlatform,
   mockInvoke,
-  mockCheckForAppUpdates,
 } = vi.hoisted(() => ({
   mockWriteTextToClipboard: vi.fn(async () => true),
   mockDispatch: vi.fn(),
   mockIsTauriAppPlatform: vi.fn(() => false),
   mockInvoke: vi.fn(),
-  mockCheckForAppUpdates: vi.fn(),
 }));
 
 vi.mock('@/hooks/useTranslation', () => ({
@@ -30,21 +28,7 @@ vi.mock('@/hooks/useTranslation', () => ({
 }));
 
 vi.mock('@/context/EnvContext', () => ({
-  useEnv: () => ({ appService: { hasUpdater: true } }),
-}));
-
-vi.mock('@/store/settingsStore', () => ({
-  useSettingsStore: () => ({ settings: { updateChannel: 'stable' } }),
-}));
-
-vi.mock('@/helpers/updater', () => ({
-  checkForAppUpdates: mockCheckForAppUpdates,
-  checkAppReleaseNotes: vi.fn(),
-}));
-
-vi.mock('@/services/constants', () => ({
-  CHECK_UPDATE_TIMEOUT_MS: 15_000,
-  UPDATE_ERROR_DISPLAY_MS: 5_000,
+  useEnv: () => ({ appService: { hasUpdater: false } }),
 }));
 
 vi.mock('@/utils/ua', () => ({
@@ -60,7 +44,7 @@ vi.mock('@tauri-apps/api/core', () => ({
 }));
 
 vi.mock('@/utils/version', () => ({
-  getAppVersion: () => '0.11.20',
+  getAppVersion: () => '0.8.2',
 }));
 
 vi.mock('@/utils/clipboard', () => ({
@@ -75,14 +59,23 @@ vi.mock('next/image', () => ({
   default: ({ alt }: { alt: string }) => <span>{alt}</span>,
 }));
 
-vi.mock('@/components/SupportLinks', () => ({ default: () => null }));
-vi.mock('@/components/LegalLinks', () => ({ default: () => null }));
 vi.mock('@/components/Link', () => ({
-  default: ({ children }: { children: ReactNode }) => <span>{children}</span>,
+  default: ({ href, children }: { href: string; children: ReactNode }) => (
+    <a href={href}>{children}</a>
+  ),
 }));
 vi.mock('@/components/Dialog', () => ({
-  default: ({ children, onClose }: { children: ReactNode; onClose: () => void }) => (
+  default: ({
+    title,
+    children,
+    onClose,
+  }: {
+    title?: string;
+    children: ReactNode;
+    onClose: () => void;
+  }) => (
     <div>
+      {title && <h1>{title}</h1>}
       <button type='button' onClick={onClose}>
         Close dialog
       </button>
@@ -101,7 +94,7 @@ const openDialog = async () => {
     </>,
   );
   setAboutDialogVisible(true);
-  return screen.findByText(/Version 0\.11\.20/);
+  return screen.findByText(/Version 0\.8\.2/);
 };
 
 describe('AboutWindow version label', () => {
@@ -122,7 +115,7 @@ describe('AboutWindow version label', () => {
     fireEvent.click(label);
 
     await waitFor(() => expect(mockWriteTextToClipboard).toHaveBeenCalledTimes(1));
-    expect(mockWriteTextToClipboard).toHaveBeenCalledWith('Readest 0.11.20 (Chrome 148)');
+    expect(mockWriteTextToClipboard).toHaveBeenCalledWith('ReadFlow 0.8.2 (Chrome 148)');
   });
 
   it('upgrades the label with the native webview version when available', async () => {
@@ -135,7 +128,7 @@ describe('AboutWindow version label', () => {
 
     await waitFor(() => expect(mockWriteTextToClipboard).toHaveBeenCalledTimes(1));
     expect(mockWriteTextToClipboard).toHaveBeenCalledWith(
-      'Readest 0.11.20 (WebView2 152.0.4191.66)',
+      'ReadFlow 0.8.2 (WebView2 152.0.4191.66)',
     );
   });
 
@@ -148,7 +141,7 @@ describe('AboutWindow version label', () => {
     fireEvent.click(label);
 
     await waitFor(() => expect(mockWriteTextToClipboard).toHaveBeenCalledTimes(1));
-    expect(mockWriteTextToClipboard).toHaveBeenCalledWith('Readest 0.11.20 (Chrome 148)');
+    expect(mockWriteTextToClipboard).toHaveBeenCalledWith('ReadFlow 0.8.2 (Chrome 148)');
   });
 
   it('shows a toast confirming the copy', async () => {
@@ -183,86 +176,18 @@ describe('AboutWindow version label', () => {
   });
 });
 
-describe('AboutWindow check update error auto-revert', () => {
-  beforeEach(() => {
-    mockCheckForAppUpdates.mockReset();
-    mockCheckForAppUpdates.mockResolvedValue(false);
-  });
-
+describe('AboutWindow ReadFlow branding and releases link', () => {
   afterEach(() => {
-    vi.useRealTimers();
     cleanup();
   });
 
-  it('shows the error briefly and then restores the Check Update button', async () => {
-    vi.useFakeTimers({ shouldAdvanceTime: true });
-    mockCheckForAppUpdates.mockRejectedValueOnce(new Error('offline'));
+  it('shows ReadFlow title and links to the ReadFlow GitHub Releases page', async () => {
     await openDialog();
 
-    fireEvent.click(screen.getByRole('button', { name: 'Check Update' }));
-
-    // The failure surfaces as the red error text, replacing the button…
-    expect(await screen.findByText('Error checking for updates')).toBeTruthy();
-    expect(screen.queryByRole('button', { name: 'Check Update' })).toBeNull();
-
-    // …and after the display window the button comes back, so the dialog
-    // never dead-ends and the reader can retry without closing it.
-    await act(async () => {
-      await vi.advanceTimersByTimeAsync(5_000);
-    });
-    expect(screen.queryByText('Error checking for updates')).toBeNull();
-    expect(screen.getByRole('button', { name: 'Check Update' })).toBeTruthy();
-  });
-
-  it('ignores a check that was abandoned by closing the dialog', async () => {
-    vi.useFakeTimers({ shouldAdvanceTime: true });
-    mockCheckForAppUpdates.mockImplementation(() => new Promise(() => {}));
-    await openDialog();
-
-    fireEvent.click(screen.getByRole('button', { name: 'Check Update' }));
-    expect(await screen.findByText('Checking for updates...')).toBeTruthy();
-    fireEvent.click(screen.getByRole('button', { name: 'Close dialog' }));
-
-    await act(async () => {
-      await vi.advanceTimersByTimeAsync(10_000);
-      setAboutDialogVisible(true);
-    });
-    fireEvent.click(await screen.findByRole('button', { name: 'Check Update' }));
-    expect(await screen.findByText('Checking for updates...')).toBeTruthy();
-
-    // The abandoned check's deadline passes while the new check still runs.
-    await act(async () => {
-      await vi.advanceTimersByTimeAsync(5_000);
-    });
-    expect(screen.getByText('Checking for updates...')).toBeTruthy();
-    expect(screen.queryByText('Error checking for updates')).toBeNull();
-
-    // The new check's own deadline still reports.
-    await act(async () => {
-      await vi.advanceTimersByTimeAsync(10_000);
-    });
-    expect(screen.getByText('Error checking for updates')).toBeTruthy();
-  });
-
-  it('turns a hung check into the error state after the deadline', async () => {
-    vi.useFakeTimers({ shouldAdvanceTime: true });
-    // A connected-but-stalled response never settles (connectTimeout only
-    // bounds the connect phase); the deadline must rescue the dialog.
-    mockCheckForAppUpdates.mockImplementationOnce(() => new Promise(() => {}));
-    await openDialog();
-
-    fireEvent.click(screen.getByRole('button', { name: 'Check Update' }));
-    expect(await screen.findByText('Checking for updates...')).toBeTruthy();
-
-    await act(async () => {
-      await vi.advanceTimersByTimeAsync(15_000);
-    });
-    expect(screen.getByText('Error checking for updates')).toBeTruthy();
-
-    await act(async () => {
-      await vi.advanceTimersByTimeAsync(5_000);
-    });
-    expect(screen.queryByText('Error checking for updates')).toBeNull();
-    expect(screen.getByRole('button', { name: 'Check Update' })).toBeTruthy();
+    expect(screen.getByText('About ReadFlow')).toBeTruthy();
+    const releasesLink = screen.getByRole('link', { name: 'Check Releases on GitHub' });
+    expect(releasesLink.getAttribute('href')).toBe(
+      'https://github.com/waynegwo0418-eng/readflow/releases',
+    );
   });
 });

@@ -82,6 +82,12 @@ jobs:
           echo "NEXT_PUBLIC_SELF_HOSTED=true" >> .env.local
           cp .env.local apps/readest-app/.env.local
 
+      - name: Sync ReadFlow version from git tag
+        if: startsWith(github.ref, 'refs/tags/v')
+        run: |
+          VER="${GITHUB_REF_NAME#v}"
+          node -e "const fs = require('fs'); const p = 'apps/readest-app/package.json'; const pkg = JSON.parse(fs.readFileSync(p, 'utf8')); pkg.version = process.argv[1]; fs.writeFileSync(p, JSON.stringify(pkg, null, 2) + '\n');" "$VER"
+
       - name: Initialize & Build Android APK
         working-directory: apps/readest-app
         env:
@@ -96,7 +102,7 @@ jobs:
           rm -rf src-tauri/gen/android
           pnpm tauri android init
           pnpm tauri icon ../../data/icons/readest-book.png
-          git checkout .
+          git checkout -- src-tauri/icons
 
           KS_PATH="$RUNNER_TEMP/readflow.jks"
           if [ -n "$ANDROID_KEY_BASE64" ]; then

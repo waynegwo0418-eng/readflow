@@ -53,6 +53,25 @@ const VALID_SORT_TYPES: LibrarySortByType[] = Object.values(LibrarySortByType);
 /** Valid group by types for the library */
 const VALID_GROUP_BY_TYPES: LibraryGroupByType[] = Object.values(LibraryGroupByType);
 
+export type ResolvedBookReadingStatus = 'reading' | 'finished' | 'unread';
+
+/**
+ * Resolve a book's status bucket for bookshelf filtering and counters.
+ * Explicit user overrides (`readingStatus`) always take precedence over `progress`.
+ */
+export const resolveBookReadingStatus = (
+  book: Pick<Book, 'readingStatus' | 'progress'>,
+): ResolvedBookReadingStatus => {
+  if (book.readingStatus === 'finished') return 'finished';
+  if (book.readingStatus === 'reading') return 'reading';
+  if (book.readingStatus === 'unread') return 'unread';
+  if (book.progress && book.progress[1] > 0 && book.progress[0] >= book.progress[1]) {
+    return 'finished';
+  }
+  if (book.progress && book.progress[0] > 0) return 'reading';
+  return 'unread';
+};
+
 /**
  * Group labels for `groupBy=status`. These are i18n *keys*, not display text:
  * `stubTranslation` only registers them for extraction, and the rendering

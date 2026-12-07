@@ -18,6 +18,7 @@ import { GrimmoryClient, grimmoryAccountKey } from '@/services/grimmory/Grimmory
 import { GrimmorySyncStore } from '@/services/grimmory/GrimmorySyncStore';
 import { pushStatsToGrimmory } from '@/services/grimmory/statsPush';
 import { pushStats, pullStats } from '@/services/statistics/statsSync';
+import { runFileStatsSyncPass } from '@/services/sync/file/runLibrarySync';
 import { isSyncCategoryEnabled } from '@/services/sync/syncCategories';
 import { useSettingsStore } from '@/store/settingsStore';
 import { eventDispatcher } from '@/utils/event';
@@ -34,7 +35,7 @@ const runBestEffort = (work: Promise<unknown>): void => {
 };
 
 export default function ReadingStatsTracker({ bookKey }: { bookKey: string }) {
-  const { appService } = useEnv();
+  const { appService, envConfig } = useEnv();
   // Progress lives in readerProgressStore, not readerStore.viewStates.
   const progress = useBookProgress(bookKey);
   // booksData is keyed by book id = bookKey.split('-')[0].
@@ -230,7 +231,9 @@ export default function ReadingStatsTracker({ bookKey }: { bookKey: string }) {
       if (document.visibilityState === 'hidden') {
         if (idleRef.current) clearTimeout(idleRef.current);
         speedTracker.reset();
-        void persist(coreRef.current.onHide(nowSec()));
+        runBestEffort(
+          persist(coreRef.current.onHide(nowSec())).then(() => runFileStatsSyncPass(envConfig)),
+        );
       } else if (!ttsPlayingRef.current) {
         trackSpeed(getBookProgress(bookKey));
       }
@@ -247,9 +250,9 @@ export default function ReadingStatsTracker({ bookKey }: { bookKey: string }) {
       if (pushTimerRef.current) clearTimeout(pushTimerRef.current);
       speedTracker.reset();
       runBestEffort(
-        persist(coreRef.current.onClose(nowSec())).then(() => {
+        persist(coreRef.current.onClose(nowSec())).then(async () => {
           if (dbRef.current) pushToAllTargets(dbRef.current, true);
-          return undefined;
+          await runFileStatsSyncPass(envConfig, { force: true });
         }),
       );
     };
