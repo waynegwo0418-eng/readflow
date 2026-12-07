@@ -2030,17 +2030,6 @@ const LibraryPageContent = ({ searchParams }: { searchParams: ReadonlyURLSearchP
 
   const isWebPwa = appService?.appPlatform === 'web' && appService.hasSafeAreaInset;
   const libraryBgClass = viewSettings?.isEink ? 'bg-base-100' : 'bg-base-200';
-
-  if (
-    !appService ||
-    !insets ||
-    checkOpenWithBooks ||
-    checkLastOpenBooks ||
-    checkPendingLaunchLink
-  ) {
-    return <div className={clsx('full-height bg-base-200', isWebPwa && 'fixed inset-0')} />;
-  }
-
   const showBookshelf = libraryLoaded || libraryBooks.length > 0;
   const { openBook } = useOpenBook({ setLoading, handleBookDownload });
   const {
@@ -2058,17 +2047,62 @@ const LibraryPageContent = ({ searchParams }: { searchParams: ReadonlyURLSearchP
     setSettingsDialogOpen(true);
   }, [setRequestedPanel, setRequestedSubPage, setSettingsDialogOpen]);
 
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (isSettingsDialogOpen) return;
+      const target = e.target;
+      const isEditable =
+        target instanceof HTMLElement &&
+        (target.tagName === 'INPUT' ||
+          target.tagName === 'TEXTAREA' ||
+          target.tagName === 'SELECT' ||
+          target.isContentEditable);
+      if ((e.ctrlKey || e.metaKey) && !e.altKey && !e.shiftKey) {
+        if (e.key === '1') {
+          e.preventDefault();
+          handleSelectMainTab('home');
+        } else if (e.key === '2') {
+          e.preventDefault();
+          handleSelectMainTab('library');
+        } else if (e.key === '3') {
+          e.preventDefault();
+          handleSelectMainTab('stats');
+        } else if (e.key.toLowerCase() === 'f' && activeTab !== 'library' && !isEditable) {
+          e.preventDefault();
+          handleSelectMainTab('library');
+          setTimeout(() => {
+            document.querySelector<HTMLInputElement>('.search-input')?.focus();
+          }, 40);
+        }
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [activeTab, handleSelectMainTab, isSettingsDialogOpen]);
+
+  if (
+    !appService ||
+    !insets ||
+    checkOpenWithBooks ||
+    checkLastOpenBooks ||
+    checkPendingLaunchLink
+  ) {
+    return <div className={clsx('full-height bg-base-200', isWebPwa && 'fixed inset-0')} />;
+  }
+
   return (
     <div
       ref={pageRef}
       aria-label={_('Your Library')}
       className={clsx(
-        'library-page text-base-content full-height flex select-none flex-col overflow-hidden',
+        'library-page text-base-content full-height drop-zone relative flex select-none flex-col overflow-hidden',
         libraryBgClass,
+        isDragging && 'drag-over',
         isWebPwa && 'fixed inset-0',
         appService?.hasRoundedWindow && isRoundedWindow && 'window-border rounded-window',
       )}
     >
+      <DropIndicator />
       {activeTab === 'library' && (
         <>
           <div
@@ -2178,16 +2212,12 @@ const LibraryPageContent = ({ searchParams }: { searchParams: ReadonlyURLSearchP
             <div aria-label={_('Your Bookshelf')} className='flex min-h-0 grow flex-col'>
               <div
                 ref={containerRef}
-                className={clsx(
-                  'scroll-container drop-zone flex min-h-0 grow flex-col',
-                  isDragging && 'drag-over',
-                )}
+                className='scroll-container flex min-h-0 grow flex-col'
                 style={{
                   paddingRight: `${insets.right}px`,
                   paddingLeft: `${insets.left}px`,
                 }}
               >
-                <DropIndicator />
                 <Bookshelf
                   libraryBooks={libraryBooks}
                   isSelectMode={isSelectMode}

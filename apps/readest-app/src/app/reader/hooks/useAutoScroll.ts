@@ -71,6 +71,7 @@ export const useAutoScroll = (
   const [active, setActive] = useState(false);
   const [paused, setPaused] = useState(false);
   const [speed, setSpeedState] = useState(viewSettings?.autoScrollSpeed ?? 100);
+  const speedRef = useRef(viewSettings?.autoScrollSpeed ?? 100);
   const [wipe, setWipe] = useState(false);
   // The session's mode, for the scroller callbacks created once below.
   const wipeRef = useRef(false);
@@ -273,14 +274,26 @@ export const useAutoScroll = (
       MAX_AUTO_SCROLL_SPEED,
       Math.max(MIN_AUTO_SCROLL_SPEED, Math.round(value)),
     );
+    speedRef.current = next;
     setSpeedState(next);
     scrollerRef.current!.setVelocity((AUTO_SCROLL_BASE_PX_PER_SEC * next) / 100);
     if (persist) saveViewSettings(envConfig, bookKey, 'autoScrollSpeed', next, false, false);
   };
 
   const adjustSpeed = (dir: 1 | -1) => {
-    const current = getViewSettings(bookKey)?.autoScrollSpeed ?? speed;
+    const current = getViewSettings(bookKey)?.autoScrollSpeed ?? speedRef.current;
     setSpeed(current + dir * AUTO_SCROLL_SPEED_STEP);
+  };
+
+  const togglePauseRef = useRef(togglePause);
+  togglePauseRef.current = togglePause;
+  const adjustSpeedRef = useRef(adjustSpeed);
+  adjustSpeedRef.current = adjustSpeed;
+
+  const isEditableKeyTarget = (target: EventTarget | null) => {
+    if (!(target instanceof HTMLElement)) return false;
+    const tag = target.tagName;
+    return tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' || target.isContentEditable;
   };
 
   const startSession = () => {
@@ -299,6 +312,7 @@ export const useAutoScroll = (
     scrollCheckAtRef.current = 0;
     lastPosRef.current = null;
     const speedNow = getViewSettings(bookKey)?.autoScrollSpeed ?? 100;
+    speedRef.current = speedNow;
     setSpeedState(speedNow);
     stallStartRef.current = null;
     scroller.start((AUTO_SCROLL_BASE_PX_PER_SEC * speedNow) / 100);
@@ -308,7 +322,23 @@ export const useAutoScroll = (
     saveViewSettings(envConfig, bookKey, 'autoScrollRunning', true, true, false);
 
     const onKeydown = (event: KeyboardEvent) => {
-      if (event.key === 'Escape') scroller.stop();
+      if (event.key === 'Escape') {
+        scroller.stop();
+        return;
+      }
+      if (event.ctrlKey || event.altKey || event.metaKey || isEditableKeyTarget(event.target)) {
+        return;
+      }
+      if (event.key === ' ') {
+        event.preventDefault();
+        togglePauseRef.current();
+      } else if (event.key === '+' || event.key === '=' || event.key === ']') {
+        event.preventDefault();
+        adjustSpeedRef.current(1);
+      } else if (event.key === '-' || event.key === '_' || event.key === '[') {
+        event.preventDefault();
+        adjustSpeedRef.current(-1);
+      }
     };
     window.addEventListener('keydown', onKeydown, true);
     const cleanups = [() => window.removeEventListener('keydown', onKeydown, true)];
@@ -378,9 +408,17 @@ export const useAutoScroll = (
       if (scroller.active) scroller.stop();
       else startSession();
     };
-    // Escape typed inside the book iframe arrives as a forwarded message.
+    // Escape, Space, +/- typed inside the book iframe arrive as forwarded messages.
     const onMessage = (msg: MessageEvent) => {
-      if (msg.data?.type === 'iframe-keydown' && msg.data.key === 'Escape') scroller.stop();
+      if (msg.data?.type !== 'iframe-keydown' || !scroller.active) return;
+      const key = msg.data.key as string | undefined;
+      if (key === 'Escape') {
+        scroller.stop();
+      } else if (!msg.data.ctrlKey && !msg.data.altKey && !msg.data.metaKey) {
+        if (key === ' ') togglePauseRef.current();
+        else if (key === '+' || key === '=' || key === ']') adjustSpeedRef.current(1);
+        else if (key === '-' || key === '_' || key === '[') adjustSpeedRef.current(-1);
+      }
     };
     // A tap on the page pauses/resumes the session; consuming the click keeps
     // it from also turning the page or toggling the header/footer bars.

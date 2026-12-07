@@ -1,0 +1,106 @@
+name: Build ReadFlow Windows Desktop
+
+on:
+  workflow_dispatch:
+  push:
+    tags:
+      - 'v*'
+
+permissions:
+  contents: write
+
+concurrency:
+  group: windows-desktop-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build-windows:
+    runs-on: windows-latest
+    timeout-minutes: 90
+    steps:
+      - name: Checkout repository with submodules
+        uses: actions/checkout@v4
+        with:
+          submodules: recursive
+
+      - name: Apply ReadFlow foliate-js patches
+        shell: bash
+        run: git -C packages/foliate-js apply --whitespace=nowarn ../../patches/foliate-js-autoscroll.patch
+
+      - name: Setup pnpm
+        uses: pnpm/action-setup@v4
+        with:
+          version: 11.1.1
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: pnpm
+
+      - name: Setup Rust stable (Windows MSVC)
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: x86_64-pc-windows-msvc
+
+      - name: Cache Rust build
+        uses: Swatinem/rust-cache@v2
+        with:
+          key: readflow-windows-x64-cargo
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile --prefer-offline
+
+      - name: Copy pdfjs-dist vendors
+        run: pnpm --filter @readest/readest-app setup-vendors
+
+      - name: Build Windows Explorer thumbnail extension
+        working-directory: apps/readest-app/extensions/windows-thumbnail
+        shell: pwsh
+        run: |
+          cargo build --release --target x86_64-pc-windows-msvc
+          New-Item -ItemType Directory -Force -Path target | Out-Null
+          Copy-Item -Force target/x86_64-pc-windows-msvc/release/windows_thumbnail.dll target/windows_thumbnail.dll
+
+      - name: Prepare environment
+        shell: pwsh
+        run: |
+          @('NEXT_PUBLIC_APP_PLATFORM=tauri', 'NEXT_PUBLIC_SELF_HOSTED=true') | Set-Content -Path .env.local -Encoding utf8
+          Copy-Item -Force .env.local apps/readest-app/.env.local
+
+      - name: Build Windows NSIS installer
+        working-directory: apps/readest-app
+        shell: pwsh
+        env:
+          NODE_OPTIONS: --max-old-space-size=8192
+        run: |
+          pnpm tauri icon ../../data/icons/readest-book.png
+          pnpm tauri build --target x86_64-pc-windows-msvc --bundles nsis --config src-tauri/tauri.windows.conf.json
+
+          $installer = Get-ChildItem -Path ../../target, src-tauri/target -Recurse -Filter "*-setup.exe" -ErrorAction SilentlyContinue |
+            Sort-Object LastWriteTime -Descending |
+            Select-Object -First 1
+          if (-not $installer) {
+            throw "No Windows NSIS installer (*-setup.exe) produced!"
+          }
+
+          $tag = $env:GITHUB_REF_NAME
+          $prefix = if ($tag -and $tag.StartsWith("v")) { "ReadFlow-$tag" } else { "ReadFlow" }
+          New-Item -ItemType Directory -Force -Path dist/windows | Out-Null
+          $outExe = "dist/windows/$prefix-windows-x64-setup.exe"
+          Copy-Item -Force $installer.FullName $outExe
+          Get-Item $outExe | Format-List Name, Length
+
+      - name: Upload ReadFlow Windows installer artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: ReadFlow-windows-x64
+          path: apps/readest-app/dist/windows/*.exe
+          if-no-files-found: error
+
+      - name: Attach Windows installer to GitHub Release
+        if: startsWith(github.ref, 'refs/tags/v')
+        uses: softprops/action-gh-release@v2
+        with:
+          files: apps/readest-app/dist/windows/*.exe
+          generate_release_notes: true

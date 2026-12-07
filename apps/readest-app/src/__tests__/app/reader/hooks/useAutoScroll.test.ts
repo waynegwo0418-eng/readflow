@@ -195,6 +195,46 @@ describe('useAutoScroll session persistence', () => {
 
     expect(result.current.active).toBe(false);
   });
+
+  test('supports Space to pause/resume, +/- to adjust speed, and ignores editable inputs', async () => {
+    const { result } = setup();
+    await toggle();
+    expect(result.current.active).toBe(true);
+    expect(result.current.paused).toBe(false);
+
+    // Keys dispatched from an input element must be ignored.
+    const input = document.createElement('input');
+    document.body.appendChild(input);
+    act(() => {
+      input.dispatchEvent(new KeyboardEvent('keydown', { key: ' ', bubbles: true }));
+    });
+    expect(result.current.paused).toBe(false);
+    input.remove();
+
+    // Space toggles pause and resume on window.
+    act(() => {
+      window.dispatchEvent(new KeyboardEvent('keydown', { key: ' ' }));
+    });
+    expect(result.current.paused).toBe(true);
+
+    act(() => {
+      window.dispatchEvent(new KeyboardEvent('keydown', { key: ' ' }));
+    });
+    expect(result.current.paused).toBe(false);
+
+    // + and - step speed up and down.
+    const initialSpeed = result.current.speed;
+    act(() => {
+      window.dispatchEvent(new KeyboardEvent('keydown', { key: '+' }));
+    });
+    expect(result.current.speed).toBeGreaterThan(initialSpeed);
+
+    const boostedSpeed = result.current.speed;
+    act(() => {
+      window.dispatchEvent(new KeyboardEvent('keydown', { key: '-' }));
+    });
+    expect(result.current.speed).toBeLessThan(boostedSpeed);
+  });
 });
 
 // #7575: in paginated mode the page stays still and a line wipes the next

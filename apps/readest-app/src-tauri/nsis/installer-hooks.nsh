@@ -55,7 +55,7 @@
     !insertmacro REMOVE_THUMBNAIL SHCTX "${EXT}"
     !insertmacro REMOVE_THUMBNAIL HKCU "${EXT}"
     Push $0
-    ReadRegDWORD $0 HKCU "Software\Readest" "ExplorerThumbnails"
+    ReadRegDWORD $0 HKCU "Software\ReadFlow" "ExplorerThumbnails"
     ${If} $0 == 1
         ReadRegStr $0 HKCR "${EXT}\ShellEx\${SHELL_THUMBNAIL_HANDLER}" ""
         ${If} $0 == ""
@@ -107,15 +107,15 @@
         ${EndIf}
     ${EndIf}
     Pop $0
-    WriteRegStr SHCTX "Software\Classes\Readest.${EXT}" "" "${DESCRIPTION}"
-    WriteRegStr SHCTX "Software\Classes\Readest.${EXT}\DefaultIcon" "" "$INSTDIR\${MAINBINARYNAME}.exe,0"
-    WriteRegStr SHCTX "Software\Classes\Readest.${EXT}\shell\open\command" "" '"$INSTDIR\${MAINBINARYNAME}.exe" "%1"'
-    WriteRegStr SHCTX "Software\Classes\.${EXT}\OpenWithProgids" "Readest.${EXT}" ""
+    WriteRegStr SHCTX "Software\Classes\ReadFlow.${EXT}" "" "${DESCRIPTION}"
+    WriteRegStr SHCTX "Software\Classes\ReadFlow.${EXT}\DefaultIcon" "" "$INSTDIR\${MAINBINARYNAME}.exe,0"
+    WriteRegStr SHCTX "Software\Classes\ReadFlow.${EXT}\shell\open\command" "" '"$INSTDIR\${MAINBINARYNAME}.exe" "%1"'
+    WriteRegStr SHCTX "Software\Classes\.${EXT}\OpenWithProgids" "ReadFlow.${EXT}" ""
 !macroend
 
 !macro UNREGISTER_OPEN_WITH EXT CLASS
-    DeleteRegValue SHCTX "Software\Classes\.${EXT}\OpenWithProgids" "Readest.${EXT}"
-    DeleteRegKey SHCTX "Software\Classes\Readest.${EXT}"
+    DeleteRegValue SHCTX "Software\Classes\.${EXT}\OpenWithProgids" "ReadFlow.${EXT}"
+    DeleteRegKey SHCTX "Software\Classes\ReadFlow.${EXT}"
     Push $0
     ReadRegStr $0 SHCTX "Software\Classes\${CLASS}\shell\open\command" ""
     ${If} $0 == '$INSTDIR\${MAINBINARYNAME}.exe "%1"'
@@ -128,14 +128,14 @@
 ; NSIS_HOOK_POSTINSTALL - Called after files are installed
 ;------------------------------------------------------------------------------
 !macro NSIS_HOOK_POSTINSTALL
-    DetailPrint "Registering Readest Thumbnail Provider..."
+    DetailPrint "Registering ReadFlow Thumbnail Provider..."
 
     ; Always do manual registration for reliability
     ; regsvr32 may fail silently if DLL can't find dependencies
 
     ; Register CLSID with full DLL path
-    WriteRegStr HKCR "CLSID\${CLSID_READEST_THUMBNAIL}" "" "Readest Thumbnail Provider"
-    WriteRegStr HKCR "CLSID\${CLSID_READEST_THUMBNAIL}\InprocServer32" "" "$INSTDIR\readest_thumbnail.dll"
+    WriteRegStr HKCR "CLSID\${CLSID_READEST_THUMBNAIL}" "" "ReadFlow Thumbnail Provider"
+    WriteRegStr HKCR "CLSID\${CLSID_READEST_THUMBNAIL}\InprocServer32" "" "$INSTDIR\readflow_thumbnail.dll"
     WriteRegStr HKCR "CLSID\${CLSID_READEST_THUMBNAIL}\InprocServer32" "ThreadingModel" "Apartment"
 
     ; CRITICAL: Disable process isolation - required because we use IInitializeWithItem, not IInitializeWithStream
@@ -144,8 +144,8 @@
 
     ; The same class is the preview handler, hosted by prevhost.exe
     WriteRegStr HKCR "CLSID\${CLSID_READEST_THUMBNAIL}" "AppID" "${APPID_PREVHOST}"
-    WriteRegStr HKCR "CLSID\${CLSID_READEST_THUMBNAIL}" "DisplayName" "Readest Preview Handler"
-    WriteRegStr SHCTX "${PREVIEW_HANDLERS_KEY}" "${CLSID_READEST_THUMBNAIL}" "Readest Preview Handler"
+    WriteRegStr HKCR "CLSID\${CLSID_READEST_THUMBNAIL}" "DisplayName" "ReadFlow Preview Handler"
+    WriteRegStr SHCTX "${PREVIEW_HANDLERS_KEY}" "${CLSID_READEST_THUMBNAIL}" "ReadFlow Preview Handler"
 
     ; Register the handlers directly on each extension (this is what Windows Shell uses)
     !insertmacro REGISTER_EXT ".epub"
@@ -173,7 +173,7 @@
 ; NSIS_HOOK_PREUNINSTALL - Called before files are removed
 ;------------------------------------------------------------------------------
 !macro NSIS_HOOK_PREUNINSTALL
-    DetailPrint "Unregistering Readest Thumbnail Provider..."
+    DetailPrint "Unregistering ReadFlow Thumbnail Provider..."
 
     ; Remove CLSID
     DeleteRegKey HKCR "CLSID\${CLSID_READEST_THUMBNAIL}"
@@ -196,7 +196,7 @@
     !insertmacro UNREGISTER_OPEN_WITH "cbz" "CBZ Archive"
 
     ; Delete the DLL file
-    Delete "$INSTDIR\readest_thumbnail.dll"
+    Delete "$INSTDIR\readflow_thumbnail.dll"
 
     ; Refresh shell
     System::Call 'shell32::SHChangeNotify(i 0x08000000, i 0, p 0, p 0)'

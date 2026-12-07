@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
 import { useEnv } from '@/context/EnvContext';
+import { eventDispatcher } from '@/utils/event';
 import { useSettingsStore } from '@/store/settingsStore';
 import type { Book } from '@/types/book';
 import type { BookStats } from '@/types/statistics';
@@ -48,6 +49,14 @@ export function useLibraryStatsAndMemories(libraryBooks: Book[], active = true) 
     invalidateReadingMemoryCache();
     setRefreshTick((t) => t + 1);
   }, []);
+
+  useEffect(() => {
+    const onStatsSynced = () => refresh();
+    eventDispatcher.on('stats-synced', onStatsSynced);
+    return () => {
+      eventDispatcher.off('stats-synced', onStatsSynced);
+    };
+  }, [refresh]);
 
   useEffect(() => {
     if (!appService || !active) return;

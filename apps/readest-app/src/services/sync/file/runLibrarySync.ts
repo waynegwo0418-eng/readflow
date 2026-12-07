@@ -28,6 +28,8 @@ import {
 import { createAppLocalStore } from '@/services/sync/file/appLocalStore';
 import { FileSyncEngine, type SyncLibraryResult } from '@/services/sync/file/engine';
 import { downloadFont, syncFonts } from '@/services/sync/file/fonts';
+import { syncStats } from '@/services/sync/file/stats';
+import { isSyncCategoryEnabled } from '@/services/sync/syncCategories';
 
 /**
  * Whether a backend's transport can work at all right now. Web Google Drive
@@ -149,6 +151,15 @@ const syncOneBackend = async (
       if (provider) await syncFonts(envConfig, provider, strategy);
     } catch (e) {
       console.warn('[cloudSync] font sync failed', kind, e);
+    }
+  }
+  // Bidirectional reading statistics sync (stats.json) for WebDAV & file backends.
+  if (isSyncCategoryEnabled('stats')) {
+    try {
+      const provider = await createFileSyncProvider(kind, useSettingsStore.getState().settings);
+      if (provider) await syncStats(appService, provider, strategy);
+    } catch (e) {
+      console.warn('[cloudSync] stats sync failed', kind, e);
     }
   }
   if (!result.failures && !result.indexPushFailed) {

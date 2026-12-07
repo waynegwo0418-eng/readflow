@@ -658,11 +658,17 @@ export const useCapturedTurn = (bookKey: string, viewRef: React.RefObject<Foliat
             controller.invalidatePreparedCapture();
           }
           const appService = getInitializedAppService();
-          if (!appService?.isMobileApp && !appService?.isMacOSApp) return;
           const currentSettings = getViewSettings(bookKey);
           const style = currentSettings
             ? getCapturedTurnStyle(currentSettings, isFixedLayout())
             : null;
+          if (
+            !appService?.isMobileApp &&
+            !appService?.isMacOSApp &&
+            !(appService?.isWindowsApp && style === 'wave')
+          ) {
+            return;
+          }
           // A warm surface is a photo of one page, and nothing refreshes it
           // while the pipeline is ineligible. Scrolled mode is the case that
           // bites: the surface outlives the whole scrolled session, and the

@@ -70,6 +70,7 @@ export const BookshelfCoverFlow: React.FC<BookshelfCoverFlowProps> = ({
   const positionRef = useRef(0);
   const targetRef = useRef(0);
   const animRafRef = useRef<number | null>(null);
+  const lastWheelAtRef = useRef(0);
   const dragRef = useRef<{
     pointerId: number;
     startX: number;
@@ -238,9 +239,12 @@ export const BookshelfCoverFlow: React.FC<BookshelfCoverFlowProps> = ({
           animateTo(Math.round(positionRef.current));
         }}
         onWheel={(e) => {
-          const delta = Math.abs(e.deltaX) > Math.abs(e.deltaY) ? e.deltaX : 0;
+          const delta = Math.abs(e.deltaX) > Math.abs(e.deltaY) ? e.deltaX : e.deltaY;
           if (Math.abs(delta) < 12) return;
           e.preventDefault();
+          const now = performance.now();
+          if (now - lastWheelAtRef.current < 140) return;
+          lastWheelAtRef.current = now;
           animateTo(activeIndex + (delta > 0 ? 1 : -1));
         }}
       >
