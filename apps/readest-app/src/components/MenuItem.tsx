@@ -4,7 +4,6 @@ import { IconType } from 'react-icons';
 import { MdCheck } from 'react-icons/md';
 import { useTranslation } from '@/hooks/useTranslation';
 import { useResponsiveSize } from '@/hooks/useResponsiveSize';
-import { triggerHaptic } from '@/utils/haptics';
 
 interface MenuItemProps {
   label: string;
@@ -53,9 +52,6 @@ const MenuItem: React.FC<MenuItemProps> = ({
   const IconType = Icon || (toggled !== undefined ? (toggled ? MdCheck : undefined) : undefined);
 
   const handleClick = () => {
-    if (!disabled) {
-      triggerHaptic('selection');
-    }
     onClick?.();
     if (transient) {
       setIsDropdownOpen?.(false);

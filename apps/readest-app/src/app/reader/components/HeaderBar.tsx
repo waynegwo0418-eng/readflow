@@ -30,7 +30,6 @@ import { getHeaderTriggerHeight, getHorizontalInsetStyle } from '@/utils/insets'
 import { getBookDataAttributes } from '@/utils/book';
 import { eventDispatcher } from '@/utils/event';
 import { getDirFromUILanguage } from '@/utils/rtl';
-import { triggerHaptic } from '@/utils/haptics';
 import { isForcedMobileLayout } from '../utils/mobileLayout';
 import { HighlighterIcon } from '@/components/HighlighterIcon';
 import Button from '@/components/Button';
@@ -86,7 +85,7 @@ const HeaderBar: React.FC<HeaderBarProps> = ({
   const { getView, getViewSettings, getViewState, setViewSettings, setHoveredBookKey } =
     useReaderStore();
   const viewSettings = getViewSettings(bookKey);
-  const viewState = getViewState?.(bookKey);
+  const viewState = getViewState(bookKey);
   const bookData = useBookData(bookKey);
   const autoScrollEnabled = !!viewState?.autoScrollEnabled;
   const isScrolledMode = !!viewSettings?.scrolled;
@@ -110,6 +109,7 @@ const HeaderBar: React.FC<HeaderBarProps> = ({
   const [isDropdownOpen, setIsDropdownOpen] = useState(false);
   const [isMetaHashDialogOpen, setIsMetaHashDialogOpen] = useState(false);
   const [headerWidth, setHeaderWidth] = useState(0);
+  const autoScrollTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const view = getView(bookKey);
   const iconSize18 = useResponsiveSize(18);
 
@@ -134,9 +134,17 @@ const HeaderBar: React.FC<HeaderBarProps> = ({
     if (!isOpen) setHoveredBookKey('');
   };
 
+  useEffect(() => {
+    return () => {
+      if (autoScrollTimerRef.current) {
+        clearTimeout(autoScrollTimerRef.current);
+        autoScrollTimerRef.current = null;
+      }
+    };
+  }, []);
+
   const handleToggleScrolledMode = () => {
     if (!viewSettings || bookData?.isFixedLayout) return;
-    triggerHaptic('selection', appService?.hasHaptics);
     applyScrolledModeChange({
       envConfig,
       bookKey,
@@ -150,7 +158,26 @@ const HeaderBar: React.FC<HeaderBarProps> = ({
 
   const handleToggleAutoScroll = () => {
     if (bookData?.isFixedLayout && !isScrolledMode) return;
-    triggerHaptic('light', appService?.hasHaptics);
+    if (autoScrollTimerRef.current) {
+      clearTimeout(autoScrollTimerRef.current);
+      autoScrollTimerRef.current = null;
+    }
+    if (!autoScrollEnabled && !isScrolledMode && viewSettings && !bookData?.isFixedLayout) {
+      applyScrolledModeChange({
+        envConfig,
+        bookKey,
+        nextScrolled: true,
+        viewSettings,
+        view: getView(bookKey),
+        isFixedLayout: !!bookData?.isFixedLayout,
+        setViewSettings,
+      });
+      autoScrollTimerRef.current = setTimeout(() => {
+        autoScrollTimerRef.current = null;
+        eventDispatcher.dispatch('autoscroll-start', { bookKey });
+      }, 60);
+      return;
+    }
     eventDispatcher.dispatch('autoscroll-toggle', { bookKey });
   };
 

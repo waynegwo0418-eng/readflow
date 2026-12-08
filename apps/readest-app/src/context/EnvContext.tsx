@@ -9,7 +9,6 @@ import { initReplicaSync } from '@/services/sync/replicaSync';
 import { createSettingsCursorStore } from '@/services/sync/replicaCursorStore';
 import { startReplicaTransferIntegration } from '@/services/sync/replicaTransferIntegration';
 import { enableReplicaAutoPersist } from '@/services/sync/replicaPersist';
-import { setRuntimeHapticsSupport } from '@/utils/haptics';
 
 interface EnvContextType {
   envConfig: EnvConfigType;
@@ -28,7 +27,6 @@ export const EnvProvider = ({ children }: { children: ReactNode }) => {
     envConfig
       .getAppService()
       .then(async (service) => {
-        setRuntimeHapticsSupport(!!service.hasHaptics);
         setAppService(service);
         try {
           const settings = await service.loadSettings();

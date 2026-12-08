@@ -14,7 +14,6 @@ import { IoAccessibilityOutline } from 'react-icons/io5';
 import { MdArrowBackIosNew, MdChevronRight, MdClose } from 'react-icons/md';
 import { FiSearch } from 'react-icons/fi';
 import { getDirFromUILanguage } from '@/utils/rtl';
-import { triggerHaptic } from '@/utils/haptics';
 import { getCommandPaletteShortcut } from '@/services/environment';
 import FontPanel from './FontPanel';
 import LayoutPanel from './LayoutPanel';
@@ -284,7 +283,6 @@ const SettingsDialog: React.FC<{ bookKey: string }> = ({ bookKey }) => {
   }, []);
 
   const handleSetActivePanel = (tab: SettingsPanelType) => {
-    triggerHaptic('selection', appService?.hasHaptics);
     setActivePanel(tab);
     setFontPanelView('main-fonts');
     localStorage.setItem('lastConfigPanel', tab);

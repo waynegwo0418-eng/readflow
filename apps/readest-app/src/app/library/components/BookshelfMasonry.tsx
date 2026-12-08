@@ -142,7 +142,6 @@ export default function BookshelfMasonry({
     const element = root.current;
     if (!element || !scroller) return;
     const update = () => {
-      if (element.clientWidth === 0 || element.clientHeight === 0) return;
       const top =
         (scroller.getBoundingClientRect().top - element.getBoundingClientRect().top) / scale;
       const start = Math.floor((top - overscan) / WINDOW_STEP) * WINDOW_STEP;

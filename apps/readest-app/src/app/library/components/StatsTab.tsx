@@ -34,7 +34,6 @@ import type { ReadingMemoryItem } from '@/services/statistics/readingMemory';
 import { getSpeedLanguages } from '@/services/statistics/readingSpeedStats';
 import { shiftPeriod, toDateKey, type ReadingRange } from '@/services/statistics/readingStats';
 import { formatDuration } from '@/utils/duration';
-import { triggerHaptic } from '@/utils/haptics';
 import { getLocale } from '@/utils/misc';
 import type { LibraryStatsSnapshot } from '../hooks/useLibraryStatsAndMemories';
 import BookReadingArchiveSheet from './BookReadingArchiveSheet';
@@ -207,11 +206,6 @@ export const StatsTab: React.FC<StatsTabProps> = ({
     day: 'numeric',
     weekday: 'long',
   });
-
-  const openSubView = (nextView: StatsSubView) => {
-    triggerHaptic('selection', appService?.hasHaptics);
-    setSubView(nextView);
-  };
 
   if (subView !== 'overview') {
     return (
@@ -409,7 +403,7 @@ export const StatsTab: React.FC<StatsTabProps> = ({
               </button>
               <button
                 type='button'
-                onClick={() => openSubView('journal')}
+                onClick={() => setSubView('journal')}
                 className='btn btn-ghost btn-sm bg-base-100/80 border-base-content/10 gap-1.5 rounded-full border px-3'
               >
                 <MdHistory className='h-4 w-4' />
@@ -437,7 +431,6 @@ export const StatsTab: React.FC<StatsTabProps> = ({
                     key={opt.id}
                     type='button'
                     onClick={() => {
-                      triggerHaptic('selection', appService?.hasHaptics);
                       setScope(opt.id);
                       setAnchorDate(new Date());
                     }}
@@ -606,7 +599,7 @@ export const StatsTab: React.FC<StatsTabProps> = ({
                 </div>
                 <button
                   type='button'
-                  onClick={() => openSubView('journal')}
+                  onClick={() => setSubView('journal')}
                   className='text-base-content/65 hover:text-base-content inline-flex items-center text-xs font-medium'
                 >
                   <span>{_('More')}</span>
@@ -619,7 +612,7 @@ export const StatsTab: React.FC<StatsTabProps> = ({
                 memories={memories}
                 onOpenBook={onOpenBook}
                 compact
-                onExpand={() => openSubView('journal')}
+                onExpand={() => setSubView('journal')}
               />
             </section>
 
@@ -632,7 +625,7 @@ export const StatsTab: React.FC<StatsTabProps> = ({
                 </div>
                 <button
                   type='button'
-                  onClick={() => openSubView('memory')}
+                  onClick={() => setSubView('memory')}
                   className='text-base-content/65 hover:text-base-content inline-flex items-center text-xs font-medium'
                 >
                   <span>{_('Browse all ({{count}})', { count: memories.length })}</span>
@@ -642,7 +635,7 @@ export const StatsTab: React.FC<StatsTabProps> = ({
               {memories[0] ? (
                 <button
                   type='button'
-                  onClick={() => openSubView('memory')}
+                  onClick={() => setSubView('memory')}
                   className='bg-base-200/60 hover:bg-base-200 mt-3 flex w-full flex-col rounded-2xl p-3 text-left transition-colors'
                 >
                   <p
@@ -675,7 +668,7 @@ export const StatsTab: React.FC<StatsTabProps> = ({
               <NavigationRow
                 title={_('Reading Calendar')}
                 icon={MdCalendarMonth}
-                onClick={() => openSubView('calendar')}
+                onClick={() => setSubView('calendar')}
                 className='pe-0 text-start'
               />
             )}
@@ -688,7 +681,7 @@ export const StatsTab: React.FC<StatsTabProps> = ({
               quarters={stats.speedQuarters}
               onOpen={(key) => {
                 setSpeedKey(key);
-                openSubView('speed');
+                setSubView('speed');
               }}
             />
           )}
@@ -703,7 +696,7 @@ export const StatsTab: React.FC<StatsTabProps> = ({
               {stats && (
                 <button
                   type='button'
-                  onClick={() => openSubView('books')}
+                  onClick={() => setSubView('books')}
                   className='text-base-content/65 hover:text-base-content inline-flex items-center text-xs font-medium'
                 >
                   <span>{_('Statistics by Book')}</span>
@@ -796,4 +789,4 @@ export const StatsTab: React.FC<StatsTabProps> = ({
   );
 };
 
-export default React.memo(StatsTab);
+export default StatsTab;

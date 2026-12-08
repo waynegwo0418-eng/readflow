@@ -11,7 +11,6 @@ import React, {
 import { useDropdownContext } from '@/context/DropdownContext';
 import { Overlay } from './Overlay';
 import MenuItem from './MenuItem';
-import { triggerHaptic } from '@/utils/haptics';
 
 interface DropdownProps {
   label: string;
@@ -123,9 +122,6 @@ const Dropdown: React.FC<DropdownProps> = ({
 
   const setIsDropdownOpen = (open: boolean) => {
     if (disabled) return;
-    if (open && !isOpen) {
-      triggerHaptic('light');
-    }
     if (context) {
       if (open) {
         context.openDropdown(dropdownId);

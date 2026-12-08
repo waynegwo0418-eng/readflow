@@ -1,6 +1,5 @@
 import React, { useEffect, useRef } from 'react';
 import { MdArrowDropDown } from 'react-icons/md';
-import { triggerHaptic } from '@/utils/haptics';
 
 interface SettingsSelectOption {
   value: string;
@@ -77,10 +76,7 @@ const SettingsSelect: React.FC<SettingsSelectProps> = ({
       <select
         ref={selectRef}
         value={value}
-        onChange={(e) => {
-          triggerHaptic('selection');
-          onChange(e);
-        }}
+        onChange={onChange}
         onKeyDown={(e) => e.stopPropagation()}
         disabled={disabled}
         aria-label={ariaLabel}

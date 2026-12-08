@@ -131,11 +131,16 @@ afterEach(() => {
   enableAnnotationQuickActions = false;
 });
 
-it('renders Scrolled Mode and Auto Scroll directly in the toolbar when Quick Actions are disabled', () => {
+it('starts Instant Draw directly from the toolbar when Quick Actions are disabled', () => {
   setViewport(834, 1194);
-  renderHeader();
-  expect(screen.getByRole('button', { name: 'Scrolled Mode' })).toBeDefined();
-  expect(screen.getByRole('button', { name: 'Auto Scroll' })).toBeDefined();
+  const dispatch = vi.spyOn(eventDispatcher, 'dispatch');
+  try {
+    renderHeader();
+    fireEvent.click(screen.getByRole('button', { name: 'Instant Draw' }));
+    expect(dispatch).toHaveBeenCalledWith('handwriting', { action: 'toggle', bookKey: 'book-1' });
+  } finally {
+    dispatch.mockRestore();
+  }
 });
 
 describe('HeaderBar button order (#8044)', () => {
@@ -144,13 +149,13 @@ describe('HeaderBar button order (#8044)', () => {
       (el) => el.getAttribute('data-dropdown') ?? el.getAttribute('aria-label') ?? el.textContent,
     );
 
-  it('puts Auto Scroll next to the Quick Action button and Translate next to Notebook', () => {
+  it('puts Instant Draw next to the Quick Action button and Translate next to Notebook', () => {
     enableAnnotationQuickActions = true;
     setViewport(834, 1194);
     const { container } = renderHeader();
 
     expect(controls(container.querySelector('.header-tools-start')).slice(-2)).toEqual([
-      'Auto Scroll',
+      'Instant Draw',
       'Enable Quick Action on Selection',
     ]);
     expect(controls(container.querySelector('.header-tools-end'))).toEqual([
@@ -210,21 +215,6 @@ describe('HeaderBar mobile toolbar stability', () => {
 
     expect(scroller).not.toBeNull();
     expect(scroller!.classList.contains('px-1.5')).toBe(true);
-  });
-
-  it('dispatches autoscroll-toggle from HeaderBar Auto Scroll without switching scrolled mode', () => {
-    useEnvMock.mockReturnValue({
-      envConfig: {},
-      appService: { isMobile: true, hasHaptics: false },
-    });
-    setViewport(392, 872);
-    const dispatchSpy = vi.spyOn(eventDispatcher, 'dispatch');
-    renderHeader();
-
-    fireEvent.click(screen.getByRole('button', { name: 'Auto Scroll' }));
-    expect(dispatchSpy).toHaveBeenCalledWith('autoscroll-toggle', { bookKey: 'book-1' });
-    expect(dispatchSpy).not.toHaveBeenCalledWith('autoscroll-start', expect.anything());
-    dispatchSpy.mockRestore();
   });
 });
 

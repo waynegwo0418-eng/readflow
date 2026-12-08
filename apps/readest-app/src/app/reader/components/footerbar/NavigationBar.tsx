@@ -13,7 +13,6 @@ import { useSidebarStore } from '@/store/sidebarStore';
 import { useResponsiveSize } from '@/hooks/useResponsiveSize';
 import Button from '@/components/Button';
 import { Insets } from '@/types/misc';
-import { triggerHaptic } from '@/utils/haptics';
 
 interface NavigationBarProps {
   bookKey: string;
@@ -45,11 +44,6 @@ export const NavigationBar: React.FC<NavigationBarProps> = ({
   const fontIconSize = useResponsiveSize(18);
   const navPadding = isMobile ? `${gridInsets.bottom * 0.33 + 16}px` : '0px';
 
-  const handleSelectTab = (tab: string) => {
-    triggerHaptic('selection', appService?.hasHaptics);
-    onSetActionTab(tab);
-  };
-
   return (
     <div
       className={clsx(
@@ -68,37 +62,37 @@ export const NavigationBar: React.FC<NavigationBarProps> = ({
         <Button
           label={_('Table of Contents')}
           icon={<TOCIcon size={tocIconSize} />}
-          onClick={() => handleSelectTab('toc')}
+          onClick={() => onSetActionTab('toc')}
         />
       )}
       <Button
         label={_('Color')}
         icon={<ColorIcon className={clsx(actionTab === 'color' && 'text-blue-500')} />}
-        onClick={() => handleSelectTab('color')}
+        onClick={() => onSetActionTab('color')}
       />
       <Button
         label={_('Reading Progress')}
         icon={<SliderIcon className={clsx(actionTab === 'progress' && 'text-blue-500')} />}
-        onClick={() => handleSelectTab('progress')}
+        onClick={() => onSetActionTab('progress')}
       />
       <Button
         label={_('Font & Layout')}
         icon={
           <FontIcon size={fontIconSize} className={clsx(actionTab === 'font' && 'text-blue-500')} />
         }
-        onClick={() => handleSelectTab('font')}
+        onClick={() => onSetActionTab('font')}
       />
       {showTTSButton && (
         <Button
           label={_('Speak')}
           icon={<TTSIcon className={viewState?.ttsEnabled ? 'text-blue-500' : ''} />}
-          onClick={() => handleSelectTab('tts')}
+          onClick={() => onSetActionTab('tts')}
         />
       )}
       <Button
         label={_('Settings')}
         icon={<MdOutlineSettings size={fontIconSize} />}
-        onClick={() => handleSelectTab('settings')}
+        onClick={() => onSetActionTab('settings')}
       />
     </div>
   );

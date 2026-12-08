@@ -258,7 +258,6 @@ export const DEFAULT_SYSTEM_SETTINGS: Partial<SystemSettings> = {
   },
   gamepadEnabled: true,
   showTTSButton: false,
-  hapticsEnabled: true,
   reverseWheelPaging: false,
   hideBookshelfPageButtons: true,
   openLastBooks: false,

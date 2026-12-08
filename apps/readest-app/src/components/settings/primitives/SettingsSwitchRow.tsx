@@ -1,7 +1,6 @@
 import React from 'react';
 import SettingsRow from './SettingsRow';
 import { Toggle } from '@/components/primitives/toggle';
-import { triggerHaptic } from '@/utils/haptics';
 
 interface SettingsSwitchRowProps {
   label: React.ReactNode;
@@ -39,14 +38,7 @@ const SettingsSwitchRow: React.FC<SettingsSwitchRowProps> = ({
       disabled={disabled}
       data-setting-id={dataSettingId}
     >
-      <Toggle
-        checked={checked}
-        disabled={disabled}
-        onChange={() => {
-          triggerHaptic('selection');
-          onChange();
-        }}
-      />
+      <Toggle checked={checked} disabled={disabled} onChange={onChange} />
     </SettingsRow>
   );
 };

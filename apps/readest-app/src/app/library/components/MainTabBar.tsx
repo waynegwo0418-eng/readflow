@@ -12,7 +12,6 @@ import { useEnv } from '@/context/EnvContext';
 import { useTranslation } from '@/hooks/useTranslation';
 import { useSettingsStore } from '@/store/settingsStore';
 import { useThemeStore } from '@/store/themeStore';
-import { triggerHaptic } from '@/utils/haptics';
 
 export type MainTab = 'home' | 'library' | 'stats';
 
@@ -39,19 +38,8 @@ export const MainTabBar: React.FC<MainTabBarProps> = ({ activeTab, onChange, hid
   const { safeAreaInsets } = useThemeStore();
   const { settings } = useSettingsStore();
   const isEink = !!settings.globalViewSettings?.isEink;
-  const [keyboardOpen, setKeyboardOpen] = React.useState(false);
 
-  React.useEffect(() => {
-    if (!appService?.isMobileApp || typeof window === 'undefined' || !window.visualViewport) return;
-    const vv = window.visualViewport;
-    const check = () => {
-      setKeyboardOpen(vv.height < window.innerHeight * 0.75);
-    };
-    vv.addEventListener('resize', check);
-    return () => vv.removeEventListener('resize', check);
-  }, [appService?.isMobileApp]);
-
-  if (hidden || keyboardOpen) return null;
+  if (hidden) return null;
 
   const activeIndex = Math.max(
     0,
@@ -67,7 +55,6 @@ export const MainTabBar: React.FC<MainTabBarProps> = ({ activeTab, onChange, hid
       style={{ bottom: `${Math.max(12, bottomInset + 8)}px` }}
     >
       <div
-        role='tablist'
         className={clsx(
           'pointer-events-auto relative grid grid-cols-3 rounded-full p-1',
           isEink
@@ -100,14 +87,9 @@ export const MainTabBar: React.FC<MainTabBarProps> = ({ activeTab, onChange, hid
               type='button'
               role='tab'
               aria-selected={active}
-              onClick={() => {
-                if (tab.id !== activeTab) {
-                  triggerHaptic('selection', appService?.hasHaptics);
-                }
-                onChange(tab.id);
-              }}
+              onClick={() => onChange(tab.id)}
               className={clsx(
-                'relative z-10 flex h-11 touch-manipulation flex-col items-center justify-center gap-0.5 rounded-full text-[11px] font-semibold transition-colors',
+                'relative z-10 flex h-11 flex-col items-center justify-center gap-0.5 rounded-full text-[11px] font-semibold transition-colors',
                 active
                   ? isEink
                     ? 'text-base-100'

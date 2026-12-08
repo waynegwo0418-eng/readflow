@@ -2,7 +2,6 @@ import { useEffect, useState } from 'react';
 import { useEnv } from '@/context/EnvContext';
 import { impactFeedback } from '@tauri-apps/plugin-haptics';
 import { eventDispatcher } from '@/utils/event';
-import { isHapticsAllowed } from '@/utils/haptics';
 import { SelectedFile } from '@/hooks/useFileSelector';
 import { isTauriAppPlatform } from '@/services/environment';
 import { getCurrentWebview } from '@tauri-apps/api/webview';
@@ -63,7 +62,7 @@ export const useDragDropImport = () => {
       return;
     }
 
-    if (appService.hasHaptics && isHapticsAllowed(true)) {
+    if (appService.hasHaptics) {
       impactFeedback('medium');
     }
 

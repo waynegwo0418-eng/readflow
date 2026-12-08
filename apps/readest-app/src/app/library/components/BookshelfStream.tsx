@@ -186,7 +186,6 @@ export const BookshelfCarousel = ({
     const element = scroller.current;
     if (!element) return;
     const measure = () => {
-      if (element.clientWidth === 0 || element.clientHeight === 0) return;
       setViewportWidth(element.clientWidth);
       const cover = element.querySelector('.bookitem-main');
       if (cover) {
@@ -429,9 +428,7 @@ export default function BookshelfStream({
 }: StreamProps) {
   const _ = useTranslation();
   const root = useRef<HTMLDivElement>(null);
-  const [width, setWidth] = useState(
-    () => lastStreamWidth || (typeof window !== 'undefined' ? window.innerWidth : 0),
-  );
+  const [width, setWidth] = useState(lastStreamWidth);
   const [height, setHeight] = useState(0);
   const [scroller, setScroller] = useState<HTMLElement | null>(null);
   const handleScrollerRef = useCallback(
@@ -444,11 +441,10 @@ export default function BookshelfStream({
   const [start, setStart] = useState(true);
   const [end, setEnd] = useState(true);
   const turnPage = useLibraryPagination(scroller, pageNavigation);
-  useLayoutEffect(() => {
+  useEffect(() => {
     const element = root.current;
     if (!element) return;
     const measure = () => {
-      if (element.clientWidth === 0 || element.clientHeight === 0) return;
       lastStreamWidth = element.clientWidth;
       setWidth(element.clientWidth);
       setHeight(element.clientHeight);

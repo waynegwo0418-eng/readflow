@@ -4,7 +4,6 @@ import { MdCheckCircle, MdCheckCircleOutline, MdFolder, MdRotateRight } from 're
 import type { Book, BooksGroup } from '@/types/book';
 import { useTranslation } from '@/hooks/useTranslation';
 import { useSettingsStore } from '@/store/settingsStore';
-import { triggerHaptic } from '@/utils/haptics';
 import { getProgressPercentage } from '../utils/libraryUtils';
 import {
   SPINE_FLAT_GAP_PX,
@@ -111,7 +110,6 @@ export const BookshelfSpine: React.FC<BookshelfSpineProps> = ({
 
   const handleCyclePose = (placed: PlacedSpineItem, isLeadingInRow = false) => {
     if (placed.isFolder) return;
-    triggerHaptic('selection');
     const next = isLeadingInRow && placed.pose === 'upright' ? 'flat' : nextPose(placed.pose);
     const updated = saveSpinePoseOverride(placed.id, next);
     setPoseOverrides(updated);
@@ -173,7 +171,6 @@ export const BookshelfSpine: React.FC<BookshelfSpineProps> = ({
                       longPressRef.current.timer = window.setTimeout(() => {
                         longPressRef.current.timer = null;
                         longPressRef.current.fired = true;
-                        triggerHaptic('medium');
                         const rect = btn.getBoundingClientRect();
                         setPoseMenuId(placed.id);
                         setPoseMenu({

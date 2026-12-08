@@ -573,8 +573,6 @@ export interface SystemSettings {
   gamepadEnabled: boolean;
   /** Show Read-Aloud (TTS) entry in reader bar and Settings dialog (default false). */
   showTTSButton?: boolean;
-  /** Enable subtle context-aware haptic feedback on mobile touch interactions (default true; auto-disabled in E-Ink mode). */
-  hapticsEnabled?: boolean;
   /** Mouse wheel down turns to the previous page in paginated mode (#6439). */
   reverseWheelPaging: boolean;
   /** Hide the e-ink library's Previous/Next buttons; keys still page. */

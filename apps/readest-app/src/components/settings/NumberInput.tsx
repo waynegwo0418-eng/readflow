@@ -2,7 +2,6 @@ import clsx from 'clsx';
 import React, { useEffect, useState } from 'react';
 import { FiMinus, FiPlus } from 'react-icons/fi';
 import { useTranslation } from '@/hooks/useTranslation';
-import { triggerHaptic } from '@/utils/haptics';
 import { SettingLabel } from './primitives';
 
 interface NumberInputProps {
@@ -56,24 +55,8 @@ const NumberInput: React.FC<NumberInputProps> = ({
 
   const currentNumericValue = parseFloat(displayValue) || 0;
 
-  const increment = () => {
-    if (disabled) return;
-    if (currentNumericValue >= max) {
-      triggerHaptic('warning');
-      return;
-    }
-    triggerHaptic('selection');
-    commitValue(currentNumericValue + numberStep);
-  };
-  const decrement = () => {
-    if (disabled) return;
-    if (currentNumericValue <= min) {
-      triggerHaptic('warning');
-      return;
-    }
-    triggerHaptic('selection');
-    commitValue(currentNumericValue - numberStep);
-  };
+  const increment = () => commitValue(currentNumericValue + numberStep);
+  const decrement = () => commitValue(currentNumericValue - numberStep);
   const handleOnBlur = () => commitValue(currentNumericValue);
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();

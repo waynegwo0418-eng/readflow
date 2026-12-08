@@ -5,7 +5,6 @@ import { useReaderStore } from '@/store/readerStore';
 import { useTranslation } from '@/hooks/useTranslation';
 import { eventDispatcher } from '@/utils/event';
 import { saveViewSettings } from '@/helpers/settings';
-import { triggerHaptic } from '@/utils/haptics';
 import {
   AUTO_SCROLL_BASE_PX_PER_SEC,
   AUTO_SCROLL_SPEED_STEP,
@@ -75,7 +74,7 @@ export const useAutoScroll = (
   commitRelocateRef?: React.RefObject<(() => void) | null>,
 ): AutoScrollState => {
   const _ = useTranslation();
-  const { envConfig, appService } = useEnv();
+  const { envConfig } = useEnv();
   const { getViewSettings, getViewState, setAutoScrollEnabled } = useReaderStore();
   const inited = useReaderStore((state) => state.viewStates[bookKey]?.inited);
   const viewSettings = getViewSettings(bookKey);
@@ -283,7 +282,6 @@ export const useAutoScroll = (
       void wiperRef.current?.suspend();
     }
     setPaused(scroller.paused);
-    triggerHaptic('light', appService?.hasHaptics);
   };
 
   // Commit a speed (percent). `persist` off skips the settings write, for the
@@ -301,13 +299,8 @@ export const useAutoScroll = (
 
   const adjustSpeed = (dir: 1 | -1, step: number = AUTO_SCROLL_SPEED_STEP) => {
     const current = speedRef.current;
-    const next = Math.min(
-      MAX_AUTO_SCROLL_SPEED,
-      Math.max(MIN_AUTO_SCROLL_SPEED, Math.round(current + dir * step)),
-    );
-    setSpeed(next);
+    setSpeed(current + dir * step);
     setSpeedFeedbackVersion((v) => v + 1);
-    triggerHaptic(next === current ? 'warning' : 'selection', appService?.hasHaptics);
   };
 
   const setSleepTimer = useCallback((minutes: number | null) => {
@@ -334,7 +327,6 @@ export const useAutoScroll = (
           ? SLEEP_TIMER_PRESETS[idx + 1]!
           : null;
     setSleepTimer(nextMinutes);
-    triggerHaptic('selection', appService?.hasHaptics);
     eventDispatcher.dispatch('toast', {
       type: 'info',
       message: nextMinutes
@@ -378,7 +370,6 @@ export const useAutoScroll = (
     setActive(true);
     setPaused(false);
     setAutoScrollEnabled(bookKey, true);
-    useReaderStore.getState?.()?.setHoveredBookKey?.('');
     saveViewSettings(envConfig, bookKey, 'autoScrollRunning', true, true, false);
 
     const handleSessionKey = (event: KeyboardEvent, stopFn: () => void): boolean => {
@@ -550,11 +541,6 @@ export const useAutoScroll = (
     // it from also turning the page or toggling the header/footer bars.
     const onSingleClick = () => {
       if (!scroller.active) return false;
-      const readerState = useReaderStore.getState?.();
-      if (readerState?.hoveredBookKey === bookKey) {
-        readerState.setHoveredBookKey?.('');
-        return true;
-      }
       togglePause();
       return true;
     };
@@ -602,7 +588,6 @@ export const useAutoScroll = (
         sleepDeadlineRef.current = null;
         setSleepTimerMinutes(null);
         setRemainingSleepSeconds(null);
-        triggerHaptic('warning', appService?.hasHaptics);
         scrollerRef.current?.stop();
         eventDispatcher.dispatch('toast', {
           type: 'info',
