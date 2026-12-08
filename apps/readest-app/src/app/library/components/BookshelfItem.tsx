@@ -15,6 +15,7 @@ import { getOSPlatform } from '@/utils/misc';
 import { getBookPageCount, getSeriesIndex } from '@/utils/book';
 import { isAudiobook } from '@/utils/audiobook';
 import { throttle } from '@/utils/throttle';
+import { startBookHeroTransition } from '@/utils/bookOpenTransition';
 import { LibraryCoverFitType, LibraryViewModeType } from '@/types/settings';
 import { FILE_REVEAL_LABELS, FILE_REVEAL_PLATFORMS } from '@/utils/os';
 import { Book, BooksGroup, ReadingStatus } from '@/types/book';
@@ -167,9 +168,15 @@ const BookshelfItem: React.FC<BookshelfItemProps> = ({
         toggleSelection(book.hash);
         return;
       }
+      startBookHeroTransition({
+        bookHash: book.hash,
+        title: book.title,
+        sourceEl: itemRef.current,
+        skipForNewWindow: !!(appService?.hasWindow && settings.openBookInNewWindow),
+      });
       await openBook(book);
     },
-    [isSelectMode, openBook, toggleSelection],
+    [appService?.hasWindow, isSelectMode, openBook, settings.openBookInNewWindow, toggleSelection],
   );
 
   const handleGroupClick = useCallback(

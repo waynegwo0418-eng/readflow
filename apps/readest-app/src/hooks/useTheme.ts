@@ -31,6 +31,10 @@ export const useTheme = ({
   const isColorEink = settings?.globalViewSettings?.isColorEink;
   const isBwEink = isEink && !isColorEink;
   const highlightOpacity = settings?.globalViewSettings?.highlightOpacity ?? 0.4;
+  const uiStyle = isEink ? 'minimal' : (settings?.uiStyle ?? 'minimal');
+  const menuAnimationStyle = isEink ? 'normal' : (settings?.menuAnimationStyle ?? 'liquid');
+  const liquidGlassOpacity = settings?.liquidGlassOpacity ?? 0.78;
+  const liquidGlassOutline = settings?.liquidGlassOutline !== false;
   const {
     themeColor,
     isDarkMode,
@@ -190,6 +194,14 @@ export const useTheme = ({
     updateAppTheme,
     settings.globalReadSettings?.customThemes,
   ]);
+
+  useEffect(() => {
+    const root = document.documentElement;
+    root.dataset['uiStyle'] = uiStyle;
+    root.dataset['menuAnim'] = menuAnimationStyle;
+    root.dataset['glassOutline'] = liquidGlassOutline ? 'true' : 'false';
+    root.style.setProperty('--lumi-glass-alpha', String(liquidGlassOpacity));
+  }, [uiStyle, menuAnimationStyle, liquidGlassOpacity, liquidGlassOutline]);
 
   return { onUpdateInsets };
 };

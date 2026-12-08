@@ -6,7 +6,14 @@ import { BiMoon, BiSun } from 'react-icons/bi';
 import { PiGear, PiChartBar, PiCardsThree, PiScribbleLoop } from 'react-icons/pi';
 import { LuBookOpen, LuFile } from 'react-icons/lu';
 import { TbSunMoon } from 'react-icons/tb';
-import { MdZoomOut, MdZoomIn, MdCheck, MdInfoOutline, MdOutlineSensors } from 'react-icons/md';
+import {
+  MdZoomOut,
+  MdZoomIn,
+  MdCheck,
+  MdInfoOutline,
+  MdOutlinePhotoLibrary,
+  MdOutlineSensors,
+} from 'react-icons/md';
 import { MdRemove, MdAdd, MdContrast } from 'react-icons/md';
 import { MdSync, MdSyncProblem } from 'react-icons/md';
 import { IoMdExpand } from 'react-icons/io';
@@ -576,6 +583,17 @@ const ViewMenu: React.FC<ViewMenuProps> = ({
           />
           <MenuItem label={_('Speed Reading Mode')} shortcut='Shift+V' onClick={handleStartRSVP} />
         </>
+      )}
+
+      {(bookData.book?.format === 'CBZ' || bookData.book?.format === 'EPUB') && (
+        <MenuItem
+          label={_('Comic Reader')}
+          Icon={MdOutlinePhotoLibrary}
+          onClick={() => {
+            setIsDropdownOpen?.(false);
+            eventDispatcher.dispatch('toggle-comic-reader', { bookKey });
+          }}
+        />
       )}
 
       <hr aria-hidden='true' className='border-base-300 my-1' />

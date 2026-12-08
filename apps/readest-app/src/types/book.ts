@@ -475,6 +475,13 @@ export interface ViewConfig {
 
   /** The X-Ray keeps to what was read; off for a book, it covers the whole book (#8229). */
   xraySpoilerFree: boolean;
+
+  /** Lumi dedicated Comic Reader state & preferences (per book). */
+  comicReaderActive?: boolean;
+  comicReadingMode?: 'ltr' | 'rtl' | 'webtoon';
+  comicPageLayout?: 'single' | 'double';
+  comicAloneFirstPage?: boolean;
+  comicBackground?: 'dark' | 'light' | 'sepia';
 }
 
 export interface TTSConfig {

@@ -27,6 +27,7 @@ import { toDateKey } from '@/services/statistics/readingStats';
 import type { ReadingMemoryItem } from '@/services/statistics/readingMemory';
 import { formatAuthors } from '@/utils/book';
 import { formatDuration } from '@/utils/duration';
+import { startBookHeroTransition } from '@/utils/bookOpenTransition';
 import { getLocale } from '@/utils/misc';
 import {
   PULL_TO_RESUME_THRESHOLD_PX,
@@ -353,7 +354,15 @@ export const HomeTab: React.FC<HomeTabProps> = ({
                 <div className='relative flex items-center gap-4 sm:gap-5'>
                   <button
                     type='button'
-                    onClick={() => onOpenBook(lastReadBook)}
+                    onClick={(e) => {
+                      startBookHeroTransition({
+                        bookHash: lastReadBook.hash,
+                        title: lastReadBook.title,
+                        sourceEl: e.currentTarget,
+                        skipForNewWindow: !!(appService?.hasWindow && settings.openBookInNewWindow),
+                      });
+                      onOpenBook(lastReadBook);
+                    }}
                     className='aspect-28/41 w-24 shrink-0 overflow-hidden rounded-xl shadow-md transition-transform active:scale-97 sm:w-28'
                   >
                     <BookCover
@@ -394,7 +403,17 @@ export const HomeTab: React.FC<HomeTabProps> = ({
                     <div className='mt-3.5 flex items-center gap-2'>
                       <button
                         type='button'
-                        onClick={() => onOpenBook(lastReadBook)}
+                        onClick={(e) => {
+                          startBookHeroTransition({
+                            bookHash: lastReadBook.hash,
+                            title: lastReadBook.title,
+                            sourceEl: e.currentTarget.closest('section'),
+                            skipForNewWindow: !!(
+                              appService?.hasWindow && settings.openBookInNewWindow
+                            ),
+                          });
+                          onOpenBook(lastReadBook);
+                        }}
                         className='btn btn-primary btn-sm rounded-full px-4 font-semibold shadow-xs'
                       >
                         <MdMenuBook className='h-4 w-4' />
@@ -676,7 +695,17 @@ export const HomeTab: React.FC<HomeTabProps> = ({
                     <button
                       key={book.hash}
                       type='button'
-                      onClick={() => onOpenBook(book)}
+                      onClick={(e) => {
+                        startBookHeroTransition({
+                          bookHash: book.hash,
+                          title: book.title,
+                          sourceEl: e.currentTarget,
+                          skipForNewWindow: !!(
+                            appService?.hasWindow && settings.openBookInNewWindow
+                          ),
+                        });
+                        onOpenBook(book);
+                      }}
                       className='flex w-24 shrink-0 snap-start flex-col text-left sm:w-28'
                     >
                       <div className='aspect-28/41 w-full overflow-hidden rounded-lg shadow-sm'>

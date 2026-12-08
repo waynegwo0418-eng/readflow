@@ -12,6 +12,8 @@ import type { Book, BooksGroup } from '@/types/book';
 import type { LibraryCoverFitType } from '@/types/settings';
 import BookCover from '@/components/BookCover';
 import { useTranslation } from '@/hooks/useTranslation';
+import { useEnv } from '@/context/EnvContext';
+import { startBookHeroTransition } from '@/utils/bookOpenTransition';
 import { useSettingsStore } from '@/store/settingsStore';
 import { formatAuthors } from '@/utils/book';
 import {
@@ -77,6 +79,7 @@ export const BookshelfCoverFlow: React.FC<BookshelfCoverFlowProps> = ({
   onToggleSelection,
 }) => {
   const _ = useTranslation();
+  const { appService } = useEnv();
   const { settings } = useSettingsStore();
   const isEink = !!settings.globalViewSettings?.isEink;
 
@@ -176,18 +179,31 @@ export const BookshelfCoverFlow: React.FC<BookshelfCoverFlowProps> = ({
   }, [activeItem]);
 
   const handleOpenItem = useCallback(
-    (item: Book | BooksGroup) => {
+    (item: Book | BooksGroup, sourceEl?: HTMLElement | null) => {
       if (isSelectMode) {
         onToggleSelection?.(getItemId(item), 'books' in item ? item : undefined);
         return;
       }
       if ('hash' in item) {
+        startBookHeroTransition({
+          bookHash: item.hash,
+          title: item.title,
+          sourceEl,
+          skipForNewWindow: !!(appService?.hasWindow && settings.openBookInNewWindow),
+        });
         onOpenBook?.(item);
       } else {
         onOpenGroup?.(item);
       }
     },
-    [isSelectMode, onOpenBook, onOpenGroup, onToggleSelection],
+    [
+      appService?.hasWindow,
+      isSelectMode,
+      onOpenBook,
+      onOpenGroup,
+      onToggleSelection,
+      settings.openBookInNewWindow,
+    ],
   );
 
   const visibleRange = useMemo(
@@ -332,12 +348,12 @@ export const BookshelfCoverFlow: React.FC<BookshelfCoverFlowProps> = ({
                 role='button'
                 tabIndex={-1}
                 aria-label={'hash' in item ? item.title : item.displayName}
-                onClick={() => {
+                onClick={(e) => {
                   if (dragRef.current?.moved || performance.now() < suppressClickUntilRef.current) {
                     return;
                   }
                   if (isFocused) {
-                    handleOpenItem(item);
+                    handleOpenItem(item, e.currentTarget);
                   } else {
                     animateTo(index);
                   }

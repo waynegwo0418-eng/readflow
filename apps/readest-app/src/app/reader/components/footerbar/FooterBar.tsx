@@ -288,7 +288,7 @@ const FooterBar: React.FC<FooterBarProps> = ({
     (isFixedLayout && viewSettings?.zoomLevel && viewSettings.zoomLevel > 100);
 
   const containerClasses = clsx(
-    'footer-bar shadow-xs bottom-0 start-0 z-10 flex w-full flex-col',
+    'footer-bar reader-footer-bar shadow-xs bottom-0 start-0 z-10 flex w-full flex-col',
     !forceMobileLayout && 'sm:h-[52px] sm:bg-base-100 not-eink:sm:border-none',
     'not-eink:border-base-300/50 eink:border-base-content border-t',
     'transition-[opacity,transform] duration-300',

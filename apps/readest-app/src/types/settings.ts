@@ -506,6 +506,9 @@ export interface HardwarePageTurnerSettings {
   };
 }
 
+export type UiSurfaceStyle = 'minimal' | 'liquid-glass' | 'material';
+export type MenuAnimationStyle = 'liquid' | 'normal';
+
 export interface SystemSettings {
   version: number;
   migrationVersion: number;
@@ -573,6 +576,18 @@ export interface SystemSettings {
   gamepadEnabled: boolean;
   /** Show Read-Aloud (TTS) entry in reader bar and Settings dialog (default false). */
   showTTSButton?: boolean;
+  /** Lumi surface style: 'minimal' (default), 'liquid-glass', or 'material'. */
+  uiStyle?: UiSurfaceStyle;
+  /** Frosted backdrop alpha when uiStyle === 'liquid-glass' (0.5..0.95). */
+  liquidGlassOpacity?: number;
+  /** Show crisp hairline glass outline when uiStyle === 'liquid-glass'. */
+  liquidGlassOutline?: boolean;
+  /** Dropdown/popover entrance animation: 'liquid' (spring) or 'normal'. */
+  menuAnimationStyle?: MenuAnimationStyle;
+  /** Shared-element hero zoom transition when opening a book from library. */
+  bookOpenHeroTransition?: boolean;
+  /** Open CBZ archives with the dedicated Comic Reader by default. */
+  openCbzInComicReader?: boolean;
   /** Mouse wheel down turns to the previous page in paginated mode (#6439). */
   reverseWheelPaging: boolean;
   /** Hide the e-ink library's Previous/Next buttons; keys still page. */

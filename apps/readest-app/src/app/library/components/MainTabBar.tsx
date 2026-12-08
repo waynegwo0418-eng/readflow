@@ -56,7 +56,7 @@ export const MainTabBar: React.FC<MainTabBarProps> = ({ activeTab, onChange, hid
     >
       <div
         className={clsx(
-          'pointer-events-auto relative grid grid-cols-3 rounded-full p-1',
+          'main-tab-bar-pill pointer-events-auto relative grid grid-cols-3 rounded-full p-1',
           isEink
             ? 'bg-base-100 border-base-content border shadow-none'
             : 'bg-base-100/80 border-base-content/10 border shadow-lg backdrop-blur-xl',

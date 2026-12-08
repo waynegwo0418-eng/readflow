@@ -3,6 +3,7 @@ import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { VscLibrary } from 'react-icons/vsc';
 import {
   MdOutlineMenu,
+  MdOutlinePhotoLibrary,
   MdOutlineSwapVert,
   MdPauseCircleOutline,
   MdPlayCircleOutline,
@@ -85,7 +86,7 @@ const HeaderBar: React.FC<HeaderBarProps> = ({
   const { getView, getViewSettings, getViewState, setViewSettings, setHoveredBookKey } =
     useReaderStore();
   const viewSettings = getViewSettings(bookKey);
-  const viewState = getViewState(bookKey);
+  const viewState = getViewState?.(bookKey);
   const bookData = useBookData(bookKey);
   const autoScrollEnabled = !!viewState?.autoScrollEnabled;
   const isScrolledMode = !!viewSettings?.scrolled;
@@ -304,7 +305,7 @@ const HeaderBar: React.FC<HeaderBarProps> = ({
         role='banner'
         aria-label={_('Header Bar')}
         className={clsx(
-          `header-bar bg-base-100 absolute top-0 flex h-11 w-full items-center`,
+          `header-bar reader-header-bar bg-base-100 absolute top-0 flex h-11 w-full items-center`,
           // The desktop wrapper has no z-index, so at z-10 the open menu ties
           // with the page chrome rendered later (the footer's tap strip) and
           // loses where they overlap (#7966).
@@ -398,6 +399,13 @@ const HeaderBar: React.FC<HeaderBarProps> = ({
               disabled={!!bookData?.isFixedLayout && !isScrolledMode}
               onClick={handleToggleAutoScroll}
             />
+            {(bookData?.book?.format === 'CBZ' || bookData?.book?.format === 'EPUB') && (
+              <Button
+                icon={<MdOutlinePhotoLibrary size={iconSize18} />}
+                label={_('Comic Mode')}
+                onClick={() => eventDispatcher.dispatch('toggle-comic-reader', { bookKey })}
+              />
+            )}
           </div>
           {enableAnnotationQuickActions && (
             <Dropdown

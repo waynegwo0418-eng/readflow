@@ -28,6 +28,7 @@ import { DropdownProvider } from '@/context/DropdownContext';
 import { CommandPaletteProvider, CommandPalette } from '@/components/command-palette';
 import AtmosphereOverlay from '@/components/AtmosphereOverlay';
 import AppLockScreen from '@/components/AppLockScreen';
+import BookOpenHeroOverlay from '@/components/BookOpenHeroOverlay';
 import CarMediaLibraryBridge from '@/components/CarMediaLibraryBridge';
 import AppLockDialog from '@/components/settings/AppLockDialog';
 import PassphrasePrompt from '@/components/PassphrasePrompt';
@@ -192,6 +193,7 @@ const Providers = ({ children }: { children: React.ReactNode }) => {
                 </div>
                 <AppLockDialog />
                 {showAppLockScreen && <AppLockScreen />}
+                <BookOpenHeroOverlay />
                 <WindowOutline />
               </CommandPaletteProvider>
             </DropdownProvider>

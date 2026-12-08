@@ -1854,3 +1854,186 @@
 [data-native-turn-frozen] foliate-view {
   visibility: hidden;
 }
+
+/* ============================================================================
+   Phase 2: Lumi Visual Styles & Anchored Spring Menu Animations
+   ============================================================================ */
+
+@keyframes lumi-menu-reveal-down {
+  0% {
+    opacity: 0;
+    clip-path: inset(0 0 88% 0 round 16px);
+  }
+  100% {
+    opacity: 1;
+    clip-path: inset(0 0 0 0 round 16px);
+  }
+}
+
+@keyframes lumi-menu-reveal-up {
+  0% {
+    opacity: 0;
+    clip-path: inset(88% 0 0 0 round 16px);
+  }
+  100% {
+    opacity: 1;
+    clip-path: inset(0 0 0 0 round 16px);
+  }
+}
+
+@keyframes lumi-menu-spring-inner-down {
+  0% {
+    opacity: 0.25;
+    transform: translate3d(0, -6px, 0) scale(0.94);
+  }
+  65% {
+    opacity: 1;
+    transform: translate3d(0, 1px, 0) scale(1.015);
+  }
+  100% {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+}
+
+@keyframes lumi-menu-spring-inner-up {
+  0% {
+    opacity: 0.25;
+    transform: translate3d(0, 6px, 0) scale(0.94);
+  }
+  65% {
+    opacity: 1;
+    transform: translate3d(0, -1px, 0) scale(1.015);
+  }
+  100% {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+}
+
+@keyframes lumi-menu-normal-in {
+  0% {
+    opacity: 0;
+  }
+  100% {
+    opacity: 1;
+  }
+}
+
+html[data-menu-anim='liquid']:not([data-eink='true']) .dropdown[open] > :not(summary) {
+  animation: lumi-menu-reveal-down 240ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+html[data-menu-anim='liquid']:not([data-eink='true']) .dropdown.dropdown-top[open] > :not(summary) {
+  animation: lumi-menu-reveal-up 240ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+html[data-menu-anim='liquid']:not([data-eink='true']) .dropdown[open] > :not(summary) > * {
+  transform-origin: top left;
+  animation: lumi-menu-spring-inner-down 260ms cubic-bezier(0.22, 1.16, 0.36, 1) both;
+}
+
+html[data-menu-anim='liquid']:not([data-eink='true'])
+  .dropdown.dropdown-end[open]
+  > :not(summary)
+  > * {
+  transform-origin: top right;
+}
+
+html[data-menu-anim='liquid']:not([data-eink='true'])
+  .dropdown.dropdown-center[open]
+  > :not(summary)
+  > * {
+  transform-origin: top center;
+}
+
+html[data-menu-anim='liquid']:not([data-eink='true'])
+  .dropdown.dropdown-top[open]
+  > :not(summary)
+  > * {
+  transform-origin: bottom left;
+  animation: lumi-menu-spring-inner-up 260ms cubic-bezier(0.22, 1.16, 0.36, 1) both;
+}
+
+html[data-menu-anim='liquid']:not([data-eink='true'])
+  .dropdown.dropdown-top.dropdown-end[open]
+  > :not(summary)
+  > * {
+  transform-origin: bottom right;
+}
+
+html[data-menu-anim='normal']:not([data-eink='true']) .dropdown[open] > :not(summary) {
+  animation: lumi-menu-normal-in 140ms ease-out both;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  html .dropdown[open] > :not(summary),
+  html .dropdown[open] > :not(summary) > * {
+    animation: none !important;
+  }
+}
+
+/* Minimal style (Default) */
+html[data-ui-style='minimal']:not([data-eink='true']) .dropdown-content,
+html[data-ui-style='minimal']:not([data-eink='true']) .lumi-surface {
+  border: 1px solid color-mix(in srgb, var(--color-base-content) 8%, transparent);
+  box-shadow: 0 8px 24px -6px rgb(0 0 0 / 0.12);
+}
+
+/* Liquid Glass style */
+html[data-ui-style='liquid-glass']:not([data-eink='true']) .dropdown-content,
+html[data-ui-style='liquid-glass']:not([data-eink='true']) .main-tab-bar-pill,
+html[data-ui-style='liquid-glass']:not([data-eink='true']) .reader-header-bar,
+html[data-ui-style='liquid-glass']:not([data-eink='true']) .reader-footer-bar,
+html[data-ui-style='liquid-glass']:not([data-eink='true']) .lumi-glass-surface,
+html[data-ui-style='liquid-glass']:not([data-eink='true']) .lumi-dialog-surface {
+  background-color: color-mix(
+    in srgb,
+    var(--color-base-100) calc(var(--lumi-glass-alpha, 0.78) * 100%),
+    transparent
+  ) !important;
+  backdrop-filter: blur(22px) saturate(1.75);
+  -webkit-backdrop-filter: blur(22px) saturate(1.75);
+}
+
+html[data-ui-style='liquid-glass'][data-glass-outline='true']:not([data-eink='true'])
+  .dropdown-content,
+html[data-ui-style='liquid-glass'][data-glass-outline='true']:not([data-eink='true'])
+  .main-tab-bar-pill,
+html[data-ui-style='liquid-glass'][data-glass-outline='true']:not([data-eink='true'])
+  .lumi-glass-surface,
+html[data-ui-style='liquid-glass'][data-glass-outline='true']:not([data-eink='true'])
+  .lumi-dialog-surface {
+  border: 1px solid color-mix(in srgb, var(--color-base-content) 14%, rgb(255 255 255 / 0.35));
+  box-shadow:
+    inset 0 1px 0 rgb(255 255 255 / 0.25),
+    0 12px 32px -8px rgb(0 0 0 / 0.18);
+}
+
+html[data-ui-style='liquid-glass'][data-glass-outline='false']:not([data-eink='true'])
+  .dropdown-content,
+html[data-ui-style='liquid-glass'][data-glass-outline='false']:not([data-eink='true'])
+  .main-tab-bar-pill,
+html[data-ui-style='liquid-glass'][data-glass-outline='false']:not([data-eink='true'])
+  .lumi-glass-surface,
+html[data-ui-style='liquid-glass'][data-glass-outline='false']:not([data-eink='true'])
+  .lumi-dialog-surface {
+  border-color: transparent;
+  box-shadow: 0 12px 32px -8px rgb(0 0 0 / 0.18);
+}
+
+html[data-ui-style='liquid-glass']:not([data-eink='true']) .reader-header-bar .header-tools-start,
+html[data-ui-style='liquid-glass']:not([data-eink='true']) .reader-header-bar .header-title,
+html[data-ui-style='liquid-glass']:not([data-eink='true']) .reader-header-bar .header-tools-end {
+  background-color: transparent !important;
+}
+
+/* Material Tone style */
+html[data-ui-style='material']:not([data-eink='true']) .dropdown-content,
+html[data-ui-style='material']:not([data-eink='true']) .main-tab-bar-pill,
+html[data-ui-style='material']:not([data-eink='true']) .lumi-dialog-surface {
+  background-color: color-mix(in srgb, var(--color-base-200) 86%, var(--color-base-100));
+  box-shadow:
+    0 2px 6px rgb(0 0 0 / 0.08),
+    0 12px 28px -6px rgb(0 0 0 / 0.14);
+}

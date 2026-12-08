@@ -45,6 +45,7 @@ import HighlightColorsEditor from './theme/HighlightColorsEditor';
 import CodeHighlightingSettings from './theme/CodeHighlightingSettings';
 import DialogueHighlightSettings from './theme/DialogueHighlightSettings';
 import ReadingRulerSettings from './theme/ReadingRulerSettings';
+import UiAppearanceSection from './theme/UiAppearanceSection';
 import { Toggle } from '../primitives/toggle';
 
 const ThemePanel: React.FC<SettingsPanelPanelProp> = ({ bookKey, onRegisterReset }) => {
@@ -610,6 +611,8 @@ const ThemePanel: React.FC<SettingsPanelPanelProp> = ({ bookKey, onRegisterReset
               data-setting-id='settings.color.themeColor'
             />
           </div>
+
+          <UiAppearanceSection />
 
           <label
             data-setting-id='settings.color.invertImageInDarkMode'

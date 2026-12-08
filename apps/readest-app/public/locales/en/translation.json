@@ -155,5 +155,7 @@
   "Back {{count}} Seconds_one": "Back {{count}} Second",
   "Back {{count}} Seconds_other": "Back {{count}} Seconds",
   "Forward {{count}} Seconds_one": "Forward {{count}} Second",
-  "Forward {{count}} Seconds_other": "Forward {{count}} Seconds"
+  "Forward {{count}} Seconds_other": "Forward {{count}} Seconds",
+  "Detected {{count}} illustrated pages ready for Comic Mode._one": "Detected {{count}} illustrated page ready for Comic Mode.",
+  "Detected {{count}} illustrated pages ready for Comic Mode._other": "Detected {{count}} illustrated pages ready for Comic Mode."
 }

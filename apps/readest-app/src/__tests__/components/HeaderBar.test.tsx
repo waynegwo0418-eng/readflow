@@ -48,7 +48,9 @@ vi.mock('@/store/readerStore', () => ({
     bookKeys: ['book-1'],
     hoveredBookKey: 'book-1',
     getView: () => null,
-    getViewSettings: () => ({ enableAnnotationQuickActions }),
+    getViewSettings: () => ({ enableAnnotationQuickActions, scrolled: true }),
+    getViewState: () => ({}),
+    setViewSettings: vi.fn(),
     setHoveredBookKey,
   }),
 }));
@@ -131,13 +133,13 @@ afterEach(() => {
   enableAnnotationQuickActions = false;
 });
 
-it('starts Instant Draw directly from the toolbar when Quick Actions are disabled', () => {
+it('starts Auto Scroll directly from the toolbar when Quick Actions are disabled', () => {
   setViewport(834, 1194);
   const dispatch = vi.spyOn(eventDispatcher, 'dispatch');
   try {
     renderHeader();
-    fireEvent.click(screen.getByRole('button', { name: 'Instant Draw' }));
-    expect(dispatch).toHaveBeenCalledWith('handwriting', { action: 'toggle', bookKey: 'book-1' });
+    fireEvent.click(screen.getByRole('button', { name: 'Auto Scroll' }));
+    expect(dispatch).toHaveBeenCalledWith('autoscroll-toggle', { bookKey: 'book-1' });
   } finally {
     dispatch.mockRestore();
   }
@@ -149,13 +151,13 @@ describe('HeaderBar button order (#8044)', () => {
       (el) => el.getAttribute('data-dropdown') ?? el.getAttribute('aria-label') ?? el.textContent,
     );
 
-  it('puts Instant Draw next to the Quick Action button and Translate next to Notebook', () => {
+  it('puts Auto Scroll next to the Quick Action button and Translate next to Notebook', () => {
     enableAnnotationQuickActions = true;
     setViewport(834, 1194);
     const { container } = renderHeader();
 
     expect(controls(container.querySelector('.header-tools-start')).slice(-2)).toEqual([
-      'Instant Draw',
+      'Auto Scroll',
       'Enable Quick Action on Selection',
     ]);
     expect(controls(container.querySelector('.header-tools-end'))).toEqual([

@@ -3,6 +3,8 @@ import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { MdCheckCircle, MdCheckCircleOutline, MdFolder, MdRotateRight } from 'react-icons/md';
 import type { Book, BooksGroup } from '@/types/book';
 import { useTranslation } from '@/hooks/useTranslation';
+import { useEnv } from '@/context/EnvContext';
+import { startBookHeroTransition } from '@/utils/bookOpenTransition';
 import { useSettingsStore } from '@/store/settingsStore';
 import { getProgressPercentage } from '../utils/libraryUtils';
 import {
@@ -45,6 +47,7 @@ export const BookshelfSpine: React.FC<BookshelfSpineProps> = ({
   onToggleSelection,
 }) => {
   const _ = useTranslation();
+  const { appService } = useEnv();
   const { settings } = useSettingsStore();
   const isEink = !!settings.globalViewSettings?.isEink;
   const [poseOverrides, setPoseOverrides] = useState<Record<string, SpinePose>>(() =>
@@ -96,12 +99,18 @@ export const BookshelfSpine: React.FC<BookshelfSpineProps> = ({
     [items, poseOverrides, shelfWidth],
   );
 
-  const handleOpen = (item: Book | BooksGroup) => {
+  const handleOpen = (item: Book | BooksGroup, sourceEl?: HTMLElement | null) => {
     if (isSelectMode) {
       onToggleSelection?.(getItemId(item), 'books' in item ? item : undefined);
       return;
     }
     if ('hash' in item) {
+      startBookHeroTransition({
+        bookHash: item.hash,
+        title: item.title,
+        sourceEl,
+        skipForNewWindow: !!(appService?.hasWindow && settings.openBookInNewWindow),
+      });
       onOpenBook?.(item);
     } else {
       onOpenGroup?.(item);
@@ -196,7 +205,7 @@ export const BookshelfSpine: React.FC<BookshelfSpineProps> = ({
                         longPressRef.current.fired = false;
                         return;
                       }
-                      handleOpen(item);
+                      handleOpen(item, e.currentTarget);
                     }}
                     onContextMenu={(e) => {
                       e.preventDefault();
