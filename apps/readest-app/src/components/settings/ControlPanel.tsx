@@ -100,6 +100,7 @@ const ControlPanel: React.FC<SettingsPanelPanelProp> = ({ bookKey, onRegisterRes
   const [autohideCursor, setAutohideCursor] = useState(settings.autohideCursor);
   const [gamepadEnabled, setGamepadEnabled] = useState(settings.gamepadEnabled);
   const [showTTSButton, setShowTTSButton] = useState(!!settings.showTTSButton);
+  const [hapticsEnabled, setHapticsEnabled] = useState(settings.hapticsEnabled ?? true);
   const [explorerThumbnails, setExplorerThumbnails] = useState(false);
   const [explorerThumbnailsBusy, setExplorerThumbnailsBusy] = useState(true);
   const [explorerThumbnailsError, setExplorerThumbnailsError] = useState(false);
@@ -456,6 +457,12 @@ const ControlPanel: React.FC<SettingsPanelPanelProp> = ({ bookKey, onRegisterRes
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [showTTSButton]);
+
+  useEffect(() => {
+    if (hapticsEnabled === (settings.hapticsEnabled ?? true)) return;
+    saveSysSettings(envConfig, 'hapticsEnabled', hapticsEnabled);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [hapticsEnabled]);
 
   useEffect(() => {
     if (reverseWheelPaging === settings.reverseWheelPaging) return;
@@ -865,6 +872,17 @@ const ControlPanel: React.FC<SettingsPanelPanelProp> = ({ bookKey, onRegisterRes
           onChange={() => setShowTTSButton(!showTTSButton)}
           data-setting-id='settings.control.showTTSButton'
         />
+        {(appService?.hasHaptics || appService?.isMobile) && (
+          <SettingsSwitchRow
+            label={_('Haptic Feedback')}
+            description={_(
+              'Subtle tactile feedback for tabs, menus, and controls (disabled in E-Ink mode)',
+            )}
+            checked={hapticsEnabled}
+            onChange={() => setHapticsEnabled(!hapticsEnabled)}
+            data-setting-id='settings.control.hapticsEnabled'
+          />
+        )}
       </BoxedList>
 
       {appService?.isWindowsApp && (

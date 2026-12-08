@@ -789,4 +789,4 @@ export const StatsTab: React.FC<StatsTabProps> = ({
   );
 };
 
-export default StatsTab;
+export default React.memo(StatsTab);

@@ -2,6 +2,7 @@ import LibraryEmptyState from './LibraryEmptyState';
 import LibraryImportButton from './LibraryImportButton';
 import clsx from 'clsx';
 import { MdManageSearch } from 'react-icons/md';
+import { triggerHaptic } from '@/utils/haptics';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { PiPlus } from 'react-icons/pi';
@@ -1336,6 +1337,9 @@ const Bookshelf: React.FC<BookshelfProps> = ({
                   key={pill.id}
                   type='button'
                   onClick={() => {
+                    if (pill.id !== statusFilter) {
+                      triggerHaptic('selection', appService?.hasHaptics);
+                    }
                     setStatusFilter(pill.id);
                     if (isSelectMode) setSelectedBooks([]);
                   }}

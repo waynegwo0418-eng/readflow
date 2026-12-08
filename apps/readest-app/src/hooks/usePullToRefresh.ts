@@ -45,7 +45,7 @@ export const usePullToRefresh = (
 
     function handleTouchStart(startEvent: TouchEvent) {
       const el = ref.current;
-      if (!el || el.closest('[data-dragging="true"]')) return;
+      if (!el || el.offsetParent === null || el.closest('[data-dragging="true"]')) return;
 
       const atTop = el.scrollTop <= 0;
       const atBottom = el.scrollTop >= el.scrollHeight - el.clientHeight - 1;

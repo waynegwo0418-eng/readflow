@@ -341,6 +341,17 @@ const LibraryPageContent = ({ searchParams }: { searchParams: ReadonlyURLSearchP
     undefined,
   );
 
+  const [visitedTabs, setVisitedTabs] = useState<Set<MainTab>>(() => new Set([activeTab]));
+
+  useEffect(() => {
+    setVisitedTabs((prev) => {
+      if (prev.has(activeTab)) return prev;
+      const next = new Set(prev);
+      next.add(activeTab);
+      return next;
+    });
+  }, [activeTab]);
+
   useEffect(() => {
     if (hasExplicitLibraryUrlParams) {
       setActiveTab('library');
@@ -349,6 +360,12 @@ const LibraryPageContent = ({ searchParams }: { searchParams: ReadonlyURLSearchP
 
   const handleSelectMainTab = useCallback((tab: MainTab, statsSubView?: StatsSubView) => {
     setActiveTab(tab);
+    setVisitedTabs((prev) => {
+      if (prev.has(tab)) return prev;
+      const next = new Set(prev);
+      next.add(tab);
+      return next;
+    });
     setIsSelectMode(false);
     setIsSelectAll(false);
     setIsSelectNone(false);
@@ -558,7 +575,10 @@ const LibraryPageContent = ({ searchParams }: { searchParams: ReadonlyURLSearchP
     if (settings.alwaysOnTop) {
       tauriHandleSetAlwaysOnTop(settings.alwaysOnTop);
     }
-    doCheckAppUpdates();
+    const updateTimer = setTimeout(() => {
+      void doCheckAppUpdates();
+    }, 2000);
+    return () => clearTimeout(updateTimer);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [appService?.hasUpdater, settings]);
 
@@ -834,12 +854,17 @@ const LibraryPageContent = ({ searchParams }: { searchParams: ReadonlyURLSearchP
       // NativeBridgePlugin.swift); here we just sync Tauri's in-memory
       // scope set with the persisted intent.
       const externalRoots = settings.externalLibraryFolders ?? [];
-      if (externalRoots.length > 0 && appService.allowPathsInScopes) {
-        await appService.allowPathsInScopes(externalRoots, true);
-      }
+      const scopeTask =
+        externalRoots.length > 0 && appService.allowPathsInScopes
+          ? appService.allowPathsInScopes(externalRoots, true)
+          : Promise.resolve();
 
       // Reuse the library from the store when we return from the reader
-      let library = hasCachedLibrary ? libraryBooks : await appService.loadLibraryBooks();
+      const [, loadedLibrary] = await Promise.all([
+        scopeTask,
+        hasCachedLibrary ? Promise.resolve(libraryBooks) : appService.loadLibraryBooks(),
+      ]);
+      let library = loadedLibrary;
       try {
         library = await recoverBookshelfGroupChanges(envConfig, library);
       } catch (error) {
@@ -2050,7 +2075,10 @@ const LibraryPageContent = ({ searchParams }: { searchParams: ReadonlyURLSearchP
     loadingStats,
     statsFailed,
     refresh: refreshStatsAndMemories,
-  } = useLibraryStatsAndMemories(libraryBooks, showBookshelf && activeTab !== 'library');
+  } = useLibraryStatsAndMemories(
+    libraryBooks,
+    showBookshelf && (visitedTabs.has('home') || visitedTabs.has('stats')),
+  );
 
   const [isQuickSyncing, setIsQuickSyncing] = useState(false);
   const isFileSyncing = useFileSyncStore((s) => s.activeKind !== null);
@@ -2201,8 +2229,11 @@ const LibraryPageContent = ({ searchParams }: { searchParams: ReadonlyURLSearchP
       )}
     >
       <DropIndicator />
-      {activeTab === 'library' && (
-        <>
+      {visitedTabs.has('library') && (
+        <div
+          aria-hidden={activeTab !== 'library'}
+          className={clsx('flex min-h-0 flex-1 flex-col', activeTab !== 'library' && 'hidden')}
+        >
           <div
             className={clsx(
               'top-0 z-40 w-full',
@@ -2345,47 +2376,57 @@ const LibraryPageContent = ({ searchParams }: { searchParams: ReadonlyURLSearchP
               </div>
             </div>
           )}
-        </>
+        </div>
       )}
-      {activeTab === 'home' && showBookshelf && (
-        <HomeTab
-          books={libraryBooks}
-          daily={libraryStats?.daily ?? new Map()}
-          streaks={libraryStats?.streaks ?? { current: 0, longest: 0 }}
-          memories={readingMemories}
-          onOpenBook={(book, cfi) => void openBook(book, cfi)}
-          onShowBookDetails={handleShowDetailsBook}
-          onImportBooks={setImportMenuAnchor}
-          onOpenSearch={() => {
-            handleSelectMainTab('library');
-            setTimeout(() => {
-              document.querySelector<HTMLInputElement>('.search-input')?.focus();
-            }, 40);
-          }}
-          onOpenWebDAV={handleOpenWebDAVSettings}
-          onQuickSync={handleQuickHomeSync}
-          isSyncing={isQuickSyncing || isPullingLibrary || isSyncing || isFileSyncing}
-          onOpenSettings={() => setSettingsDialogOpen(true)}
-          onSwitchTab={(tab, sub) => handleSelectMainTab(tab, sub)}
-        />
+      {visitedTabs.has('home') && showBookshelf && (
+        <div
+          aria-hidden={activeTab !== 'home'}
+          className={clsx('flex min-h-0 flex-1 flex-col', activeTab !== 'home' && 'hidden')}
+        >
+          <HomeTab
+            books={libraryBooks}
+            daily={libraryStats?.daily ?? new Map()}
+            streaks={libraryStats?.streaks ?? { current: 0, longest: 0 }}
+            memories={readingMemories}
+            onOpenBook={(book, cfi) => void openBook(book, cfi)}
+            onShowBookDetails={handleShowDetailsBook}
+            onImportBooks={setImportMenuAnchor}
+            onOpenSearch={() => {
+              handleSelectMainTab('library');
+              setTimeout(() => {
+                document.querySelector<HTMLInputElement>('.search-input')?.focus();
+              }, 40);
+            }}
+            onOpenWebDAV={handleOpenWebDAVSettings}
+            onQuickSync={handleQuickHomeSync}
+            isSyncing={isQuickSyncing || isPullingLibrary || isSyncing || isFileSyncing}
+            onOpenSettings={() => setSettingsDialogOpen(true)}
+            onSwitchTab={(tab, sub) => handleSelectMainTab(tab, sub)}
+          />
+        </div>
       )}
-      {activeTab === 'stats' && showBookshelf && (
-        <StatsTab
-          books={libraryBooks}
-          stats={libraryStats}
-          sessions={journalSessions}
-          memories={readingMemories}
-          loadingStats={
-            loadingStats || isPullingLibrary || isSyncing || isQuickSyncing || isFileSyncing
-          }
-          statsFailed={statsFailed}
-          initialSubView={statsInitialSubView}
-          onSubViewConsumed={() => setStatsInitialSubView(undefined)}
-          onRefreshStats={refreshStatsAndMemories}
-          onSyncStats={handleQuickHomeSync}
-          onOpenBook={(book, cfi) => void openBook(book, cfi)}
-          onOpenSettings={() => setSettingsDialogOpen(true)}
-        />
+      {visitedTabs.has('stats') && showBookshelf && (
+        <div
+          aria-hidden={activeTab !== 'stats'}
+          className={clsx('flex min-h-0 flex-1 flex-col', activeTab !== 'stats' && 'hidden')}
+        >
+          <StatsTab
+            books={libraryBooks}
+            stats={libraryStats}
+            sessions={journalSessions}
+            memories={readingMemories}
+            loadingStats={
+              loadingStats || isPullingLibrary || isSyncing || isQuickSyncing || isFileSyncing
+            }
+            statsFailed={statsFailed}
+            initialSubView={statsInitialSubView}
+            onSubViewConsumed={() => setStatsInitialSubView(undefined)}
+            onRefreshStats={refreshStatsAndMemories}
+            onSyncStats={handleQuickHomeSync}
+            onOpenBook={(book, cfi) => void openBook(book, cfi)}
+            onOpenSettings={() => setSettingsDialogOpen(true)}
+          />
+        </div>
       )}
       {(loading || isSyncing || isPullingLibrary) && (
         <div

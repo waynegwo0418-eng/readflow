@@ -15,6 +15,7 @@ import { eventDispatcher } from '@/utils/event';
 import { isCfiInLocation, isLocationBookmarked } from '@/utils/cfi';
 import { nextBooknoteStamp } from '@/utils/booknoteStamp';
 import { useResponsiveSize } from '@/hooks/useResponsiveSize';
+import { triggerHaptic } from '@/utils/haptics';
 
 interface BookmarkTogglerProps {
   bookKey: string;
@@ -22,7 +23,7 @@ interface BookmarkTogglerProps {
 
 const BookmarkToggler: React.FC<BookmarkTogglerProps> = ({ bookKey }) => {
   const _ = useTranslation();
-  const { envConfig } = useEnv();
+  const { envConfig, appService } = useEnv();
   const { settings } = useSettingsStore();
   const getConfig = useBookDataStore((s) => s.getConfig);
   const saveConfig = useBookDataStore((s) => s.saveConfig);
@@ -49,6 +50,7 @@ const BookmarkToggler: React.FC<BookmarkTogglerProps> = ({ bookKey }) => {
     const { location: cfi, range } = progress;
     if (!cfi) return;
     const isBookmarked = getViewState(bookKey)?.ribbonVisible;
+    triggerHaptic('light', appService?.hasHaptics);
     if (!isBookmarked) {
       setIsBookmarked(true);
       const text = range?.startContainer.textContent?.slice(0, 128) || '';

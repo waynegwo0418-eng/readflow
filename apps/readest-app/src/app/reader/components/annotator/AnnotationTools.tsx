@@ -154,7 +154,7 @@ export const annotationToolQuickActions = annotationToolButtons.filter(
 // The quick actions to offer here: System Dictionary needs the OS's (#8016),
 // and Speak only appears when Read-Aloud (TTS) is enabled in Behavior settings.
 export const getOfferedQuickActions = () => {
-  const showTTSButton = !!useSettingsStore.getState().settings?.showTTSButton;
+  const showTTSButton = !!useSettingsStore.getState?.()?.settings?.showTTSButton;
   return annotationToolQuickActions.filter(
     (button) =>
       (button.type !== 'systemdictionary' || isSystemDictionarySupported()) &&

@@ -33,12 +33,39 @@ export interface LibraryStatsSnapshot {
   streaks: { current: number; longest: number };
 }
 
+interface StatsCacheEntry {
+  signature: string;
+  stats: LibraryStatsSnapshot;
+  sessions: JournalSession[];
+}
+
+let statsCache: StatsCacheEntry | null = null;
+
+const computeStatsSignature = (books: Book[], refreshTick: number): string => {
+  let count = 0;
+  let maxUpdated = 0;
+  for (const b of books) {
+    if (b.deletedAt) continue;
+    count += 1;
+    if (b.updatedAt > maxUpdated) maxUpdated = b.updatedAt;
+  }
+  return `${count}:${maxUpdated}:${refreshTick}`;
+};
+
+const scheduleIdleWork = (fn: () => void): (() => void) => {
+  if (typeof window !== 'undefined' && typeof window.requestIdleCallback === 'function') {
+    const id = window.requestIdleCallback(fn, { timeout: 180 });
+    return () => window.cancelIdleCallback(id);
+  }
+  const timer = setTimeout(fn, 60);
+  return () => clearTimeout(timer);
+};
+
 export function useLibraryStatsAndMemories(libraryBooks: Book[], active = true) {
   const { appService } = useEnv();
-  const { settings } = useSettingsStore();
 
-  const [stats, setStats] = useState<LibraryStatsSnapshot | null>(null);
-  const [sessions, setSessions] = useState<JournalSession[]>([]);
+  const [stats, setStats] = useState<LibraryStatsSnapshot | null>(() => statsCache?.stats ?? null);
+  const [sessions, setSessions] = useState<JournalSession[]>(() => statsCache?.sessions ?? []);
   const [memories, setMemories] = useState<ReadingMemoryItem[]>([]);
   const [loadingStats, setLoadingStats] = useState(false);
   const [loadingMemories, setLoadingMemories] = useState(false);
@@ -46,6 +73,7 @@ export function useLibraryStatsAndMemories(libraryBooks: Book[], active = true) 
   const [refreshTick, setRefreshTick] = useState(0);
 
   const refresh = useCallback(() => {
+    statsCache = null;
     invalidateReadingMemoryCache();
     setRefreshTick((t) => t + 1);
   }, []);
@@ -60,6 +88,15 @@ export function useLibraryStatsAndMemories(libraryBooks: Book[], active = true) 
 
   useEffect(() => {
     if (!appService || !active) return;
+    const signature = computeStatsSignature(libraryBooks, refreshTick);
+    if (statsCache && statsCache.signature === signature) {
+      setStats(statsCache.stats);
+      setSessions(statsCache.sessions);
+      setStatsFailed(false);
+      setLoadingStats(false);
+      return;
+    }
+
     let cancelled = false;
     setLoadingStats(true);
 
@@ -91,17 +128,19 @@ export function useLibraryStatsAndMemories(libraryBooks: Book[], active = true) 
         const daily = getDailySeconds(quarters);
         const streaks = getStreaks(daily);
         const mergedSessions = mergePageEventsToSessions(rawEvents);
+        const snapshot: LibraryStatsSnapshot = {
+          db,
+          daily,
+          totals,
+          bookStats,
+          speedQuarters: named.speedQuarters,
+          bookSpeeds: named.bookSpeeds,
+          streaks,
+        };
 
+        statsCache = { signature, stats: snapshot, sessions: mergedSessions };
         if (!cancelled) {
-          setStats({
-            db,
-            daily,
-            totals,
-            bookStats,
-            speedQuarters: named.speedQuarters,
-            bookSpeeds: named.bookSpeeds,
-            streaks,
-          });
+          setStats(snapshot);
           setSessions(mergedSessions);
           setStatsFailed(false);
         }
@@ -113,9 +152,12 @@ export function useLibraryStatsAndMemories(libraryBooks: Book[], active = true) 
       }
     };
 
-    void loadStats();
+    const cancelIdle = scheduleIdleWork(() => {
+      if (!cancelled) void loadStats();
+    });
     return () => {
       cancelled = true;
+      cancelIdle();
     };
   }, [appService, active, libraryBooks, refreshTick]);
 
@@ -124,21 +166,26 @@ export function useLibraryStatsAndMemories(libraryBooks: Book[], active = true) 
     let cancelled = false;
     setLoadingMemories(true);
 
-    void loadAllReadingMemories(appService, libraryBooks, settings)
-      .then((items) => {
-        if (!cancelled) setMemories(items);
-      })
-      .catch((err) => {
-        console.warn('Failed to load reading memories:', err);
-      })
-      .finally(() => {
-        if (!cancelled) setLoadingMemories(false);
-      });
+    const cancelIdle = scheduleIdleWork(() => {
+      if (cancelled) return;
+      const currentSettings = useSettingsStore.getState().settings;
+      void loadAllReadingMemories(appService, libraryBooks, currentSettings)
+        .then((items) => {
+          if (!cancelled) setMemories(items);
+        })
+        .catch((err) => {
+          console.warn('Failed to load reading memories:', err);
+        })
+        .finally(() => {
+          if (!cancelled) setLoadingMemories(false);
+        });
+    });
 
     return () => {
       cancelled = true;
+      cancelIdle();
     };
-  }, [appService, active, libraryBooks, settings, refreshTick]);
+  }, [appService, active, libraryBooks, refreshTick]);
 
   return {
     stats,

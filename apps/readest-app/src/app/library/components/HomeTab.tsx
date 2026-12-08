@@ -35,6 +35,7 @@ import {
   shouldOpenRecentBookOnRelease,
 } from '../utils/homePullToResume';
 import { getProgressPercentage } from '../utils/libraryUtils';
+import { triggerHaptic } from '@/utils/haptics';
 import ReadingGoalSheet from './ReadingGoalSheet';
 
 interface HomeTabProps {
@@ -99,6 +100,7 @@ export const HomeTab: React.FC<HomeTabProps> = ({
   const windowButtonVisible = appService?.hasWindowBar && !isTrafficLightVisible;
   const touchStartRef = useRef<{ x: number; y: number } | null>(null);
   const pullAxisRef = useRef<'none' | 'x' | 'y'>('none');
+  const pullThresholdCrossedRef = useRef(false);
   const [pullOffsetPx, setPullOffsetPx] = useState(0);
 
   const activeBooks = useMemo(() => books.filter((b) => !b.deletedAt), [books]);
@@ -156,6 +158,7 @@ export const HomeTab: React.FC<HomeTabProps> = ({
     if (!canPullToResume || e.touches.length !== 1) return;
     const scroller = scrollContainerRef.current;
     pullAxisRef.current = 'none';
+    pullThresholdCrossedRef.current = false;
     if (scroller && scroller.scrollTop <= 1) {
       touchStartRef.current = { x: e.touches[0]!.clientX, y: e.touches[0]!.clientY };
     } else {
@@ -185,8 +188,16 @@ export const HomeTab: React.FC<HomeTabProps> = ({
       }
     }
     if (deltaY > 4) {
-      setPullOffsetPx(applyPullToResumeDamping(deltaY));
+      const damped = applyPullToResumeDamping(deltaY);
+      setPullOffsetPx(damped);
+      if (damped >= PULL_TO_RESUME_THRESHOLD_PX && !pullThresholdCrossedRef.current) {
+        pullThresholdCrossedRef.current = true;
+        triggerHaptic('medium', appService?.hasHaptics);
+      } else if (damped < PULL_TO_RESUME_THRESHOLD_PX * 0.8) {
+        pullThresholdCrossedRef.current = false;
+      }
     } else if (pullOffsetPx !== 0) {
+      pullThresholdCrossedRef.current = false;
       setPullOffsetPx(0);
     }
   };
@@ -196,6 +207,7 @@ export const HomeTab: React.FC<HomeTabProps> = ({
     const released = pullOffsetPx;
     touchStartRef.current = null;
     pullAxisRef.current = 'none';
+    pullThresholdCrossedRef.current = false;
     setPullOffsetPx(0);
     if (shouldOpenRecentBookOnRelease(released, PULL_TO_RESUME_THRESHOLD_PX) && lastReadBook) {
       onOpenBook(lastReadBook);
@@ -767,4 +779,4 @@ export const HomeTab: React.FC<HomeTabProps> = ({
   );
 };
 
-export default HomeTab;
+export default React.memo(HomeTab);
