@@ -365,7 +365,10 @@ export const HomeTab: React.FC<HomeTabProps> = ({
                 <div className='relative flex items-center gap-4 sm:gap-5'>
                   <button
                     type='button'
-                    onClick={() => onOpenBook(lastReadBook)}
+                    onClick={() => {
+                      triggerHaptic('light', appService?.hasHaptics);
+                      onOpenBook(lastReadBook);
+                    }}
                     className='aspect-28/41 w-24 shrink-0 overflow-hidden rounded-xl shadow-md transition-transform active:scale-97 sm:w-28'
                   >
                     <BookCover
@@ -406,7 +409,10 @@ export const HomeTab: React.FC<HomeTabProps> = ({
                     <div className='mt-3.5 flex items-center gap-2'>
                       <button
                         type='button'
-                        onClick={() => onOpenBook(lastReadBook)}
+                        onClick={() => {
+                          triggerHaptic('light', appService?.hasHaptics);
+                          onOpenBook(lastReadBook);
+                        }}
                         className='btn btn-primary btn-sm rounded-full px-4 font-semibold shadow-xs'
                       >
                         <MdMenuBook className='h-4 w-4' />

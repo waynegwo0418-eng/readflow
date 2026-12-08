@@ -1,6 +1,7 @@
 import clsx from 'clsx';
 import React from 'react';
 import { MdChevronRight } from 'react-icons/md';
+import { triggerHaptic } from '@/utils/haptics';
 import SettingLabel from './SettingLabel';
 
 interface NavigationRowProps {
@@ -41,7 +42,11 @@ const NavigationRow: React.FC<NavigationRowProps> = ({
   return (
     <button
       type='button'
-      onClick={onClick}
+      onClick={() => {
+        if (disabled) return;
+        triggerHaptic('selection');
+        onClick();
+      }}
       disabled={disabled}
       data-setting-id={dataSettingId}
       className={clsx(

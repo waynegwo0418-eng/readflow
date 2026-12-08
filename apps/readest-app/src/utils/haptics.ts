@@ -12,6 +12,11 @@ export type HapticKind =
 
 const HAPTIC_DEBOUNCE_MS = 35;
 let lastHapticAt = 0;
+let runtimeHasHaptics = false;
+
+export function setRuntimeHapticsSupport(supported: boolean): void {
+  runtimeHasHaptics = supported;
+}
 
 export function resetHapticDebounceForTest(): void {
   lastHapticAt = 0;
@@ -23,7 +28,8 @@ export function resetHapticDebounceForTest(): void {
  * and non-E-Ink mode.
  */
 export function isHapticsAllowed(hasHaptics?: boolean): boolean {
-  if (!hasHaptics) return false;
+  const supported = hasHaptics ?? runtimeHasHaptics;
+  if (!supported) return false;
   const settings = useSettingsStore.getState?.()?.settings;
   if (settings?.hapticsEnabled === false) return false;
   if (settings?.globalViewSettings?.isEink) return false;

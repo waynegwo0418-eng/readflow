@@ -22,7 +22,12 @@ vi.mock('@/store/settingsStore', () => ({
   },
 }));
 
-import { isHapticsAllowed, resetHapticDebounceForTest, triggerHaptic } from '@/utils/haptics';
+import {
+  isHapticsAllowed,
+  resetHapticDebounceForTest,
+  setRuntimeHapticsSupport,
+  triggerHaptic,
+} from '@/utils/haptics';
 
 describe('context-aware haptics utility', () => {
   beforeEach(() => {
@@ -30,11 +35,27 @@ describe('context-aware haptics utility', () => {
     vi.useFakeTimers();
     vi.setSystemTime(1000);
     resetHapticDebounceForTest();
+    setRuntimeHapticsSupport(false);
     mocks.settings = { hapticsEnabled: true, globalViewSettings: { isEink: false } };
   });
 
   afterEach(() => {
+    setRuntimeHapticsSupport(false);
     vi.useRealTimers();
+  });
+
+  it('uses runtime haptic capability fallback when hasHaptics is omitted', () => {
+    expect(isHapticsAllowed()).toBe(false);
+    triggerHaptic('selection');
+    expect(mocks.selectionFeedback).not.toHaveBeenCalled();
+
+    setRuntimeHapticsSupport(true);
+    expect(isHapticsAllowed()).toBe(true);
+    triggerHaptic('selection');
+    expect(mocks.selectionFeedback).toHaveBeenCalledTimes(1);
+
+    setRuntimeHapticsSupport(false);
+    expect(isHapticsAllowed()).toBe(false);
   });
 
   it('disables haptics when hardware is absent, user setting is off, or E-Ink mode is active', () => {

@@ -131,6 +131,27 @@ const devHmrPatchScript = `(${patchTauriHmrWebSocket.toString()})(${JSON.stringi
 // consumers fall back to `NEXT_PUBLIC_*` envs baked at build time on Tauri.
 const shouldInjectRuntimeConfig = process.env['NEXT_PUBLIC_APP_PLATFORM'] === 'web';
 
+const themePreHydrationScript = `(() => {
+  try {
+    var isReader = typeof location !== 'undefined' && location.pathname.indexOf('/reader') === 0;
+    var mode = (isReader
+      ? localStorage.getItem('themeMode')
+      : (localStorage.getItem('libraryThemeMode') || localStorage.getItem('themeMode'))) || 'auto';
+    var color = (isReader
+      ? localStorage.getItem('themeColor')
+      : (localStorage.getItem('libraryThemeColor') || localStorage.getItem('themeColor'))) || 'default';
+    var isDark = mode === 'dark'
+      ? true
+      : mode === 'light'
+        ? false
+        : mode === 'ambient'
+          ? localStorage.getItem('ambientIsDarkMode') === 'true'
+          : !!(window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches);
+    document.documentElement.setAttribute('data-theme', color + '-' + (isDark ? 'dark' : 'light'));
+    document.documentElement.style.colorScheme = isDark ? 'dark' : 'light';
+  } catch (_) {}
+})();`;
+
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   // Browser extensions can inject attributes on <html> before React hydrates it.
   return (
@@ -140,6 +161,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
       className={process.env['NEXT_PUBLIC_APP_PLATFORM'] === 'tauri' ? 'edge-to-edge' : ''}
     >
       <head>
+        <script dangerouslySetInnerHTML={{ __html: themePreHydrationScript }} />
         {shouldInjectRuntimeConfig ? (
           <>
             <meta name='theme-color' content='#ffffff' />

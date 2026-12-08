@@ -9,10 +9,19 @@ const h = vi.hoisted(() => ({
     h.hoveredBookKey = next;
   }),
   triggerHaptic: vi.fn(),
+  isMobile: true,
+  isMobileApp: true,
 }));
 
 vi.mock('@/context/EnvContext', () => ({
-  useEnv: () => ({ appService: { hasSafeAreaInset: true, hasHaptics: true } }),
+  useEnv: () => ({
+    appService: {
+      hasSafeAreaInset: true,
+      hasHaptics: true,
+      isMobile: h.isMobile,
+      isMobileApp: h.isMobileApp,
+    },
+  }),
 }));
 vi.mock('@/hooks/useTranslation', () => ({
   useTranslation: () => (s: string) => s,
@@ -49,11 +58,13 @@ const renderPill = (overrides: Partial<React.ComponentProps<typeof AutoScrollCon
     />,
   );
 
-describe('AutoScrollControl mobile UX overhaul', () => {
+describe('AutoScrollControl mobile & desktop UX', () => {
   beforeEach(() => {
     vi.clearAllMocks();
     vi.useFakeTimers();
     h.hoveredBookKey = '';
+    h.isMobile = true;
+    h.isMobileApp = true;
   });
 
   afterEach(() => {
@@ -61,7 +72,7 @@ describe('AutoScrollControl mobile UX overhaul', () => {
     vi.useRealTimers();
   });
 
-  it('does not let synthetic touch pointerenter lock hover open past the auto-hide timer', () => {
+  it('shows initially for 3s, ignores touch hover locks, and does not wake on mousemove', () => {
     const { container } = renderPill();
     const wrapper = container.firstElementChild as HTMLElement;
     expect(wrapper.className).toContain('opacity-100');
@@ -69,62 +80,121 @@ describe('AutoScrollControl mobile UX overhaul', () => {
     // Touch synthetic pointerenter must be ignored (only pointerType === 'mouse' locks hover).
     fireEvent.pointerEnter(wrapper, { pointerType: 'touch' });
     act(() => {
-      vi.advanceTimersByTime(3600);
+      vi.advanceTimersByTime(2500);
+    });
+    expect(wrapper.className).toContain('opacity-100');
+
+    act(() => {
+      vi.advanceTimersByTime(600);
     });
     expect(wrapper.className).toContain('opacity-0');
     expect(wrapper.className).toContain('pointer-events-none');
+
+    // Global mousemove must NOT wake the hidden pill.
+    act(() => {
+      window.dispatchEvent(new MouseEvent('mousemove'));
+      vi.advanceTimersByTime(200);
+    });
+    expect(wrapper.className).toContain('opacity-0');
   });
 
-  it('resets the 3s hide timer when adjusting speed while scrolling', () => {
+  it('resets to a 2s soft fade-out when interacting with the pill', () => {
     const onAdjustSpeed = vi.fn();
     const { container } = renderPill({ onAdjustSpeed });
     const wrapper = container.firstElementChild as HTMLElement;
 
     act(() => {
-      vi.advanceTimersByTime(3000);
+      vi.advanceTimersByTime(2500);
     });
     expect(wrapper.className).toContain('opacity-100');
 
     fireEvent.click(screen.getByRole('button', { name: 'Faster' }));
     expect(onAdjustSpeed).toHaveBeenCalledWith(1);
 
-    // 2500ms after click -> still visible because hide timer reset to 3000ms.
+    // 1500ms after click -> still visible because hide timer reset to 2000ms.
     act(() => {
-      vi.advanceTimersByTime(2500);
+      vi.advanceTimersByTime(1500);
     });
     expect(wrapper.className).toContain('opacity-100');
 
-    // 600ms more -> hides cleanly.
+    // 600ms more -> fades out cleanly after 2s.
     act(() => {
       vi.advanceTimersByTime(600);
     });
     expect(wrapper.className).toContain('opacity-0');
   });
 
-  it('provides a Show Toolbars button and reveals a clickable sleep micro-badge when hidden', () => {
-    const { container } = renderPill({
+  it('reveals pill when paused, hides 2s after resuming, and never renders sleep micro-badge', () => {
+    const { container, rerender } = renderPill({
+      paused: false,
       sleepTimerMinutes: 15,
       remainingSleepSeconds: 125,
     });
     const wrapper = container.firstElementChild as HTMLElement;
 
-    // Auto-hide reveals the clickable sleep micro-badge
     act(() => {
-      vi.advanceTimersByTime(3600);
+      vi.advanceTimersByTime(3100);
     });
     expect(wrapper.className).toContain('opacity-0');
-
-    const badge = container.querySelector('[data-autoscroll-sleep-badge="true"]') as HTMLElement;
-    expect(badge).not.toBeNull();
-    expect(badge.textContent).toContain('02:05');
-
-    // Tapping badge wakes the full control pill
-    fireEvent.click(badge);
-    expect(wrapper.className).toContain('opacity-100');
     expect(container.querySelector('[data-autoscroll-sleep-badge="true"]')).toBeNull();
 
-    // Tapping Show Toolbars calls setHoveredBookKey('book-1')
-    fireEvent.click(screen.getByRole('button', { name: 'Show Toolbars' }));
+    // User pauses -> pill pops open and stays visible while paused.
+    rerender(
+      <AutoScrollControl
+        bookKey='book-1'
+        paused={true}
+        speed={100}
+        sleepTimerMinutes={15}
+        remainingSleepSeconds={125}
+        onCycleSleepTimer={vi.fn()}
+        onTogglePause={vi.fn()}
+        onAdjustSpeed={vi.fn()}
+        onStop={vi.fn()}
+        gridInsets={{ top: 0, right: 0, bottom: 24, left: 0 }}
+      />,
+    );
+    expect(wrapper.className).toContain('opacity-100');
+
+    act(() => {
+      vi.advanceTimersByTime(5000);
+    });
+    expect(wrapper.className).toContain('opacity-100');
+
+    // Resuming fades out gently after 2s.
+    rerender(
+      <AutoScrollControl
+        bookKey='book-1'
+        paused={false}
+        speed={100}
+        sleepTimerMinutes={15}
+        remainingSleepSeconds={125}
+        onCycleSleepTimer={vi.fn()}
+        onTogglePause={vi.fn()}
+        onAdjustSpeed={vi.fn()}
+        onStop={vi.fn()}
+        gridInsets={{ top: 0, right: 0, bottom: 24, left: 0 }}
+      />,
+    );
+    act(() => {
+      vi.advanceTimersByTime(1500);
+    });
+    expect(wrapper.className).toContain('opacity-100');
+    act(() => {
+      vi.advanceTimersByTime(600);
+    });
+    expect(wrapper.className).toContain('opacity-0');
+  });
+
+  it('shows the Show Toolbars button only on mobile devices', () => {
+    const { unmount } = renderPill();
+    const mobileBtn = screen.getByRole('button', { name: 'Show Toolbars' });
+    fireEvent.click(mobileBtn);
     expect(h.setHoveredBookKey).toHaveBeenCalledWith('book-1');
+    unmount();
+
+    h.isMobile = false;
+    h.isMobileApp = false;
+    renderPill();
+    expect(screen.queryByRole('button', { name: 'Show Toolbars' })).toBeNull();
   });
 });

@@ -25,7 +25,7 @@ import {
 import { SortableContext, useSortable, type SortingStrategy } from '@dnd-kit/sortable';
 import { CSS as DndCSS } from '@dnd-kit/utilities';
 import { MdArrowUpward } from 'react-icons/md';
-import { impactFeedback } from '@tauri-apps/plugin-haptics';
+import { triggerHaptic } from '@/utils/haptics';
 import BookCover from '@/components/BookCover';
 import { useTranslation } from '@/hooks/useTranslation';
 import { useEnv } from '@/context/EnvContext';
@@ -273,7 +273,7 @@ export const BookshelfDragDrop = ({
     showIntent({ id, mode: 'group-pending' });
     timer.current = setTimeout(() => {
       showIntent({ id, mode: 'group' });
-      if (appService?.hasHaptics) void impactFeedback('light');
+      triggerHaptic('light', appService?.hasHaptics);
     }, 450);
   };
   const move = (shelf: BookshelfDefinition, item: Book | BooksGroup, step: number) => {
@@ -351,7 +351,7 @@ export const BookshelfDragDrop = ({
           `[data-bookshelf-drag-id="${CSS.escape(String(event.active.id))}"]`,
         );
         setActive({ ...data, cover: measureCover(cell) });
-        if (appService?.hasHaptics) void impactFeedback('medium');
+        triggerHaptic('medium', appService?.hasHaptics);
       }}
       onDragMove={updateIntent}
       onDragOver={updateIntent}

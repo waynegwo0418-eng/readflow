@@ -3,6 +3,7 @@ import { useRef } from 'react';
 import { impactFeedback } from '@tauri-apps/plugin-haptics';
 import { useEnv } from '@/context/EnvContext';
 import { useDrag } from '@/hooks/useDrag';
+import { isHapticsAllowed } from '@/utils/haptics';
 
 const VELOCITY_THRESHOLD = 0.5;
 
@@ -56,7 +57,7 @@ export const useSwipeToDismiss = (
       overlay.style.transition = `opacity ${transitionDuration}s ease-out`;
       overlay.style.opacity = '0';
       setTimeout(() => onDismiss(), 300);
-      if (appService?.hasHaptics) {
+      if (appService?.hasHaptics && isHapticsAllowed(true)) {
         impactFeedback('light');
       }
     } else {

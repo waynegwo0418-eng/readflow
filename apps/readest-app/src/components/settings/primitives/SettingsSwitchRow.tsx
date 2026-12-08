@@ -1,7 +1,6 @@
 import React from 'react';
 import SettingsRow from './SettingsRow';
 import { Toggle } from '@/components/primitives/toggle';
-import { useEnv } from '@/context/EnvContext';
 import { triggerHaptic } from '@/utils/haptics';
 
 interface SettingsSwitchRowProps {
@@ -32,12 +31,6 @@ const SettingsSwitchRow: React.FC<SettingsSwitchRowProps> = ({
   disabled,
   'data-setting-id': dataSettingId,
 }) => {
-  let hasHaptics: boolean | undefined;
-  try {
-    hasHaptics = useEnv()?.appService?.hasHaptics;
-  } catch {
-    hasHaptics = undefined;
-  }
   return (
     <SettingsRow
       asLabel
@@ -50,7 +43,7 @@ const SettingsSwitchRow: React.FC<SettingsSwitchRowProps> = ({
         checked={checked}
         disabled={disabled}
         onChange={() => {
-          triggerHaptic('selection', hasHaptics);
+          triggerHaptic('selection');
           onChange();
         }}
       />

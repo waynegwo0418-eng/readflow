@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
-import { impactFeedback } from '@tauri-apps/plugin-haptics';
+import { triggerHaptic } from '@/utils/haptics';
 import { useEnv } from '@/context/EnvContext';
 import { useAuth } from '@/context/AuthContext';
 import { useTranslation } from '@/hooks/useTranslation';
@@ -117,12 +117,7 @@ const LocalSendManager: React.FC = () => {
   );
 
   const haptic = useCallback(() => {
-    if (!appService?.hasHaptics) return;
-    try {
-      void impactFeedback('medium').catch(() => {});
-    } catch {
-      /* haptics are best-effort */
-    }
+    triggerHaptic('medium', appService?.hasHaptics);
   }, [appService]);
 
   const defaultAlias = useCallback(async (): Promise<string> => {

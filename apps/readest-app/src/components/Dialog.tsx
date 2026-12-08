@@ -11,6 +11,7 @@ import { useDeviceControlStore } from '@/store/deviceStore';
 import { useResponsiveSize } from '@/hooks/useResponsiveSize';
 import { impactFeedback } from '@tauri-apps/plugin-haptics';
 import { eventDispatcher } from '@/utils/event';
+import { isHapticsAllowed } from '@/utils/haptics';
 import { getHorizontalInsetStyle } from '@/utils/insets';
 import { Overlay } from './Overlay';
 
@@ -372,7 +373,7 @@ const Dialog: React.FC<DialogProps> = ({
       overlay.style.transition = `opacity ${transitionDuration}s ease-out`;
       overlay.style.opacity = '0';
       onClose();
-      if (appService?.hasHaptics) {
+      if (appService?.hasHaptics && isHapticsAllowed(true)) {
         impactFeedback('light');
       }
       setTimeout(() => {
