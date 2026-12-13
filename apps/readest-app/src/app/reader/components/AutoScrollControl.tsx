@@ -187,10 +187,10 @@ const AutoScrollControl: React.FC<AutoScrollControlProps> = ({
         data-autoscroll-pill='true'
         className={clsx(
           'text-base-content flex items-center gap-1 rounded-full px-3 py-1.5',
-          'not-eink:bg-base-300 eink-bordered',
+          isMobile ? 'not-eink:bg-base-300/95 eink-bordered' : 'not-eink:bg-base-300 eink-bordered',
           'not-eink:border-base-content/10 not-eink:border',
           'shadow-xs',
-          isVisible && 'backdrop-blur-md',
+          !isMobile && isVisible && 'backdrop-blur-md',
         )}
       >
         <button

@@ -18,9 +18,10 @@ export const AUTOSCROLL_MAX_VELOCITY = 4000;
 
 interface AutoscrollerOptions {
   scrollBy: (delta: number) => void;
-  // Continuous single-channel float scroll for fractional-scroll mobile WebViews
-  // (avoids integer scrollTop vs transform sawtooth phase desync).
+  // Continuous per-frame delta callback: forwards exact floating-point CSS pixel
+  // steps while handling VSync clock locking and frame-time jitter smoothing.
   onContinuousScroll?: (delta: number) => void;
+  onFrameDelta?: (delta: number) => void;
   // Smooth rAF delta jitter using an exponential moving average (for mobile).
   smoothDt?: boolean;
   // Called every frame with the remainder still carried between whole-pixel
@@ -205,6 +206,13 @@ export class PacedScroller {
     if (!this.#active || this.#paused) return;
     if (!this.#syncedClock) {
       this.#syncedClock = true;
+      // On live mobile rAF, lock the first VSync callback timestamp instead of
+      // subtracting an earlier performance.now() call from the previous frame.
+      if (this.#opts.onFrameDelta) {
+        this.#lastTime = time;
+        this.#frameId = (this.#opts.raf ?? requestAnimationFrame)((t) => this.#tick(t));
+        return;
+      }
       if (time < this.#lastTime - 50 || time - this.#lastTime > 1000) {
         this.#lastTime = time;
       }
@@ -213,17 +221,26 @@ export class PacedScroller {
     this.#lastTime = time;
     let dt = rawDt;
     if (this.#opts.smoothDt && rawDt > 0) {
-      if (this.#smoothedDt === null || rawDt > 50) {
-        this.#smoothedDt = rawDt;
+      if (this.#opts.onFrameDelta) {
+        if (this.#smoothedDt === null || rawDt > 55) {
+          this.#smoothedDt = rawDt;
+        } else {
+          this.#smoothedDt = this.#smoothedDt * 0.85 + rawDt * 0.15;
+        }
       } else {
-        this.#smoothedDt = this.#smoothedDt * 0.7 + rawDt * 0.3;
+        if (this.#smoothedDt === null || rawDt > 50) {
+          this.#smoothedDt = rawDt;
+        } else {
+          this.#smoothedDt = this.#smoothedDt * 0.7 + rawDt * 0.3;
+        }
       }
       dt = this.#smoothedDt;
     }
     const exactDelta = this.#velocity * (dt / 1000);
-    if (this.#opts.onContinuousScroll) {
+    const frameCb = this.#opts.onFrameDelta ?? this.#opts.onContinuousScroll;
+    if (frameCb) {
       if (exactDelta !== 0) {
-        this.#opts.onContinuousScroll(exactDelta);
+        frameCb(exactDelta);
         if (!this.#active || this.#paused) return;
       }
       this.#frameId = (this.#opts.raf ?? requestAnimationFrame)((t) => this.#tick(t));

@@ -133,7 +133,6 @@ interface TurnRenderer {
   animateSettle?(options: PageSlideSettleOptions): Animation | null;
   /** Cancel active work and release prepared surfaces, captures, and animation resources. */
   dispose(): void;
-  clear?(): void;
 }
 
 interface DragSession {
@@ -215,10 +214,6 @@ const waitForPaint = () =>
   new Promise<void>((resolve) => {
     requestAnimationFrame(() => requestAnimationFrame(() => resolve()));
   });
-const waitForNextFrame = () =>
-  typeof requestAnimationFrame === 'function'
-    ? new Promise<void>((resolve) => requestAnimationFrame(() => resolve()))
-    : Promise.resolve();
 // A programmatic two-column turn gives the incoming column this long to
 // arrive before the leaf's back would show; a slow capture must not stall it.
 const INCOMING_WAIT_MS = 120;
@@ -477,10 +472,6 @@ export class CapturedPageTurn {
             ]);
           }
           await this.#playTo(active, 1);
-          if (active.style === 'wave') {
-            this.#draw(active, 1);
-            await waitForNextFrame();
-          }
           await this.#commitDeferredNavigation(active);
           return true;
         } finally {
@@ -633,10 +624,6 @@ export class CapturedPageTurn {
         this.#applyDragSession(active, session);
         if (commit) {
           await this.#playTo(active, 1, releaseVelocity);
-          if (active.style === 'wave') {
-            this.#draw(active, 1);
-            await waitForNextFrame();
-          }
           await this.#commitDeferredNavigation(active);
         } else {
           await this.#playTo(active, 0, releaseVelocity);
@@ -855,10 +842,6 @@ export class CapturedPageTurn {
     const { overlay, renderer } = surface;
     this.#positionOverlay(overlay, hostElement, captureRect);
     overlay.dataset['capturedTurnPrepared'] = 'false';
-    if (style === 'wave') {
-      overlay.style.visibility = 'visible';
-      surfaceAlreadyPainted = false;
-    }
     overlay.style.opacity = '1';
 
     const active: ActiveTurn = {
@@ -937,12 +920,6 @@ export class CapturedPageTurn {
       }
       await this.#host.navigate(forward);
       if (this.#disposed || this.#active !== active) return null;
-      if (style === 'wave') {
-        // Ensure the newly turned live page underneath completes a frame before
-        // the wave edge begins sweeping over it.
-        await waitForNextFrame();
-        if (this.#disposed || this.#active !== active) return null;
-      }
       if (active.waitingForReturning) {
         try {
           await this.#captureReturning(active, captureRect);
@@ -1280,13 +1257,11 @@ export class CapturedPageTurn {
               }));
     overlay.setAttribute('aria-hidden', 'true');
     overlay.dataset['capturedTurnPrepared'] = String(preMount);
-    const keepHiddenWarm = preMount && style === 'wave';
     Object.assign(overlay.style, {
       position: 'absolute',
       pointerEvents: 'none',
       zIndex: '50',
-      visibility: keepHiddenWarm ? 'hidden' : 'visible',
-      opacity: keepHiddenWarm ? '0' : preMount ? PREPARED_SURFACE_WARM_OPACITY : '1',
+      opacity: preMount ? PREPARED_SURFACE_WARM_OPACITY : '1',
       overflow: 'hidden',
       transform: 'translateZ(0)',
       willChange: 'opacity',
@@ -1639,7 +1614,6 @@ export class CapturedPageTurn {
       !active.incoming &&
       active.renderer.isUsable?.() !== false
     ) {
-      if (active.style === 'wave') active.renderer.clear?.();
       if (recycledCurl) this.#disposeSurface(recycledCurl.surface);
       recycledCurl = { owner: this, surface: active.surface };
     } else {

@@ -374,4 +374,37 @@ describe('PacedScroller', () => {
     expect(continuous[0]).toBeCloseTo(0.32, 4);
     expect(continuous[1]).toBeCloseTo(0.368, 4);
   });
+
+  test('onFrameDelta locks first rAF clock on mobile and applies tight 0.85/0.15 VSync EMA smoothing', () => {
+    let frameCb: FrameRequestCallback | null = null;
+    const deltas: number[] = [];
+    const scroller = new PacedScroller({
+      scrollBy: vi.fn(),
+      onFrameDelta: (d) => deltas.push(d),
+      smoothDt: true,
+      raf: (cb) => {
+        frameCb = cb;
+        return 1;
+      },
+      caf: () => {
+        frameCb = null;
+      },
+    });
+    const fireFrame = (ts: number) => {
+      const cb = frameCb;
+      frameCb = null;
+      cb?.(ts);
+    };
+
+    scroller.start(100); // 100 px/s
+    // First rAF syncs the baseline VSync timestamp without emitting a stale startup jump.
+    fireFrame(1000);
+    expect(deltas).toEqual([]);
+    // Frame 1: 16ms -> 1.6px
+    fireFrame(1016);
+    // Frame 2: single 24ms scheduling jitter -> smoothed to 16*0.85 + 24*0.15 = 17.2ms -> 1.72px
+    fireFrame(1040);
+    expect(deltas[0]).toBeCloseTo(1.6, 5);
+    expect(deltas[1]).toBeCloseTo(1.72, 5);
+  });
 });

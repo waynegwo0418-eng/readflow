@@ -121,7 +121,8 @@ export class PageWaveRenderer {
     container.appendChild(canvas);
     this.canvas = canvas;
 
-    if (this.initWebGL(canvas)) {
+    const isAndroidUA = typeof navigator !== 'undefined' && /Android/i.test(navigator.userAgent);
+    if (!isAndroidUA && this.initWebGL(canvas)) {
       return;
     }
 

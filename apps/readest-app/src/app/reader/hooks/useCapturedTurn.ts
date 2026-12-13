@@ -13,7 +13,7 @@ import {
   paperCurl,
 } from '@/utils/bridge';
 import { getInitializedAppService, isTauriAppPlatform } from '@/services/environment';
-import { detectViewTransitionGroup } from '@/utils/viewTransition';
+import { detectViewTransitionGroup, detectViewTransitionsAPI } from '@/utils/viewTransition';
 import { TURN_GESTURE_LEFT_INSET_ATTRIBUTE } from '../utils/brightnessGesture';
 import { isLayeredTurnTouchActive, setLayeredTurnTouchClaimed } from '../utils/iframeEventHandlers';
 import { CapturedPageTurn, CapturedTurnStyle, type CapturedTurnHost } from '../utils/capturedTurn';
@@ -68,6 +68,9 @@ const canCaptureTurn = (viewSettings: ViewSettings) =>
   !viewSettings.scrolled &&
   !viewSettings.isEink;
 
+const supportsAndroidNativeWaveVT = () =>
+  getInitializedAppService()?.isAndroidApp === true && detectViewTransitionsAPI();
+
 /**
  * The turn style the captured-page pipeline should drive for this view, or
  * null when the renderer's own turns apply. The pipeline needs a native
@@ -89,7 +92,12 @@ export const getCapturedTurnStyle = (
   if (!canCaptureTurn(viewSettings)) return null;
   if (isFixedLayout && isPanningFixedLayout(viewSettings)) return null;
   if (viewSettings.pageTurnStyle === 'curl' || viewSettings.pageTurnStyle === 'flip') return 'curl';
-  if (viewSettings.pageTurnStyle === 'wave') return 'wave';
+  if (viewSettings.pageTurnStyle === 'wave') {
+    // Route Android reflowable Wave through Blink's native GPU View Transition
+    // so display gamut/luminance matches the live WebView with zero dimming.
+    if (!isFixedLayout && supportsAndroidNativeWaveVT()) return null;
+    return 'wave';
+  }
   // Fixed-layout push uses retained page views. Reflowable books keep the
   // paginator's own push.
   if (viewSettings.pageTurnStyle === 'push') return isFixedLayout ? 'push' : null;
@@ -129,7 +137,15 @@ export const applyPageTurnAttributes = (
       : viewSettings.pageTurnStyle === 'wave'
         ? 'slide'
         : viewSettings.pageTurnStyle;
-  if (style && style !== 'push' && !captured && detectViewTransitionGroup()) {
+  const androidWaveVT =
+    animated &&
+    !captured &&
+    !isFixedLayout &&
+    viewSettings.pageTurnStyle === 'wave' &&
+    supportsAndroidNativeWaveVT();
+  if (androidWaveVT) {
+    view.renderer.setAttribute('turn-style', 'wave');
+  } else if (style && style !== 'push' && !captured && detectViewTransitionGroup()) {
     view.renderer.setAttribute('turn-style', style);
   } else {
     view.renderer.removeAttribute('turn-style');

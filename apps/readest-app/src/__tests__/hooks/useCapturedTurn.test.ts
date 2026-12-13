@@ -1,5 +1,15 @@
 // @vitest-environment happy-dom
 import { describe, it, expect, afterEach, vi } from 'vitest';
+const envMock = vi.hoisted(() => ({
+  appService: null as { isAndroidApp?: boolean } | null,
+}));
+vi.mock('@/services/environment', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('@/services/environment')>();
+  return {
+    ...actual,
+    getInitializedAppService: () => envMock.appService as never,
+  };
+});
 import { applyPageTurnAttributes, getCapturedTurnStyle } from '@/app/reader/hooks/useCapturedTurn';
 import { useReaderStore } from '@/store/readerStore';
 import type { FoliateView } from '@/types/view';
@@ -45,6 +55,7 @@ const settings = (pageTurnStyle: ViewSettings['pageTurnStyle']) =>
   }) as ViewSettings;
 
 afterEach(() => {
+  envMock.appService = null;
   vi.unstubAllGlobals();
   vi.unstubAllEnvs();
   delete (document as unknown as VTDocument).startViewTransition;
@@ -184,6 +195,21 @@ describe('Wave (Lumi_Books)', () => {
     const { view, renderer } = makeView();
     applyPageTurnAttributes(view, settings('wave'), false, false);
     expect(renderer.getAttribute('turn-style')).toBe('slide');
+  });
+
+  it('uses native Blink View Transition wave without PixelCopy capture on Android reflowable books', () => {
+    vi.stubEnv('NEXT_PUBLIC_APP_PLATFORM', 'tauri');
+    envMock.appService = { isAndroidApp: true };
+    stubEngine({ startViewTransition: true, nestedGroups: false });
+    const { view, renderer } = makeView();
+    expect(getCapturedTurnStyle(settings('wave'), false, true)).toBeNull();
+    // Fixed-layout books still use the captured pipeline.
+    expect(getCapturedTurnStyle(settings('wave'), true, true)).toBe('wave');
+
+    applyPageTurnAttributes(view, settings('wave'), false, true);
+    expect(renderer.getAttribute('turn-style')).toBe('wave');
+    expect(renderer.hasAttribute('no-swipe')).toBe(false);
+    expect(renderer.hasAttribute('captured-turn-style')).toBe(false);
   });
 });
 

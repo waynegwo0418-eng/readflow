@@ -37,24 +37,83 @@ index f25535f..22541a6 100644
  }
  
 diff --git a/paginator.js b/paginator.js
-index b1d286c..377c696 100644
+index b1d286c..99a2652 100644
 --- a/paginator.js
 +++ b/paginator.js
-@@ -2110,6 +2110,13 @@ export class Paginator extends HTMLElement {
-     // the primary view: the container's debounced scroll listener then has
-     // nothing left to do at that position.
-     #relocatedAt = null
+@@ -288,7 +288,7 @@ const slideTurnAnimation = (element, scrollProp, endValue, exitSign, width, dura
+ // in a document-level stylesheet because the ::view-transition pseudo tree
+ // attaches to the document root, not to the paginator's shadow root.
+ const VIEW_TRANSITION_CLASSES = [
+-    'foliate-vt', 'foliate-vt-slide', 'foliate-vt-curl',
++    'foliate-vt', 'foliate-vt-slide', 'foliate-vt-curl', 'foliate-vt-wave',
+     'foliate-vt-scrub',
+     'foliate-vt-forward', 'foliate-vt-backward',
+     'foliate-vt-left', 'foliate-vt-right',
+@@ -344,6 +344,7 @@ const getReleaseVelocity = state => {
+ const LAYERED_SETTLE_CONFIG = {
+     slide: { minSpeed: 0.2, maxSpeed: 1, maxRate: 2 },
+     curl: { minSpeed: 0.3, maxSpeed: 1.5, maxRate: 1.5 },
++    wave: { minSpeed: 0.2, maxSpeed: 1.1, maxRate: 1.8 },
+ }
+ 
+ const layeredSettlePlaybackRate = (style, speed) => {
+@@ -463,6 +464,33 @@ const injectViewTransitionStyles = () => {
+         from { --foliate-fold: 0%; }
+         to { --foliate-fold: 118%; }
+     }
++    /* Wave ("扫过"): an arc-feathered reveal front sweeps across the outgoing
++       snapshot over the live stationary incoming page underneath, keeping native
++       display color space and pixel clarity. */
++    @property --foliate-wave {
++        syntax: '<percentage>';
++        inherits: false;
++        initial-value: 0%;
++    }
++    .foliate-vt-wave.foliate-vt-eat-right::view-transition-old(foliate-turn) {
++        z-index: 1;
++        -webkit-mask-image: radial-gradient(108% 180% at 100% 50%, transparent calc(var(--foliate-wave) - 8%), black var(--foliate-wave));
++        mask-image: radial-gradient(108% 180% at 100% 50%, transparent calc(var(--foliate-wave) - 8%), black var(--foliate-wave));
++        animation: foliate-turn-wave-sweep 300ms cubic-bezier(0.25, 0.46, 0.45, 0.94) both;
++    }
++    .foliate-vt-wave.foliate-vt-eat-left::view-transition-old(foliate-turn) {
++        z-index: 1;
++        -webkit-mask-image: radial-gradient(108% 180% at 0% 50%, transparent calc(var(--foliate-wave) - 8%), black var(--foliate-wave));
++        mask-image: radial-gradient(108% 180% at 0% 50%, transparent calc(var(--foliate-wave) - 8%), black var(--foliate-wave));
++        animation: foliate-turn-wave-sweep 300ms cubic-bezier(0.25, 0.46, 0.45, 0.94) both;
++    }
++    .foliate-vt-wave::view-transition-new(foliate-turn) {
++        animation: none;
++    }
++    @keyframes foliate-turn-wave-sweep {
++        from { --foliate-wave: 0%; }
++        to { --foliate-wave: 108%; }
++    }
+     `
+     document.head.append(style)
+ }
+@@ -2115,6 +2143,21 @@ export class Paginator extends HTMLElement {
+     #pendingRelocate = null
+     #scrollLocked = false
+     #subpixelOffset = 0
 +    #autoScrolling = false
++    #autoScrollTouchDown = false
++    #autoScrollTouchMoved = false
++    #autoScrollTouchYielding = false
++    #autoScrollTouchStartX = 0
++    #autoScrollTouchStartY = 0
++    #autoScrollTouchStartPos = 0
++    #autoScrollSettleTimer = null
++    #autoScrollRelocateIdleId = null
++    #autoScrollCommitPending = null
++    #autoScrollScheduleIdleRelocate = null
 +    #cachedRenderedViewSize = null
 +    #lastPreloadCheckAt = 0
 +    #lastPreloadCheckPos = -1
 +    #lastAutoScrollEmitAt = 0
-+    #autoScrollRelocateIdleId = null
-+    #autoScrollCommitPending = null
-     // A scroll that landed on a view still loading, with nothing to report
-     // there yet: `{ reason }`, relocated once that view renders.
-     #pendingRelocate = null
-@@ -2346,9 +2353,32 @@ export class Paginator extends HTMLElement {
+     #isAnimating = false
+     // Generation counter for slideTurnAnimation and the push turn: a newer
+     // turn bumps it so an in-flight animation stops touching the DOM.
+@@ -2346,9 +2389,55 @@ export class Paginator extends HTMLElement {
                  this.#afterScroll('container-scroll')
              }
          }, 250)
@@ -70,33 +129,56 @@ index b1d286c..377c696 100644
 +                this.#autoScrollRelocateIdleId = setTimeout(run, 0)
 +            }
 +        }
++        this.#autoScrollScheduleIdleRelocate = scheduleIdleScrolledRelocate
 +        this.#autoScrollCommitPending = () => {
 +            if (this.scrolled && !this.#isAnimating) {
 +                scrolledScrollRelocate()
 +            }
 +        }
++        this.#container.addEventListener('scrollend', () => {
++            if (this.#autoScrolling && this.#autoScrollTouchYielding && !this.#autoScrollTouchDown) {
++                this.#armAutoScrollSettle(32)
++            }
++        })
          this.#container.addEventListener('scroll', () => {
              if (this.#pagePreview) return
 -            if (!this.#isAnimating) this.dispatchEvent(new Event('scroll'))
++            if (this.#autoScrolling && this.scrolled) {
++                if (this.#autoScrollTouchDown
++                    && Math.abs(this.containerPosition - this.#autoScrollTouchStartPos) > 1) {
++                    this.#autoScrollTouchMoved = true
++                    if (!this.#autoScrollTouchYielding) {
++                        this.#autoScrollTouchYielding = true
++                        this.#subpixelOffset = 0
++                        this.#container.style.transform = ''
++                    }
++                } else if (this.#autoScrollTouchYielding && !this.#autoScrollTouchDown) {
++                    const hasScrollEnd = 'onscrollend' in this.#container
++                    this.#armAutoScrollSettle(hasScrollEnd ? 2500 : 180)
++                }
++            }
 +            const now = this.#autoScrolling ? Date.now() : 0
 +            if (!this.#isAnimating) {
-+                if (!this.#autoScrolling || now - this.#lastAutoScrollEmitAt >= 400) {
-+                    if (this.#autoScrolling) this.#lastAutoScrollEmitAt = now
++                if (!this.#autoScrolling || this.#autoScrollTouchYielding
++                    || now - this.#lastAutoScrollEmitAt >= 1000) {
++                    if (this.#autoScrolling && !this.#autoScrollTouchYielding) {
++                        this.#lastAutoScrollEmitAt = now
++                    }
 +                    this.dispatchEvent(new Event('scroll'))
 +                }
 +            }
              // Keep the per-view backgrounds glued to the content while a swipe
              // drag scrolls the container (no animation runs then). During the
              // snap animation #isAnimating is set and the destination background
-@@ -2360,7 +2390,16 @@ export class Paginator extends HTMLElement {
+@@ -2360,7 +2449,16 @@ export class Paginator extends HTMLElement {
              // is still 4+ pages deep during a one-page drag, and the scroll that
              // settles the gesture re-fires this with the finger already up, so the
              // top-up just moves off the active drag instead of being skipped.
 -            if (!this.noPreload && !this.noContinuousScroll && !this.#filling
-+            const checkPreload = !this.#autoScrolling || (() => {
++            const checkPreload = !this.#autoScrolling || this.#autoScrollTouchYielding || (() => {
 +                const pos = this.#renderedStart
-+                if (now - this.#lastPreloadCheckAt < 500
-+                    && Math.abs(pos - this.#lastPreloadCheckPos) < Math.max(128, this.size * 0.5))
++                if (now - this.#lastPreloadCheckAt < 800
++                    && Math.abs(pos - this.#lastPreloadCheckPos) < Math.max(160, this.size * 0.5))
 +                    return false
 +                this.#lastPreloadCheckAt = now
 +                this.#lastPreloadCheckPos = pos
@@ -106,7 +188,7 @@ index b1d286c..377c696 100644
                  && !this.#stabilizing && !this.#touchScrolled) {
                  const minPages = 5
                  const pagesAhead = this.size > 0
-@@ -2387,7 +2426,7 @@ export class Paginator extends HTMLElement {
+@@ -2387,7 +2485,7 @@ export class Paginator extends HTMLElement {
              // previous section unloaded (readest/readest#4112). The
              // #loadAdjacentSection scroll compensation keeps the viewport
              // anchored as the section is inserted above.
@@ -115,17 +197,20 @@ index b1d286c..377c696 100644
                  && !this.#filling && !this.#stabilizing) {
                  const minPages = 5
                  const pagesBehind = this.size > 0
-@@ -2419,14 +2458,16 @@ export class Paginator extends HTMLElement {
+@@ -2418,15 +2516,18 @@ export class Paginator extends HTMLElement {
+             // ends the run. Skipped during a finger drag for the same reason
              // preloading is: the measurement drops frames mid-swipe, and the
              // release settles through the debounce anyway (readest#4785).
-             if (this.scrolled && !this.#isAnimating && !this.#touchScrolled) {
+-            if (this.scrolled && !this.#isAnimating && !this.#touchScrolled) {
 -                const now = Date.now()
 -                if (scrollBurstStart == null) scrollBurstStart = now
 -                else if (now - scrollBurstStart >= SCROLL_RELOCATE_MAX_WAIT) {
 -                    scrollBurstStart = now
 -                    scrolledScrollRelocate()
++            if (this.scrolled && !this.#isAnimating && !this.#touchScrolled
++                && !this.#autoScrollTouchYielding) {
 +                const burstNow = this.#autoScrolling ? now : Date.now()
-+                const relocateInterval = this.#autoScrolling ? 6000 : SCROLL_RELOCATE_MAX_WAIT
++                const relocateInterval = this.#autoScrolling ? 10000 : SCROLL_RELOCATE_MAX_WAIT
 +                if (scrollBurstStart == null) scrollBurstStart = burstNow
 +                else if (burstNow - scrollBurstStart >= relocateInterval) {
 +                    scrollBurstStart = burstNow
@@ -138,7 +223,7 @@ index b1d286c..377c696 100644
          })
  
          const opts = { passive: false }
-@@ -2700,6 +2741,7 @@ export class Paginator extends HTMLElement {
+@@ -2700,6 +2801,7 @@ export class Paginator extends HTMLElement {
              existing.destroy()
              this.#container.removeChild(existing.element)
              this.#views.delete(index)
@@ -146,7 +231,7 @@ index b1d286c..377c696 100644
          }
          let offsetBeforeExpand = null
          const view = new View({
-@@ -2710,6 +2752,7 @@ export class Paginator extends HTMLElement {
+@@ -2710,6 +2812,7 @@ export class Paginator extends HTMLElement {
                      ? this.containerPosition : null
              },
              onExpand: () => {
@@ -154,7 +239,7 @@ index b1d286c..377c696 100644
                  this.#layOutViewsAfter(index)
                  this.#padLastPage()
                  // The primary view, or one before it, reflowed: what the
-@@ -2733,6 +2776,7 @@ export class Paginator extends HTMLElement {
+@@ -2733,6 +2836,7 @@ export class Paginator extends HTMLElement {
              },
          })
          this.#views.set(index, view)
@@ -162,7 +247,7 @@ index b1d286c..377c696 100644
          const sorted = this.#sortedViews
          const myPos = sorted.findIndex(([i]) => i === index)
          const nextEntry = sorted[myPos + 1]
-@@ -2802,6 +2846,7 @@ export class Paginator extends HTMLElement {
+@@ -2802,6 +2906,7 @@ export class Paginator extends HTMLElement {
          this.#views.delete(index)
          this.#viewSizes.delete(index)
          this.#viewColumns.delete(index)
@@ -170,15 +255,16 @@ index b1d286c..377c696 100644
          this.#layOutViewsAfter(index)
          if (shift) this.containerPosition = position + shift
          this.#padLastPage()
-@@ -3120,6 +3165,7 @@ export class Paginator extends HTMLElement {
-         for (const [, view] of this.#views) {
-             if (view.document) view.render(layout)
-         }
-+        this.#invalidateRenderedViewSize()
-         // Scroll synchronously to prevent visible layout shift during resize.
-         // RAF deferral is only needed for initial display and mode switches
-         // (handled by #display), not for resize re-renders.
-@@ -3218,11 +3264,17 @@ export class Paginator extends HTMLElement {
+@@ -3172,7 +3277,7 @@ export class Paginator extends HTMLElement {
+     // working page turns.
+     get #layeredTurn() {
+         const style = this.getAttribute('turn-style')
+-        return (style === 'slide' || style === 'curl')
++        return (style === 'slide' || style === 'curl' || style === 'wave')
+             && typeof document.startViewTransition === 'function'
+             ? style : null
+     }
+@@ -3218,11 +3323,17 @@ export class Paginator extends HTMLElement {
      get isOverflowY() {
          return false
      }
@@ -196,7 +282,7 @@ index b1d286c..377c696 100644
          return total
      }
      get #renderedStart() {
-@@ -3263,6 +3315,35 @@ export class Paginator extends HTMLElement {
+@@ -3263,18 +3374,83 @@ export class Paginator extends HTMLElement {
      // container's scrollable overflow, which desynchronizes the scroll math
      // (readest#5663). Transforming the scrollport moves it as a whole and
      // leaves its scrollable overflow untouched.
@@ -207,15 +293,17 @@ index b1d286c..377c696 100644
 +        const next = Boolean(value)
 +        if (next === this.#autoScrolling) return
 +        this.#autoScrolling = next
-+        this.#cachedRenderedViewSize = null
++        this.#invalidateRenderedViewSize()
 +        this.#lastPreloadCheckAt = 0
 +        this.#lastPreloadCheckPos = -1
 +        this.#lastAutoScrollEmitAt = 0
 +        if (next) {
-+            if (this.#subpixelOffset !== 0) {
-+                this.#container.style.willChange = 'transform'
-+            }
++            this.#container.style.willChange = 'transform'
 +        } else {
++            this.#clearAutoScrollSettleTimer()
++            this.#autoScrollTouchDown = false
++            this.#autoScrollTouchMoved = false
++            this.#autoScrollTouchYielding = false
 +            if (this.#autoScrollRelocateIdleId != null) {
 +                if (typeof cancelIdleCallback === 'function') {
 +                    cancelIdleCallback(this.#autoScrollRelocateIdleId)
@@ -225,14 +313,44 @@ index b1d286c..377c696 100644
 +                this.#autoScrollRelocateIdleId = null
 +            }
 +            this.#container.style.willChange = ''
-+            if (this.#subpixelOffset === 0) this.#container.style.transform = ''
++            this.#subpixelOffset = 0
++            this.#container.style.transform = ''
 +            this.#autoScrollCommitPending?.()
 +        }
++    }
++    get autoScrollTouchYielding() {
++        return this.#autoScrollTouchYielding
++    }
++    #clearAutoScrollSettleTimer() {
++        if (this.#autoScrollSettleTimer != null) {
++            clearTimeout(this.#autoScrollSettleTimer)
++            this.#autoScrollSettleTimer = null
++        }
++    }
++    #armAutoScrollSettle(delayMs) {
++        this.#clearAutoScrollSettleTimer()
++        this.#autoScrollSettleTimer = setTimeout(() => {
++            this.#autoScrollSettleTimer = null
++            if (!this.#autoScrollTouchDown) {
++                this.#autoScrollTouchYielding = false
++                if (this.#autoScrolling) this.#autoScrollScheduleIdleRelocate?.()
++            }
++        }, delayMs)
 +    }
      get subpixelOffset() {
          return this.#subpixelOffset
      }
-@@ -3272,9 +3353,16 @@ export class Paginator extends HTMLElement {
+     set subpixelOffset(offset) {
++        if (this.#autoScrollTouchYielding) {
++            if (this.#subpixelOffset !== 0) {
++                this.#subpixelOffset = 0
++                this.#container.style.transform = ''
++            }
++            return
++        }
+         const value = Number.isFinite(offset) ? offset : 0
+-        if (value === this.#subpixelOffset) return
++        if (Math.abs(value - this.#subpixelOffset) < 1e-4 && (value !== 0 || this.#subpixelOffset === 0)) return
          this.#subpixelOffset = value
          // Scrolling forward by `value` moves the content back by the same
          // amount. Vertical writing pages along the inline axis in scrolled mode.
@@ -240,15 +358,157 @@ index b1d286c..377c696 100644
 -        this.#container.style.transform = value
 -            ? `translate${axis}(${-value}px) translateZ(0)` : ''
 +        const isHorizontal = this.scrollProp === 'scrollLeft'
-+        if (value) {
++        if (value !== 0) {
 +            const x = isHorizontal ? -value : 0
 +            const y = isHorizontal ? 0 : -value
-+            this.#container.style.willChange = 'transform'
-+            this.#container.style.transform = `translate3d(${x}px, ${y}px, 0px)`
++            if (!this.#autoScrolling) this.#container.style.willChange = 'transform'
++            this.#container.style.transform = `translate3d(${x.toFixed(4)}px, ${y.toFixed(4)}px, 0px)`
 +        } else {
-+            this.#container.style.willChange = ''
++            if (!this.#autoScrolling) this.#container.style.willChange = ''
 +            this.#container.style.transform = ''
 +        }
      }
      get scrollLocked() {
          return this.#scrollLocked
+@@ -3577,6 +3753,14 @@ export class Paginator extends HTMLElement {
+                 : localX >= bounds.width * (1 - LAYERED_EDGE_REGION) ? 1 : 0
+             : 0
+         const blocked = Boolean(multiTouch || this.#vtFinishing || this.#vtProgrammatic)
++        if (this.scrolled && this.#autoScrolling && !blocked && touch) {
++            this.#autoScrollTouchDown = true
++            this.#autoScrollTouchMoved = false
++            this.#autoScrollTouchStartX = touch.screenX ?? 0
++            this.#autoScrollTouchStartY = touch.screenY ?? 0
++            this.#autoScrollTouchStartPos = this.containerPosition
++            this.#clearAutoScrollSettleTimer()
++        }
+         this.#touchState = {
+             x: touch?.screenX, y: touch?.screenY,
+             t: e.timeStamp,
+@@ -3669,6 +3853,18 @@ export class Paginator extends HTMLElement {
+             return
+         }
+         if (this.scrolled) {
++            if (this.#autoScrolling && this.#autoScrollTouchDown && !e.defaultPrevented) {
++                const t = e.changedTouches?.[0]
++                if (t && (Math.hypot(t.screenX - this.#autoScrollTouchStartX, t.screenY - this.#autoScrollTouchStartY) > 3
++                    || Math.abs(this.containerPosition - this.#autoScrollTouchStartPos) > 1)) {
++                    this.#autoScrollTouchMoved = true
++                    if (!this.#autoScrollTouchYielding) {
++                        this.#autoScrollTouchYielding = true
++                        this.#subpixelOffset = 0
++                        this.#container.style.transform = ''
++                    }
++                }
++            }
+             // A swipe that began at a single-section boundary takes over the
+             // scroll once it heads past that boundary (readest#6792).
+             if (state.pull) {
+@@ -3736,7 +3932,7 @@ export class Paginator extends HTMLElement {
+                 // still contributes to release intent below, but no longer
+                 // appears as a first-frame jump. Curl preserves its existing
+                 // touchstart-relative fold.
+-                const visualDistance = drag.style === 'slide'
++                const visualDistance = (drag.style === 'slide' || drag.style === 'wave')
+                     ? totalDistance - drag.visualOriginDistance
+                     : totalDistance
+                 drag.progress = Math.max(0, Math.min(1,
+@@ -3788,7 +3984,15 @@ export class Paginator extends HTMLElement {
+             ? doc.defaultView.getComputedStyle(doc.documentElement)
+                 .getPropertyValue('--theme-bg-color').trim()
+             : ''
+-        html.style.setProperty('--foliate-vt-bg', themeBg || 'Canvas')
++        let fallbackHostBg = ''
++        if (!themeBg && namedHost instanceof Element) {
++            const surfaceEl = namedHost.querySelector?.('.bg-base-100') ?? namedHost
++            const computedBg = getComputedStyle(surfaceEl).backgroundColor?.trim() ?? ''
++            if (computedBg && computedBg !== 'rgba(0, 0, 0, 0)' && computedBg !== 'transparent') {
++                fallbackHostBg = computedBg
++            }
++        }
++        html.style.setProperty('--foliate-vt-bg', themeBg || fallbackHostBg || 'Canvas')
+         html.classList.remove(...VIEW_TRANSITION_CLASSES)
+         html.classList.add(...classes)
+         return namedHost
+@@ -3930,7 +4134,7 @@ export class Paginator extends HTMLElement {
+         const drag = {
+             transition, offset, startPosition, forward,
+             style, progress: 0, anims: null,
+-            visualOriginDistance: style === 'slide'
++            visualOriginDistance: (style === 'slide' || style === 'wave')
+                 ? Math.max(0, forward ? along : -along) : 0,
+             // Progress must use the width of the actual named snapshot. The
+             // inner content container can be narrower because of page margins;
+@@ -4087,6 +4291,20 @@ export class Paginator extends HTMLElement {
+         this.#bgAnimContext = null
+         const state = this.#touchState
+         if (state) state.active = false
++        if (this.scrolled) {
++            this.#autoScrollTouchDown = false
++            if (this.#autoScrolling) {
++                if (this.#autoScrollTouchMoved
++                    || Math.abs(this.containerPosition - this.#autoScrollTouchStartPos) > 1) {
++                    this.#autoScrollTouchYielding = true
++                    const hasScrollEnd = 'onscrollend' in this.#container
++                    this.#armAutoScrollSettle(hasScrollEnd ? 600 : 180)
++                } else {
++                    this.#clearAutoScrollSettleTimer()
++                    this.#autoScrollTouchYielding = false
++                }
++            }
++        }
+         if (state?.blocked) {
+             this.#touchScrolled = false
+             // A second finger may have joined a touch that took over a turn.
+@@ -4154,10 +4372,11 @@ export class Paginator extends HTMLElement {
+         const drag = this.#vtDrag
+         if (drag) {
+             this.#vtDrag = null
++            const isLinearStyle = drag.style === 'slide' || drag.style === 'wave'
+             // Keep Curl's established whole-gesture guard exactly as-is;
+-            // Slide uses the actual lift-off point required by its projection.
+-            const gestureDx = drag.style === 'slide' ? releaseDx : (state?.dx ?? 0)
+-            const gestureDy = drag.style === 'slide' ? releaseDy : (state?.dy ?? 0)
++            // Slide/Wave use the actual lift-off point required by projection.
++            const gestureDx = isLinearStyle ? releaseDx : (state?.dx ?? 0)
++            const gestureDy = isLinearStyle ? releaseDy : (state?.dy ?? 0)
+             const gestureAligned = state
+                 ? Math.abs(gestureDx) > Math.abs(gestureDy) : true
+             const alongV = this.#rtl ? -(state?.vx ?? 0) : (state?.vx ?? 0)
+@@ -4174,14 +4393,14 @@ export class Paginator extends HTMLElement {
+                 + progressVelocity * SLIDE_RELEASE_PROJECTION_MS / drag.width
+             const curlFlick = Math.abs(alongV) > 0.3
+                 ? Math.sign(alongV) * (drag.forward ? 1 : -1) : 0
+-            const commit = gestureAligned && (drag.style === 'slide'
++            const commit = gestureAligned && (isLinearStyle
+                 ? projectedProgress > 0.5
+                 : curlFlick > 0 ? true : curlFlick < 0 ? false : drag.progress > 0.5)
+             // Do not scrub a gesture that ended vertically: flashing its final
+             // horizontal component here would defeat the intent guard. A valid
+-            // Slide release settles from the actual lift-off position; Curl's
++            // Slide/Wave release settles from the actual lift-off position; Curl's
+             // existing progress and commit mapping remain unchanged.
+-            if (gestureAligned && drag.style === 'slide') {
++            if (gestureAligned && isLinearStyle) {
+                 drag.progress = releaseVisualProgress
+                 this.#vtDragScrub(drag)
+             }
+@@ -4217,6 +4436,18 @@ export class Paginator extends HTMLElement {
+     }
+     #onTouchCancel() {
+         this.#bgAnimContext = null
++        if (this.scrolled && this.#autoScrolling) {
++            this.#autoScrollTouchDown = false
++            this.#autoScrollTouchYielding = true
++            if (this.#subpixelOffset !== 0) {
++                this.#subpixelOffset = 0
++                this.#container.style.transform = ''
++            }
++            const moved = this.#autoScrollTouchMoved
++                || Math.abs(this.containerPosition - this.#autoScrollTouchStartPos) > 1
++            const hasScrollEnd = 'onscrollend' in this.#container
++            this.#armAutoScrollSettle(moved ? (hasScrollEnd ? 2500 : 220) : 180)
++        }
+         const state = this.#touchState
+         if (state) {
+             state.active = false

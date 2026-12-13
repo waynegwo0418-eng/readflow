@@ -322,6 +322,14 @@ export function getSentenceRangeAtPoint(
   let sEnd = hitSentence.end;
   while (sStart < sEnd && /\s/.test(plainText[sStart]!)) sStart++;
   while (sEnd > sStart && /\s/.test(plainText[sEnd - 1]!)) sEnd--;
+  // When Intl.Segmenter glued the previous sentence's closing CJK quote/bracket
+  // onto the start of the next sentence, strip that stray closer so the second
+  // sentence doesn't inherit a leading ” / 」 / ）.
+  while (sStart < sEnd && /[”’」』》）]/.test(plainText[sStart]!)) sStart++;
+  while (sStart < sEnd && /\s/.test(plainText[sStart]!)) sStart++;
+  // Conversely, include trailing closing quotes/brackets that immediately follow
+  // terminal punctuation of this sentence so quoted sentences highlight completely.
+  while (sEnd < plainText.length && /[”’」』》）]/.test(plainText[sEnd]!)) sEnd++;
   if (sEnd <= sStart) return null;
 
   const range = buildRangeFromOffsets(doc, nodes, sStart, sEnd);

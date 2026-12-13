@@ -12,6 +12,7 @@ const h = vi.hoisted(() => ({
     string,
     unknown
   >,
+  isMobileApp: false,
   inited: false,
   previewMode: false,
   setAutoScrollEnabled: vi.fn(),
@@ -37,7 +38,12 @@ vi.mock('@/store/readerStore', () => {
   useReaderStore.getState = () => ({ hoveredBookKey: h.hoveredBookKey });
   return { useReaderStore };
 });
-vi.mock('@/context/EnvContext', () => ({ useEnv: () => ({ envConfig: {} }) }));
+vi.mock('@/context/EnvContext', () => ({
+  useEnv: () => ({
+    envConfig: {},
+    appService: h.isMobileApp ? { isMobileApp: true, isMobile: true } : undefined,
+  }),
+}));
 vi.mock('@/hooks/useTranslation', () => ({ useTranslation: () => (s: string) => s }));
 vi.mock('@/helpers/settings', () => ({ saveViewSettings: h.saveViewSettings }));
 vi.mock('@/app/reader/hooks/useCapturedTurn', () => ({
@@ -76,6 +82,7 @@ const savedRunning = () =>
 
 beforeEach(() => {
   vi.clearAllMocks();
+  h.isMobileApp = false;
   h.viewSettings = { scrolled: true, autoScrollSpeed: 100, autoScrollRunning: false };
   h.inited = false;
   h.previewMode = false;
@@ -814,5 +821,83 @@ describe('useAutoScroll — sleep timer and PC fine speed control', () => {
     });
     expect(result.current.active).toBe(false);
     expect(result.current.sleepTimerMinutes).toBeNull();
+  });
+});
+
+describe('useAutoScroll — mobile fractional-DPR compensation and ManualTouchYield', () => {
+  const originalDpr = window.devicePixelRatio;
+
+  beforeEach(() => {
+    vi.useFakeTimers();
+    h.isMobileApp = true;
+    Object.defineProperty(window, 'devicePixelRatio', { value: 2.75, configurable: true });
+    let frameTime = 1000;
+    vi.spyOn(window, 'requestAnimationFrame').mockImplementation((cb) => {
+      return window.setTimeout(() => {
+        frameTime += 16;
+        cb(frameTime);
+      }, 16);
+    });
+    vi.spyOn(window, 'cancelAnimationFrame').mockImplementation((id) => clearTimeout(id));
+  });
+
+  afterEach(() => {
+    h.isMobileApp = false;
+    Object.defineProperty(window, 'devicePixelRatio', { value: originalDpr, configurable: true });
+    vi.useRealTimers();
+    vi.restoreAllMocks();
+  });
+
+  test('compensates fractional DPR physical-pixel rounding and yields during manual swipe + fling', async () => {
+    const mobileViewRef = {
+      current: {
+        next: vi.fn(),
+        renderer: {
+          scrolled: true,
+          scrollProp: 'scrollTop',
+          containerPosition: 100,
+          atEnd: false,
+          subpixelOffset: 0,
+          autoScrolling: false,
+          autoScrollTouchYielding: false,
+          toggleAttribute: vi.fn(),
+        },
+      },
+    } as unknown as React.RefObject<FoliateView | null>;
+
+    renderHook(() => useAutoScroll(BOOK_KEY, mobileViewRef));
+    await toggle();
+    const renderer = mobileViewRef.current!.renderer;
+    expect(renderer.autoScrolling).toBe(true);
+
+    // Advance several 16ms frames (note frame 1 locks clock, subsequent frames advance).
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(160);
+    });
+    // Total physical screen advance equals Math.round(wholeCss * 2.75) + subpixelOffset * 2.75,
+    // advancing smoothly past 100 CSS px with subpixel compensation (possibly signed).
+    const physicalTotal =
+      Math.round(renderer.containerPosition * 2.75) + renderer.subpixelOffset * 2.75;
+    expect(physicalTotal).toBeGreaterThan(100 * 2.75);
+    expect(renderer.subpixelOffset).toBeGreaterThan(-0.5);
+    expect(renderer.subpixelOffset).toBeLessThan(1);
+
+    // Simulate user swiping manually down to scrollTop = 450 while fling is settling:
+    // useAutoScroll must emit zero overwrites while autoScrollTouchYielding is true.
+    renderer.autoScrollTouchYielding = true;
+    renderer.containerPosition = 450;
+    renderer.subpixelOffset = 0;
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(160);
+    });
+    expect(renderer.containerPosition).toBe(450);
+    expect(renderer.subpixelOffset).toBe(0);
+
+    // Once fling settles, useAutoScroll seeds fresh from 450 and ramps smoothly forward.
+    renderer.autoScrollTouchYielding = false;
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(220);
+    });
+    expect(renderer.containerPosition).toBeGreaterThan(450);
   });
 });

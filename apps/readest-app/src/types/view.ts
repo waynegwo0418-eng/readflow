@@ -42,6 +42,7 @@ export interface Renderer extends HTMLElement {
   // scrollport because scroll offsets themselves quantize to whole CSS pixels.
   subpixelOffset: number;
   autoScrolling?: boolean;
+  autoScrollTouchYielding?: boolean;
   scrollProp: 'scrollLeft' | 'scrollTop';
   sideProp: 'width' | 'height';
   pageColors?: {

@@ -90,11 +90,11 @@ export const useAutoScroll = (
   const [wipe, setWipe] = useState(false);
   // The session's mode, for the scroller callbacks created once below.
   const wipeRef = useRef(false);
-  const isMobileRef = useRef(isMobile);
-  isMobileRef.current = isMobile;
-  const virtualPosRef = useRef<number | null>(null);
-  const lastWrittenPosRef = useRef<number | null>(null);
-  const supportsFractionalScrollRef = useRef<boolean | null>(null);
+  const exactPosRef = useRef<number | null>(null);
+  const lastWholePosRef = useRef<number | null>(null);
+  const wipeResidualRef = useRef(0);
+  const wasYieldingRef = useRef(false);
+  const resumeRampStartRef = useRef<number | null>(null);
   const wipeLineRef = useRef<HTMLDivElement | null>(null);
   const wipeCopyRef = useRef<HTMLDivElement | null>(null);
   const wiperRef = useRef<PageWiper | null>(null);
@@ -118,88 +118,77 @@ export const useAutoScroll = (
 
   const scrollerRef = useRef<PacedScroller | null>(null);
   if (!scrollerRef.current) {
-    const checkStall = (
-      view: FoliateView,
-      renderer: FoliateView['renderer'],
-      beforePos: number,
-      afterPos: number,
-    ) => {
-      const now = Date.now();
-      const moved = lastPosRef.current !== null && Math.abs(beforePos - lastPosRef.current) > 0.05;
-      lastPosRef.current = beforePos;
-      if (stallStartRef.current !== null || now - scrollCheckAtRef.current >= 250) {
-        scrollCheckAtRef.current = now;
-        if (Math.abs(afterPos - beforePos) < 0.05) {
-          if (stallStartRef.current === null) {
-            stallStartRef.current = now;
-          } else if (now - stallStartRef.current >= AUTO_SCROLL_STALL_MS) {
-            stallStartRef.current = now;
-            if (renderer.atEnd) {
-              scrollerRef.current?.stop();
-              eventDispatcher.dispatch('toast', { message: _('End of book'), type: 'info' });
-            } else {
-              view.next();
-            }
-          }
-        } else {
-          stallStartRef.current = null;
-        }
-      } else if (moved) {
-        stallStartRef.current = null;
-      }
-    };
-
     scrollerRef.current = new PacedScroller({
       smoothDt: isMobile,
-      onContinuousScroll: isMobile
+      onFrameDelta: isMobile
         ? (floatDelta) => {
             if (wipeRef.current) {
-              const whole = Math.trunc(floatDelta);
-              if (whole !== 0) wiperRef.current?.advance(whole);
+              wipeResidualRef.current += floatDelta;
+              const whole = Math.trunc(wipeResidualRef.current);
+              if (whole !== 0) {
+                wipeResidualRef.current -= whole;
+                wiperRef.current?.advance(whole);
+              }
               if (scrollerRef.current?.active && !scrollerRef.current?.paused) {
-                wiperRef.current?.render(floatDelta - whole);
+                wiperRef.current?.render(wipeResidualRef.current);
               }
               return;
             }
             const view = viewRef.current;
             const renderer = view?.renderer;
             if (!renderer) return;
-            const sign = renderer.scrollProp === 'scrollLeft' ? -1 : 1;
 
-            if (virtualPosRef.current === null) {
-              const startPos = renderer.containerPosition;
-              if (supportsFractionalScrollRef.current === null) {
-                // Probe once whether this WebView preserves fractional scroll offsets.
-                const probeVal = startPos + sign * 0.5;
-                renderer.containerPosition = probeVal;
-                const readBack = renderer.containerPosition;
-                supportsFractionalScrollRef.current =
-                  Math.abs(readBack - startPos - sign * 0.5) < 0.25;
-                renderer.containerPosition = startPos;
-              }
-              virtualPosRef.current = renderer.containerPosition;
-              lastWrittenPosRef.current = virtualPosRef.current;
-              lastPosRef.current = virtualPosRef.current;
+            // Yield unconditionally during manual touch drag & native inertial fling.
+            if (renderer.autoScrollTouchYielding) {
+              wasYieldingRef.current = true;
+              exactPosRef.current = null;
+              lastWholePosRef.current = null;
+              stallStartRef.current = null;
+              return;
             }
 
-            if (supportsFractionalScrollRef.current) {
-              // Single-channel fractional scroll: avoid integer scrollTop + transform phase jitter.
-              renderer.subpixelOffset = 0;
-              const now = Date.now();
-              if (now - scrollCheckAtRef.current >= 250 && lastWrittenPosRef.current !== null) {
-                const actual = renderer.containerPosition;
-                if (Math.abs(actual - lastWrittenPosRef.current) > 4) {
-                  // Sync if user manually dragged/flung or a chapter hop adjusted scroll.
-                  virtualPosRef.current = actual;
-                }
-                const prevWritten = lastPosRef.current ?? actual;
+            const nowMs = Date.now();
+            if (exactPosRef.current === null) {
+              const livePos = renderer.containerPosition;
+              exactPosRef.current = livePos;
+              lastWholePosRef.current = Math.trunc(livePos);
+              lastPosRef.current = livePos;
+              scrollCheckAtRef.current = nowMs;
+              if (wasYieldingRef.current) {
+                resumeRampStartRef.current = performance.now();
+                wasYieldingRef.current = false;
+              }
+            }
+
+            let ramp = 1;
+            if (resumeRampStartRef.current !== null) {
+              const elapsed = performance.now() - resumeRampStartRef.current;
+              if (elapsed >= 180) {
+                resumeRampStartRef.current = null;
+              } else {
+                ramp = Math.max(0.08, elapsed / 180);
+              }
+            }
+
+            if (nowMs - scrollCheckAtRef.current >= 400 && lastWholePosRef.current !== null) {
+              const actual = renderer.containerPosition;
+              const expectedWhole = lastWholePosRef.current;
+              scrollCheckAtRef.current = nowMs;
+              if (Math.abs(actual - expectedWhole) > 2) {
+                // External scroll shift (prepended chapter or jump): preserve sub-pixel phase.
+                const frac = exactPosRef.current - expectedWhole;
+                lastWholePosRef.current = Math.trunc(actual);
+                exactPosRef.current = lastWholePosRef.current + frac;
                 lastPosRef.current = actual;
-                scrollCheckAtRef.current = now;
-                if (Math.abs(actual - prevWritten) < 0.05 && Math.abs(floatDelta) > 0.01) {
+                stallStartRef.current = null;
+              } else {
+                const prevChecked = lastPosRef.current ?? actual;
+                lastPosRef.current = actual;
+                if (Math.abs(actual - prevChecked) < 0.5 && Math.abs(floatDelta * ramp) > 0.01) {
                   if (stallStartRef.current === null) {
-                    stallStartRef.current = now;
-                  } else if (now - stallStartRef.current >= AUTO_SCROLL_STALL_MS) {
-                    stallStartRef.current = now;
+                    stallStartRef.current = nowMs;
+                  } else if (nowMs - stallStartRef.current >= AUTO_SCROLL_STALL_MS) {
+                    stallStartRef.current = nowMs;
                     if (renderer.atEnd) {
                       scrollerRef.current?.stop();
                       eventDispatcher.dispatch('toast', {
@@ -209,8 +198,8 @@ export const useAutoScroll = (
                       return;
                     } else {
                       view.next();
-                      virtualPosRef.current = null;
-                      lastWrittenPosRef.current = null;
+                      exactPosRef.current = null;
+                      lastWholePosRef.current = null;
                       return;
                     }
                   }
@@ -218,28 +207,22 @@ export const useAutoScroll = (
                   stallStartRef.current = null;
                 }
               }
-              const nextPos = virtualPosRef.current + sign * floatDelta;
-              virtualPosRef.current = nextPos;
-              lastWrittenPosRef.current = nextPos;
-              renderer.containerPosition = nextPos;
-              return;
             }
 
-            // Fallback for older WebViews that quantize scrollTop to integers:
-            // advance whole pixels and render remainder via subpixelOffset without reading layout every frame.
-            const prevWhole = Math.trunc(virtualPosRef.current);
-            const nextFloat = virtualPosRef.current + sign * floatDelta;
-            const nextWhole = Math.trunc(nextFloat);
-            virtualPosRef.current = nextFloat;
-            if (nextWhole !== prevWhole) {
-              renderer.containerPosition = nextWhole;
-              lastWrittenPosRef.current = nextWhole;
-              const now = Date.now();
-              if (stallStartRef.current !== null || now - scrollCheckAtRef.current >= 250) {
-                checkStall(view, renderer, prevWhole, renderer.containerPosition);
-              }
+            const sign = renderer.scrollProp === 'scrollLeft' ? -1 : 1;
+            const nextPos = exactPosRef.current + sign * floatDelta * ramp;
+            exactPosRef.current = nextPos;
+            const wholeCss = Math.trunc(nextPos);
+            if (wholeCss !== lastWholePosRef.current) {
+              renderer.containerPosition = wholeCss;
+              lastWholePosRef.current = wholeCss;
             }
-            renderer.subpixelOffset = sign * Math.abs(nextFloat - nextWhole);
+            // Fractional-DPR exact physical-pixel compensation: absorb Blink's
+            // Math.round(wholeCss * dpr) rounding error into compositor translate3d.
+            const dpr = (typeof window !== 'undefined' && window.devicePixelRatio) || 1;
+            const snappedDevicePx = Math.sign(wholeCss) * Math.round(Math.abs(wholeCss) * dpr);
+            const targetDevicePx = nextPos * dpr;
+            renderer.subpixelOffset = (targetDevicePx - snappedDevicePx) / dpr;
           }
         : undefined,
       scrollBy: (delta) => {
@@ -302,8 +285,11 @@ export const useAutoScroll = (
         // The wiper is kept: until its turn back lands, isWipeAhead holds the
         // page it brought in back from the reading position, also on close.
         void wiperRef.current?.stop();
-        virtualPosRef.current = null;
-        lastWrittenPosRef.current = null;
+        exactPosRef.current = null;
+        lastWholePosRef.current = null;
+        wipeResidualRef.current = 0;
+        wasYieldingRef.current = false;
+        resumeRampStartRef.current = null;
         setActive(false);
         setPaused(false);
         sleepDeadlineRef.current = null;
@@ -401,15 +387,21 @@ export const useAutoScroll = (
     // A paused wipe shows the page being read, live, so any word on it can be
     // looked up or highlighted; play wipes on from where the line was.
     if (scroller.paused) {
-      virtualPosRef.current = null;
-      lastWrittenPosRef.current = null;
+      exactPosRef.current = null;
+      lastWholePosRef.current = null;
+      wipeResidualRef.current = 0;
+      wasYieldingRef.current = false;
+      resumeRampStartRef.current = null;
       if (viewRef.current?.renderer && !wipeRef.current) {
         viewRef.current.renderer.autoScrolling = true;
       }
       scroller.resume();
     } else {
-      virtualPosRef.current = null;
-      lastWrittenPosRef.current = null;
+      exactPosRef.current = null;
+      lastWholePosRef.current = null;
+      wipeResidualRef.current = 0;
+      wasYieldingRef.current = false;
+      resumeRampStartRef.current = null;
       if (viewRef.current?.renderer) {
         viewRef.current.renderer.autoScrolling = false;
       }
@@ -497,8 +489,11 @@ export const useAutoScroll = (
     }
     scrollCheckAtRef.current = 0;
     lastPosRef.current = null;
-    virtualPosRef.current = null;
-    lastWrittenPosRef.current = null;
+    exactPosRef.current = null;
+    lastWholePosRef.current = null;
+    wipeResidualRef.current = 0;
+    wasYieldingRef.current = false;
+    resumeRampStartRef.current = null;
     const speedNow = getViewSettings(bookKey)?.autoScrollSpeed ?? 100;
     speedRef.current = speedNow;
     setSpeedState(speedNow);

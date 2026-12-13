@@ -99,4 +99,38 @@ describe('sentenceRange — double-tap sentence resolution', () => {
     const range = getSentenceRangeAtPoint(doc, 100, 190, 'en');
     expect(range).toBeNull();
   });
+
+  test('includes trailing closing CJK quotes without leaking them into the adjacent quoted sentence', () => {
+    const doc = new DOMParser().parseFromString(
+      `<html><body>
+        <p id="p1">“爸爸妈妈都在晚上，我只是想读个书而已。”“第二句独立完整。”</p>
+      </body></html>`,
+      'text/html',
+    );
+    const p = doc.getElementById('p1')!;
+    const textNode = p.firstChild as Text;
+    (doc as unknown as { elementFromPoint?: () => Element | null }).elementFromPoint = () => p;
+
+    // Double-tap first sentence
+    (doc as unknown as { caretRangeFromPoint?: () => Range }).caretRangeFromPoint = () => {
+      const r = doc.createRange();
+      r.setStart(textNode, 10);
+      r.collapse(true);
+      return r;
+    };
+    const r1 = getSentenceRangeAtPoint(doc, 20, 20, 'zh-CN');
+    expect(r1).not.toBeNull();
+    expect(r1!.toString()).toBe('“爸爸妈妈都在晚上，我只是想读个书而已。”');
+
+    // Double-tap second sentence: must NOT inherit leading ” from the first sentence
+    (doc as unknown as { caretRangeFromPoint?: () => Range }).caretRangeFromPoint = () => {
+      const r = doc.createRange();
+      r.setStart(textNode, 26);
+      r.collapse(true);
+      return r;
+    };
+    const r2 = getSentenceRangeAtPoint(doc, 20, 20, 'zh-CN');
+    expect(r2).not.toBeNull();
+    expect(r2!.toString()).toBe('“第二句独立完整。”');
+  });
 });
