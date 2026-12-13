@@ -18,6 +18,10 @@ import {
 } from './turnGestureArena';
 
 let lastClickTime = 0;
+let lastClickX = 0;
+let lastClickY = 0;
+let lastClickDoc: Document | null = null;
+let lastTouchInputAt = 0;
 let longHoldTimeout: ReturnType<typeof setTimeout> | null = null;
 let isMouseDown = false;
 interface NativeTurnHost extends HTMLElement {
@@ -674,9 +678,24 @@ export const handleClick = (
     selectionDismissClicks.delete(event.currentTarget);
   // Decide at release; waiting for a possible double-click must not extend a hold.
   const isLongHold = !longHoldTimeout;
+  const doc =
+    (event.target as Node | null)?.ownerDocument ?? (event.currentTarget as Document | null);
+  const windowPoint = doc
+    ? toParentViewportPoint(doc, event.clientX, event.clientY)
+    : { x: event.clientX, y: event.clientY };
+  const withinDoubleClickDist =
+    (!doc || !lastClickDoc || lastClickDoc === doc) &&
+    Math.hypot(windowPoint.x - lastClickX, windowPoint.y - lastClickY) <= 36;
 
-  if (!doubleClickDisabled.current && now - lastClickTime < DOUBLE_CLICK_INTERVAL_THRESHOLD_MS) {
-    lastClickTime = now;
+  if (
+    !doubleClickDisabled.current &&
+    now - lastClickTime < DOUBLE_CLICK_INTERVAL_THRESHOLD_MS &&
+    withinDoubleClickDist
+  ) {
+    lastClickTime = 0;
+    lastClickX = 0;
+    lastClickY = 0;
+    lastClickDoc = null;
     // A comic page is one full-bleed image with no text on it, so the
     // double-click that starts a word selection everywhere else is free to do
     // what a single tap does in a reflowable book: open the page in the image
@@ -690,8 +709,6 @@ export const handleClick = (
     }
     // In scroll mode several sections are on screen, each in its own iframe;
     // the window point tells the reader which one was double-clicked (#6583).
-    const doc = (event.target as Node).ownerDocument!;
-    const windowPoint = toParentViewportPoint(doc, event.clientX, event.clientY);
     window.postMessage(
       {
         type: 'iframe-double-click',
@@ -712,6 +729,9 @@ export const handleClick = (
   }
 
   lastClickTime = now;
+  lastClickX = windowPoint.x;
+  lastClickY = windowPoint.y;
+  lastClickDoc = doc;
 
   const postSingleClick = () => {
     // Native captured-turn recognition is delivered through postMessage and
@@ -833,6 +853,18 @@ export const handleClick = (
     );
   };
   if (!doubleClickDisabled.current) {
+    const pointerType = (event as PointerEvent).pointerType;
+    const isTouchOrigin =
+      pointerType === 'touch' || pointerType === 'pen' || now - lastTouchInputAt < 1000;
+    const viewportWidth = typeof window !== 'undefined' ? window.innerWidth : 0;
+    const inEdgeTurnZone =
+      viewportWidth > 0 &&
+      (windowPoint.x < viewportWidth * 0.16 || windowPoint.x > viewportWidth * 0.84);
+    const onText = !!doc && isTextAtPoint(doc, event.clientX, event.clientY);
+    if (isTouchOrigin && inEdgeTurnZone && !onText && !dismissedSelection) {
+      postSingleClick();
+      return;
+    }
     setTimeout(() => {
       // No click came since this one. Timed from now instead, a timer the
       // thread ran late (#8018) reads a double-click as a single one.
@@ -868,6 +900,7 @@ const handleTouchEv = (bookKey: string, event: TouchEvent, type: string) => {
   const targetTouches = serializeTouches(event.touches);
   const changedTouches = serializeTouches(event.changedTouches);
   if (type === 'iframe-touchstart') {
+    lastTouchInputAt = Date.now();
     beginLayeredTurnTouch(bookKey);
     const touch = targetTouches[0];
     if (touch) {

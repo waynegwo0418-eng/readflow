@@ -10,8 +10,7 @@ import { navigateToLogin } from '@/utils/nav';
 
 export function useLibraryRefresh(
   scrollRef: RefObject<HTMLDivElement | null>,
-  pullLibrary: (fullRefresh?: boolean, verbose?: boolean) => Promise<unknown>,
-  scrollEl?: HTMLDivElement | null,
+  pullLibrary: (fullRefresh?: boolean, verbose?: boolean) => Promise<void>,
 ) {
   const { user } = useAuth();
   const router = useAppRouter();
@@ -39,6 +38,5 @@ export function useLibraryRefresh(
     scrollRef,
     () => refresh(false),
     () => refresh(true),
-    scrollEl,
   );
 }

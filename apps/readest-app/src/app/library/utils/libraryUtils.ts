@@ -53,7 +53,7 @@ const VALID_SORT_TYPES: LibrarySortByType[] = Object.values(LibrarySortByType);
 /** Valid group by types for the library */
 const VALID_GROUP_BY_TYPES: LibraryGroupByType[] = Object.values(LibraryGroupByType);
 
-export type ResolvedBookReadingStatus = 'reading' | 'finished' | 'unread' | 'abandoned';
+export type ResolvedBookReadingStatus = 'reading' | 'finished' | 'unread';
 
 /**
  * Resolve a book's status bucket for bookshelf filtering and counters.
@@ -65,7 +65,6 @@ export const resolveBookReadingStatus = (
   if (book.readingStatus === 'finished') return 'finished';
   if (book.readingStatus === 'reading') return 'reading';
   if (book.readingStatus === 'unread') return 'unread';
-  if (book.readingStatus === 'abandoned') return 'abandoned';
   if (book.progress && book.progress[1] > 0 && book.progress[0] >= book.progress[1]) {
     return 'finished';
   }

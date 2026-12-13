@@ -1,8 +1,46 @@
+diff --git a/epubcfi.js b/epubcfi.js
+index f25535f..22541a6 100644
+--- a/epubcfi.js
++++ b/epubcfi.js
+@@ -335,14 +335,31 @@ const endInsideChild = (node, offset) => {
+ // at (element, 0) already reads back as itself. A cfi-skip wrapper has no step
+ // of its own, so a start on one moves to the start of its first child.
+ const startInsideChild = (node, offset) => {
+-    if (!isElementNode(node) || offset === 0) return [node, offset]
+     const isContent = x => (isTextNode(x) || isElementNode(x)) && !isInertNode(x)
++    if (isElementNode(node) && offset === 0) {
++        if (!isSkipNode(node)) return [node, offset]
++        let next = node.firstChild
++        while (next && isInertNode(next)) next = next.nextSibling
++        while (next && isSkipNode(next)) {
++            let child = next.firstChild
++            while (child && isInertNode(child)) child = child.nextSibling
++            if (!child) break
++            next = child
++        }
++        return isContent(next) ? [next, 0] : [node, offset]
++    }
++    if (!isElementNode(node)) return [node, offset]
+     // past any inert child (a spread spacer before a page break)
+     let i = offset
+     while (node.childNodes[i] && isInertNode(node.childNodes[i])) i++
+     let next = node.childNodes[i]
+     if (!isContent(next)) return endInsideChild(node, offset)
+-    while (isSkipNode(next) && isContent(next.firstChild)) next = next.firstChild
++    while (isSkipNode(next)) {
++        let child = next.firstChild
++        while (child && isInertNode(child)) child = child.nextSibling
++        if (!isContent(child)) break
++        next = child
++    }
+     return [next, 0]
+ }
+ 
 diff --git a/paginator.js b/paginator.js
-index b1d286c..af878ae 100644
+index b1d286c..377c696 100644
 --- a/paginator.js
 +++ b/paginator.js
-@@ -2110,6 +2110,10 @@ export class Paginator extends HTMLElement {
+@@ -2110,6 +2110,13 @@ export class Paginator extends HTMLElement {
      // the primary view: the container's debounced scroll listener then has
      // nothing left to do at that position.
      #relocatedAt = null
@@ -10,19 +48,55 @@ index b1d286c..af878ae 100644
 +    #cachedRenderedViewSize = null
 +    #lastPreloadCheckAt = 0
 +    #lastPreloadCheckPos = -1
++    #lastAutoScrollEmitAt = 0
++    #autoScrollRelocateIdleId = null
++    #autoScrollCommitPending = null
      // A scroll that landed on a view still loading, with nothing to report
      // there yet: `{ reason }`, relocated once that view renders.
      #pendingRelocate = null
-@@ -2360,7 +2364,17 @@ export class Paginator extends HTMLElement {
+@@ -2346,9 +2353,32 @@ export class Paginator extends HTMLElement {
+                 this.#afterScroll('container-scroll')
+             }
+         }, 250)
++        const scheduleIdleScrolledRelocate = () => {
++            if (this.#autoScrollRelocateIdleId != null) return
++            const run = () => {
++                this.#autoScrollRelocateIdleId = null
++                scrolledScrollRelocate()
++            }
++            if (typeof requestIdleCallback === 'function') {
++                this.#autoScrollRelocateIdleId = requestIdleCallback(run, { timeout: 1000 })
++            } else {
++                this.#autoScrollRelocateIdleId = setTimeout(run, 0)
++            }
++        }
++        this.#autoScrollCommitPending = () => {
++            if (this.scrolled && !this.#isAnimating) {
++                scrolledScrollRelocate()
++            }
++        }
+         this.#container.addEventListener('scroll', () => {
+             if (this.#pagePreview) return
+-            if (!this.#isAnimating) this.dispatchEvent(new Event('scroll'))
++            const now = this.#autoScrolling ? Date.now() : 0
++            if (!this.#isAnimating) {
++                if (!this.#autoScrolling || now - this.#lastAutoScrollEmitAt >= 400) {
++                    if (this.#autoScrolling) this.#lastAutoScrollEmitAt = now
++                    this.dispatchEvent(new Event('scroll'))
++                }
++            }
+             // Keep the per-view backgrounds glued to the content while a swipe
+             // drag scrolls the container (no animation runs then). During the
+             // snap animation #isAnimating is set and the destination background
+@@ -2360,7 +2390,16 @@ export class Paginator extends HTMLElement {
              // is still 4+ pages deep during a one-page drag, and the scroll that
              // settles the gesture re-fires this with the finger already up, so the
              // top-up just moves off the active drag instead of being skipped.
 -            if (!this.noPreload && !this.noContinuousScroll && !this.#filling
 +            const checkPreload = !this.#autoScrolling || (() => {
-+                const now = Date.now()
 +                const pos = this.#renderedStart
-+                if (now - this.#lastPreloadCheckAt < 180
-+                    && Math.abs(pos - this.#lastPreloadCheckPos) < Math.max(64, this.size * 0.25))
++                if (now - this.#lastPreloadCheckAt < 500
++                    && Math.abs(pos - this.#lastPreloadCheckPos) < Math.max(128, this.size * 0.5))
 +                    return false
 +                this.#lastPreloadCheckAt = now
 +                this.#lastPreloadCheckPos = pos
@@ -32,7 +106,7 @@ index b1d286c..af878ae 100644
                  && !this.#stabilizing && !this.#touchScrolled) {
                  const minPages = 5
                  const pagesAhead = this.size > 0
-@@ -2387,7 +2401,7 @@ export class Paginator extends HTMLElement {
+@@ -2387,7 +2426,7 @@ export class Paginator extends HTMLElement {
              // previous section unloaded (readest/readest#4112). The
              // #loadAdjacentSection scroll compensation keeps the viewport
              // anchored as the section is inserted above.
@@ -41,18 +115,30 @@ index b1d286c..af878ae 100644
                  && !this.#filling && !this.#stabilizing) {
                  const minPages = 5
                  const pagesBehind = this.size > 0
-@@ -2420,8 +2434,9 @@ export class Paginator extends HTMLElement {
+@@ -2419,14 +2458,16 @@ export class Paginator extends HTMLElement {
+             // preloading is: the measurement drops frames mid-swipe, and the
              // release settles through the debounce anyway (readest#4785).
              if (this.scrolled && !this.#isAnimating && !this.#touchScrolled) {
-                 const now = Date.now()
-+                const relocateInterval = this.#autoScrolling ? 2500 : SCROLL_RELOCATE_MAX_WAIT
-                 if (scrollBurstStart == null) scrollBurstStart = now
+-                const now = Date.now()
+-                if (scrollBurstStart == null) scrollBurstStart = now
 -                else if (now - scrollBurstStart >= SCROLL_RELOCATE_MAX_WAIT) {
-+                else if (now - scrollBurstStart >= relocateInterval) {
-                     scrollBurstStart = now
-                     scrolledScrollRelocate()
+-                    scrollBurstStart = now
+-                    scrolledScrollRelocate()
++                const burstNow = this.#autoScrolling ? now : Date.now()
++                const relocateInterval = this.#autoScrolling ? 6000 : SCROLL_RELOCATE_MAX_WAIT
++                if (scrollBurstStart == null) scrollBurstStart = burstNow
++                else if (burstNow - scrollBurstStart >= relocateInterval) {
++                    scrollBurstStart = burstNow
++                    if (this.#autoScrolling) scheduleIdleScrolledRelocate()
++                    else scrolledScrollRelocate()
                  }
-@@ -2700,6 +2715,7 @@ export class Paginator extends HTMLElement {
+             }
+-            debouncedScroll()
++            if (!this.#autoScrolling) debouncedScroll()
+         })
+ 
+         const opts = { passive: false }
+@@ -2700,6 +2741,7 @@ export class Paginator extends HTMLElement {
              existing.destroy()
              this.#container.removeChild(existing.element)
              this.#views.delete(index)
@@ -60,7 +146,7 @@ index b1d286c..af878ae 100644
          }
          let offsetBeforeExpand = null
          const view = new View({
-@@ -2710,6 +2726,7 @@ export class Paginator extends HTMLElement {
+@@ -2710,6 +2752,7 @@ export class Paginator extends HTMLElement {
                      ? this.containerPosition : null
              },
              onExpand: () => {
@@ -68,7 +154,7 @@ index b1d286c..af878ae 100644
                  this.#layOutViewsAfter(index)
                  this.#padLastPage()
                  // The primary view, or one before it, reflowed: what the
-@@ -2733,6 +2750,7 @@ export class Paginator extends HTMLElement {
+@@ -2733,6 +2776,7 @@ export class Paginator extends HTMLElement {
              },
          })
          this.#views.set(index, view)
@@ -76,7 +162,7 @@ index b1d286c..af878ae 100644
          const sorted = this.#sortedViews
          const myPos = sorted.findIndex(([i]) => i === index)
          const nextEntry = sorted[myPos + 1]
-@@ -2802,6 +2820,7 @@ export class Paginator extends HTMLElement {
+@@ -2802,6 +2846,7 @@ export class Paginator extends HTMLElement {
          this.#views.delete(index)
          this.#viewSizes.delete(index)
          this.#viewColumns.delete(index)
@@ -84,7 +170,7 @@ index b1d286c..af878ae 100644
          this.#layOutViewsAfter(index)
          if (shift) this.containerPosition = position + shift
          this.#padLastPage()
-@@ -3120,6 +3139,7 @@ export class Paginator extends HTMLElement {
+@@ -3120,6 +3165,7 @@ export class Paginator extends HTMLElement {
          for (const [, view] of this.#views) {
              if (view.document) view.render(layout)
          }
@@ -92,7 +178,7 @@ index b1d286c..af878ae 100644
          // Scroll synchronously to prevent visible layout shift during resize.
          // RAF deferral is only needed for initial display and mode switches
          // (handled by #display), not for resize re-renders.
-@@ -3218,11 +3238,17 @@ export class Paginator extends HTMLElement {
+@@ -3218,11 +3264,17 @@ export class Paginator extends HTMLElement {
      get isOverflowY() {
          return false
      }
@@ -110,7 +196,7 @@ index b1d286c..af878ae 100644
          return total
      }
      get #renderedStart() {
-@@ -3263,6 +3289,25 @@ export class Paginator extends HTMLElement {
+@@ -3263,6 +3315,35 @@ export class Paginator extends HTMLElement {
      // container's scrollable overflow, which desynchronizes the scroll math
      // (readest#5663). Transforming the scrollport moves it as a whole and
      // leaves its scrollable overflow untouched.
@@ -124,19 +210,29 @@ index b1d286c..af878ae 100644
 +        this.#cachedRenderedViewSize = null
 +        this.#lastPreloadCheckAt = 0
 +        this.#lastPreloadCheckPos = -1
++        this.#lastAutoScrollEmitAt = 0
 +        if (next) {
-+            this.#container.style.willChange = 'transform'
-+            if (!this.#container.style.transform)
-+                this.#container.style.transform = 'translate3d(0px, 0px, 0px)'
++            if (this.#subpixelOffset !== 0) {
++                this.#container.style.willChange = 'transform'
++            }
 +        } else {
++            if (this.#autoScrollRelocateIdleId != null) {
++                if (typeof cancelIdleCallback === 'function') {
++                    cancelIdleCallback(this.#autoScrollRelocateIdleId)
++                } else {
++                    clearTimeout(this.#autoScrollRelocateIdleId)
++                }
++                this.#autoScrollRelocateIdleId = null
++            }
 +            this.#container.style.willChange = ''
 +            if (this.#subpixelOffset === 0) this.#container.style.transform = ''
++            this.#autoScrollCommitPending?.()
 +        }
 +    }
      get subpixelOffset() {
          return this.#subpixelOffset
      }
-@@ -3272,9 +3317,15 @@ export class Paginator extends HTMLElement {
+@@ -3272,9 +3353,16 @@ export class Paginator extends HTMLElement {
          this.#subpixelOffset = value
          // Scrolling forward by `value` moves the content back by the same
          // amount. Vertical writing pages along the inline axis in scrolled mode.
@@ -147,10 +243,11 @@ index b1d286c..af878ae 100644
 +        if (value) {
 +            const x = isHorizontal ? -value : 0
 +            const y = isHorizontal ? 0 : -value
++            this.#container.style.willChange = 'transform'
 +            this.#container.style.transform = `translate3d(${x}px, ${y}px, 0px)`
 +        } else {
-+            this.#container.style.transform = this.#autoScrolling
-+                ? 'translate3d(0px, 0px, 0px)' : ''
++            this.#container.style.willChange = ''
++            this.#container.style.transform = ''
 +        }
      }
      get scrollLocked() {

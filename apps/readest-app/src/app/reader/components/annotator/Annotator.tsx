@@ -102,7 +102,9 @@ import {
 } from '../../utils/annotatorUtil';
 import {
   addAnnotationWithFallback,
+  normalizeQuote,
   persistReanchoredBookNoteCfi,
+  trackDrawnAnnotationKey,
 } from '../../utils/annotationReanchor';
 import {
   type AnnotationIndex,
@@ -214,10 +216,19 @@ const PositionFollowers: React.FC<{
       });
     };
 
+    const isNoteStillActive = (noteId: string) => {
+      const latest = getConfig(bookKey)?.booknotes;
+      if (!latest) return true;
+      const found = latest.find((b) => b.id === noteId);
+      return !!found && !found.deletedAt;
+    };
+
     try {
       Promise.all(
         annotations.map((annotation) =>
-          addAnnotationWithFallback(view, annotation, persistReanchored),
+          addAnnotationWithFallback(view, annotation, persistReanchored, () =>
+            isNoteStillActive(annotation.id),
+          ),
         ),
       );
       Promise.all(
@@ -1019,13 +1030,22 @@ const Annotator: React.FC<{ bookKey: string; contentInsets: Insets; gridInsets?:
       });
     };
 
+    const isNoteStillActive = (noteId: string) => {
+      const latest = getConfig(bookKey)?.booknotes;
+      if (!latest) return true;
+      const found = latest.find((b) => b.id === noteId);
+      return !!found && !found.deletedAt;
+    };
+
     // 1. Draw native overlays only for notes whose anchor (cfi) lives
     //    inside this section — same as before.
     activeAnnotations
       .filter((booknote) => getIndexFromCfi(booknote.cfi) === detail.index)
       .map((annotation) => {
         if (annotation.style) {
-          void addAnnotationWithFallback(view, annotation, persistReanchored);
+          void addAnnotationWithFallback(view, annotation, persistReanchored, () =>
+            isNoteStillActive(annotation.id),
+          );
         } else {
           try {
             view?.addAnnotation(annotation);
@@ -1063,6 +1083,15 @@ const Annotator: React.FC<{ bookKey: string; contentInsets: Insets; gridInsets?:
     });
   };
 
+  const pendingShowAnnotTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const cancelPendingShowAnnotation = useCallback(() => {
+    if (pendingShowAnnotTimerRef.current !== null) {
+      clearTimeout(pendingShowAnnotTimerRef.current);
+      pendingShowAnnotTimerRef.current = null;
+    }
+  }, []);
+  useEffect(() => () => cancelPendingShowAnnotation(), [cancelPendingShowAnnotation]);
+
   const onShowAnnotation = (event: Event) => {
     const detail = (event as CustomEvent).detail;
     const { value, index, range } = detail;
@@ -1072,7 +1101,7 @@ const Annotator: React.FC<{ bookKey: string; contentInsets: Insets; gridInsets?:
     const { annotation, cfi, isNote, isCopy } = resolved;
 
     const { style, color, text, note } = annotation;
-    const selection = {
+    const nextSelection = {
       key: bookKey,
       annotated: true,
       text: text ?? '',
@@ -1085,27 +1114,50 @@ const Annotator: React.FC<{ bookKey: string; contentInsets: Insets; gridInsets?:
       // over is null until the first relocate: read the live progress instead.
       page: annotation.page || getBookProgress(bookKey)?.page || 0,
     };
-    if (isNote) {
-      setShowAnnotationNotes(true);
-      setHighlightOptionsVisible(false);
-      setEditingAnnotation(null);
-    } else {
-      setShowAnnotPopup(false);
-      setEditingAnnotation(null);
-      setShowAnnotationNotes(false);
-      setAnnotationNotes([]);
-      if (style && color) {
-        setSelectedStyle(style);
-        setSelectedColor(color);
+
+    const presentAnnotation = () => {
+      if (isNote) {
+        setShowAnnotationNotes(true);
+        setHighlightOptionsVisible(false);
+        setEditingAnnotation(null);
+      } else {
+        setShowAnnotPopup(false);
+        setEditingAnnotation(null);
+        setShowAnnotationNotes(false);
+        setAnnotationNotes([]);
+        if (style && color) {
+          setSelectedStyle(style);
+          setSelectedColor(color);
+        }
+        // No range handles on a copy of a global annotation: dragging them would
+        // move the annotation itself to the copy's text.
+        if (style && range && !isCopy) {
+          setEditingAnnotation(annotation);
+        }
       }
-      // No range handles on a copy of a global annotation: dragging them would
-      // move the annotation itself to the copy's text.
-      if (style && range && !isCopy) {
-        setEditingAnnotation(annotation);
-      }
+      setSelection(nextSelection);
+      handleUpToPopup();
+    };
+
+    const currentViewSettings = getViewSettings(bookKey);
+    const shouldDeferForDoubleTap =
+      !!(appService?.isMobileApp || appService?.isMobile) &&
+      !isNote &&
+      !currentViewSettings?.disableDoubleClick &&
+      currentViewSettings?.doubleClickSaveQuote !== false;
+
+    if (shouldDeferForDoubleTap) {
+      cancelPendingShowAnnotation();
+      pendingShowAnnotTimerRef.current = setTimeout(() => {
+        pendingShowAnnotTimerRef.current = null;
+        const latest = getConfig(bookKey)?.booknotes?.find((b) => b.id === annotation.id);
+        if (!latest || latest.deletedAt) return;
+        presentAnnotation();
+      }, 220);
+      return;
     }
-    setSelection(selection);
-    handleUpToPopup();
+
+    presentAnnotation();
   };
 
   // On mobile the sidebar is a bottom sheet that would otherwise be covered
@@ -1228,6 +1280,7 @@ const Annotator: React.FC<{ bookKey: string; contentInsets: Insets; gridInsets?:
     const handleDoubleClickMessage = (msg: MessageEvent) => {
       const data = msg.data;
       if (!data || data.bookKey !== bookKey || data.type !== 'iframe-double-click') return;
+      cancelPendingShowAnnotation();
       const contents = view?.renderer?.getContents?.() ?? [];
       const content = findContentAtPoint(contents, { x: data.windowX, y: data.windowY });
       if (!content) return;
@@ -1235,53 +1288,88 @@ const Annotator: React.FC<{ bookKey: string; contentInsets: Insets; gridInsets?:
       const currentViewSettings = getViewSettings(bookKey);
       const currentBookData = getBookData(bookKey);
       if (currentViewSettings?.doubleClickSaveQuote !== false && !currentBookData?.isFixedLayout) {
+        const overlayer = (
+          content as { overlayer?: { hitTest?: (pt: { x: number; y: number }) => unknown[] } }
+        ).overlayer;
+        const hitResult = overlayer?.hitTest?.({ x: data.clientX, y: data.clientY });
+        const hitKey = typeof hitResult?.[0] === 'string' ? hitResult[0] : null;
+
         const sentenceRange = getSentenceRangeAtPoint(
           doc,
           data.clientX,
           data.clientY,
           currentBookData?.book?.primaryLanguage,
         );
-        const quoteText = sentenceRange?.toString().trim();
+        const quoteText = sentenceRange?.toString().trim() ?? '';
+        const normalizedQuote = normalizeQuote(quoteText);
         const cfi = sentenceRange ? view?.getCFI?.(index, sentenceRange) : null;
-        if (cfi && quoteText) {
+
+        if ((cfi && quoteText) || hitKey) {
           const config = getConfig(bookKey);
           const annotations = [...(config?.booknotes || [])];
-          const existingIdx = annotations.findIndex(
-            (a) =>
-              a.type === 'annotation' &&
-              !a.deletedAt &&
-              (a.cfi === cfi || (a.text === quoteText && getIndexFromCfi(a.cfi) === index)),
-          );
+          const hitResolved = hitKey ? resolveAnnotationClick(hitKey, annotations) : null;
+
+          const matchedIndices: number[] = [];
+          for (let i = 0; i < annotations.length; i++) {
+            const a = annotations[i]!;
+            if (a.type !== 'annotation' || a.deletedAt) continue;
+            const matchesCfi = !!cfi && a.cfi === cfi;
+            const matchesHit =
+              !!hitKey &&
+              (a.cfi === hitKey || (!!hitResolved && hitResolved.annotation.id === a.id));
+            const matchesQuote =
+              !!normalizedQuote &&
+              normalizeQuote(a.text) === normalizedQuote &&
+              getIndexFromCfi(a.cfi) === index;
+            if (matchesCfi || matchesHit || matchesQuote) {
+              matchedIndices.push(i);
+            }
+          }
+
           const views = getViewsById(bookKey.split('-')[0]!);
-          if (existingIdx !== -1) {
-            const existing = annotations[existingIdx]!;
-            views.forEach((v) => removeBookNoteOverlays(v, existing));
-            const stamp = nextBooknoteStamp(existing);
-            annotations[existingIdx] = { ...existing, deletedAt: stamp, updatedAt: stamp };
+          if (matchedIndices.length > 0) {
+            const extraCfis = [cfi, hitKey].filter((k): k is string => !!k);
+            for (const matchedIdx of matchedIndices) {
+              const existing = annotations[matchedIdx]!;
+              views.forEach((v) => removeBookNoteOverlays(v, existing, extraCfis));
+              const stamp = nextBooknoteStamp(existing);
+              annotations[matchedIdx] = { ...existing, deletedAt: stamp, updatedAt: stamp };
+            }
+            doc.getSelection()?.removeAllRanges();
+            handleDismissPopup();
+            setEditingAnnotation(null);
             const updatedConfig = updateBooknotes(bookKey, annotations);
             if (updatedConfig) saveConfig(envConfig, bookKey, updatedConfig, settings);
             return;
           }
-          const style = settings.globalReadSettings.highlightStyle || 'underline';
-          const color = settings.globalReadSettings.highlightStyles[style] || 'yellow';
-          const now = Date.now();
-          const annotation: BookNote = {
-            id: uniqueId(),
-            type: 'annotation',
-            cfi,
-            style,
-            color,
-            text: quoteText,
-            note: '',
-            page: getBookProgress(bookKey)?.page,
-            createdAt: now,
-            updatedAt: now,
-          };
-          annotations.push(annotation);
-          views.forEach((v) => v?.addAnnotation(annotation));
-          const updatedConfig = updateBooknotes(bookKey, annotations);
-          if (updatedConfig) saveConfig(envConfig, bookKey, updatedConfig, settings);
-          return;
+
+          if (cfi && quoteText) {
+            const liveSettings = useSettingsStore.getState().settings;
+            const style = liveSettings.globalReadSettings.highlightStyle || 'underline';
+            const color = liveSettings.globalReadSettings.highlightStyles[style] || 'yellow';
+            const now = Date.now();
+            const annotation: BookNote = {
+              id: uniqueId(),
+              type: 'annotation',
+              cfi,
+              style,
+              color,
+              text: quoteText,
+              note: '',
+              page: getBookProgress(bookKey)?.page,
+              createdAt: now,
+              updatedAt: now,
+            };
+            annotations.push(annotation);
+            views.forEach((v) => {
+              trackDrawnAnnotationKey(v, annotation.id, cfi);
+              v?.addAnnotation(annotation);
+            });
+            doc.getSelection()?.removeAllRanges();
+            const updatedConfig = updateBooknotes(bookKey, annotations);
+            if (updatedConfig) saveConfig(envConfig, bookKey, updatedConfig, liveSettings);
+            return;
+          }
         }
       }
       // A double-click is a deliberate act-on-word gesture, so let the quick
@@ -2088,7 +2176,10 @@ const Annotator: React.FC<{ bookKey: string; contentInsets: Insets; gridInsets?:
         }
       } else {
         annotations.push(annotation);
-        views.forEach((view) => view?.addAnnotation(annotation));
+        views.forEach((view) => {
+          trackDrawnAnnotationKey(view, annotation.id, annotation.cfi);
+          view?.addAnnotation(annotation);
+        });
         created.push(annotation);
       }
     }
@@ -2442,7 +2533,6 @@ const Annotator: React.FC<{ bookKey: string; contentInsets: Insets; gridInsets?:
   // into "start the book from this paragraph" (#5011).
   const handleSpeakText = async (oneTime: boolean) => {
     if (!selection || !selection.text) return;
-    if (!useSettingsStore.getState().settings.showTTSButton) return;
     // TTS walks the main view's documents; a popup-window range can't seed it
     // (the toolbar button is disabled, this guards the keyboard shortcut).
     if (selection.popup) return;
@@ -3140,7 +3230,6 @@ const Annotator: React.FC<{ bookKey: string; contentInsets: Insets; gridInsets?:
       case 'translate':
         return { tooltipText: _(label), Icon, onClick: handleTranslation };
       case 'tts':
-        if (!settings.showTTSButton) return null;
         return {
           tooltipText: _(label),
           Icon,

@@ -252,9 +252,7 @@ export default function ReadingStatsTracker({ bookKey }: { bookKey: string }) {
       runBestEffort(
         persist(coreRef.current.onClose(nowSec())).then(async () => {
           if (dbRef.current) pushToAllTargets(dbRef.current, true);
-          if (bookMd5) {
-            await runFileStatsSyncPass(envConfig, { force: true });
-          }
+          await runFileStatsSyncPass(envConfig, { force: true });
         }),
       );
     };

@@ -43,5 +43,60 @@ describe('sentenceRange — double-tap sentence resolution', () => {
     const range = getSentenceRangeAtPoint(doc, 25, 25, 'en');
     expect(range).not.toBeNull();
     expect(range!.toString()).toBe('Second bold sentence ends here.');
+    expect(range!.startContainer.nodeType).toBe(Node.TEXT_NODE);
+    expect(range!.endContainer.nodeType).toBe(Node.TEXT_NODE);
+  });
+
+  test('anchors .rf-sent range strictly on visible Text nodes rather than cfi-skip element wrapper', () => {
+    const doc = new DOMParser().parseFromString(
+      `<html><body>
+        <p data-rf-orig-para="1">
+          <span class="rf-sent" cfi-skip=""><span class="rf-chunk" cfi-skip="">  第一句内容。</span></span>
+        </p>
+      </body></html>`,
+      'text/html',
+    );
+    const sent = doc.querySelector('.rf-sent')!;
+    (doc as unknown as { elementFromPoint?: () => Element | null }).elementFromPoint = () => sent;
+
+    const range = getSentenceRangeAtPoint(doc, 10, 10, 'zh-CN');
+    expect(range).not.toBeNull();
+    expect(range!.startContainer.nodeType).toBe(Node.TEXT_NODE);
+    expect(range!.endContainer.nodeType).toBe(Node.TEXT_NODE);
+    expect(range!.toString()).toBe('第一句内容。');
+  });
+
+  test('returns null instead of first sentence when tapping blank space far from measured rects', () => {
+    const doc = new DOMParser().parseFromString(
+      `<html><body>
+        <p id="p1">First sentence. Second sentence.</p>
+      </body></html>`,
+      'text/html',
+    );
+    const p = doc.getElementById('p1')!;
+    const textNode = p.firstChild as Text;
+    p.getBoundingClientRect = () =>
+      ({ left: 20, top: 20, right: 200, bottom: 40, width: 180, height: 20 }) as DOMRect;
+    (doc as unknown as { elementFromPoint?: () => Element | null }).elementFromPoint = () => p;
+    (doc as unknown as { caretRangeFromPoint?: () => Range }).caretRangeFromPoint = () => {
+      const r = doc.createRange();
+      r.setStart(p, 0);
+      r.collapse(true);
+      return r;
+    };
+    const origCreateRange = doc.createRange.bind(doc);
+    doc.createRange = () => {
+      const r = origCreateRange();
+      r.getClientRects = () =>
+        [
+          { left: 20, top: 20, right: 200, bottom: 40, width: 180, height: 20 } as DOMRect,
+        ] as unknown as DOMRectList;
+      return r;
+    };
+    expect(textNode.data).toContain('First sentence.');
+
+    // Tap 150px below the paragraph: must NOT fall back to the first sentence.
+    const range = getSentenceRangeAtPoint(doc, 100, 190, 'en');
+    expect(range).toBeNull();
   });
 });

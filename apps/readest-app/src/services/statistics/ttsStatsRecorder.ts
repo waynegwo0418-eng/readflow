@@ -342,18 +342,11 @@ export class TtsStatsRecorder {
     if (!db || !isSyncCategoryEnabled('stats')) return;
     // No AuthContext headless, so the session token stands in for `user`.
     const token = await getAccessToken().catch(() => null);
-    if (token) {
-      try {
-        await pushStats(db, new SyncClient());
-      } catch (err) {
-        console.warn('[stats] failed to push TTS listening events:', err);
-      }
-    }
+    if (!token) return;
     try {
-      const { runFileStatsSyncPass } = await import('@/services/sync/file/runLibrarySync');
-      await runFileStatsSyncPass(env);
+      await pushStats(db, new SyncClient());
     } catch (err) {
-      console.warn('[stats] failed to sync TTS listening events to file provider:', err);
+      console.warn('[stats] failed to push TTS listening events:', err);
     }
   }
 }

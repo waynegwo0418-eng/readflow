@@ -27,7 +27,6 @@ import { toDateKey } from '@/services/statistics/readingStats';
 import type { ReadingMemoryItem } from '@/services/statistics/readingMemory';
 import { formatAuthors } from '@/utils/book';
 import { formatDuration } from '@/utils/duration';
-import { startBookHeroTransition } from '@/utils/bookOpenTransition';
 import { getLocale } from '@/utils/misc';
 import {
   PULL_TO_RESUME_THRESHOLD_PX,
@@ -98,8 +97,7 @@ export const HomeTab: React.FC<HomeTabProps> = ({
   const titlebarRef = useRef<HTMLDivElement>(null);
   const { isTrafficLightVisible } = useTrafficLight(titlebarRef);
   const windowButtonVisible = appService?.hasWindowBar && !isTrafficLightVisible;
-  const touchStartRef = useRef<{ x: number; y: number } | null>(null);
-  const pullAxisRef = useRef<'none' | 'x' | 'y'>('none');
+  const touchStartYRef = useRef<number | null>(null);
   const [pullOffsetPx, setPullOffsetPx] = useState(0);
 
   const activeBooks = useMemo(() => books.filter((b) => !b.deletedAt), [books]);
@@ -156,35 +154,22 @@ export const HomeTab: React.FC<HomeTabProps> = ({
   const handleTouchStart = (e: React.TouchEvent<HTMLDivElement>) => {
     if (!canPullToResume || e.touches.length !== 1) return;
     const scroller = scrollContainerRef.current;
-    pullAxisRef.current = 'none';
     if (scroller && scroller.scrollTop <= 1) {
-      touchStartRef.current = { x: e.touches[0]!.clientX, y: e.touches[0]!.clientY };
+      touchStartYRef.current = e.touches[0]!.clientY;
     } else {
-      touchStartRef.current = null;
+      touchStartYRef.current = null;
     }
   };
 
   const handleTouchMove = (e: React.TouchEvent<HTMLDivElement>) => {
-    if (touchStartRef.current === null || e.touches.length !== 1) return;
+    if (touchStartYRef.current === null || e.touches.length !== 1) return;
     const scroller = scrollContainerRef.current;
     if (scroller && scroller.scrollTop > 1) {
-      touchStartRef.current = null;
+      touchStartYRef.current = null;
       if (pullOffsetPx !== 0) setPullOffsetPx(0);
       return;
     }
-    const deltaX = e.touches[0]!.clientX - touchStartRef.current.x;
-    const deltaY = e.touches[0]!.clientY - touchStartRef.current.y;
-    if (pullAxisRef.current === 'none') {
-      if (Math.abs(deltaX) < 6 && Math.abs(deltaY) < 6) return;
-      if (Math.abs(deltaY) > Math.abs(deltaX) * 1.5 && deltaY > 0) {
-        pullAxisRef.current = 'y';
-      } else {
-        pullAxisRef.current = 'x';
-        touchStartRef.current = null;
-        if (pullOffsetPx !== 0) setPullOffsetPx(0);
-        return;
-      }
-    }
+    const deltaY = e.touches[0]!.clientY - touchStartYRef.current;
     if (deltaY > 4) {
       setPullOffsetPx(applyPullToResumeDamping(deltaY));
     } else if (pullOffsetPx !== 0) {
@@ -193,10 +178,9 @@ export const HomeTab: React.FC<HomeTabProps> = ({
   };
 
   const handleTouchEnd = () => {
-    if (touchStartRef.current === null) return;
+    if (touchStartYRef.current === null) return;
     const released = pullOffsetPx;
-    touchStartRef.current = null;
-    pullAxisRef.current = 'none';
+    touchStartYRef.current = null;
     setPullOffsetPx(0);
     if (shouldOpenRecentBookOnRelease(released, PULL_TO_RESUME_THRESHOLD_PX) && lastReadBook) {
       onOpenBook(lastReadBook);
@@ -230,14 +214,10 @@ export const HomeTab: React.FC<HomeTabProps> = ({
         onTouchMove={handleTouchMove}
         onTouchEnd={handleTouchEnd}
         onTouchCancel={() => {
-          touchStartRef.current = null;
-          pullAxisRef.current = 'none';
+          touchStartYRef.current = null;
           setPullOffsetPx(0);
         }}
-        className={clsx(
-          'relative min-h-0 flex-1 overflow-y-auto',
-          pullOffsetPx > 0 ? 'overscroll-y-none' : 'overscroll-y-contain',
-        )}
+        className='relative min-h-0 flex-1 overflow-y-auto overscroll-y-contain'
         style={{ paddingTop: appService?.hasWindowBar ? '0px' : topSafePadding }}
       >
         {/* Pull-to-resume floating hint */}
@@ -269,9 +249,8 @@ export const HomeTab: React.FC<HomeTabProps> = ({
         )}
 
         <div
-          className='mx-auto flex w-full max-w-5xl flex-col gap-5 px-4 pt-3 sm:px-6'
+          className='mx-auto flex w-full max-w-5xl flex-col gap-5 px-4 pt-3 pb-28 sm:px-6'
           style={{
-            paddingBottom: `calc(${appService?.hasSafeAreaInset ? (insets?.bottom ?? 0) : 0}px + var(--now-playing-inset, 0px) + 6.5rem)`,
             transform:
               pullOffsetPx > 0 ? `translate3d(0, ${pullOffsetPx.toFixed(1)}px, 0)` : undefined,
             transition:
@@ -354,15 +333,7 @@ export const HomeTab: React.FC<HomeTabProps> = ({
                 <div className='relative flex items-center gap-4 sm:gap-5'>
                   <button
                     type='button'
-                    onClick={(e) => {
-                      startBookHeroTransition({
-                        bookHash: lastReadBook.hash,
-                        title: lastReadBook.title,
-                        sourceEl: e.currentTarget,
-                        skipForNewWindow: !!(appService?.hasWindow && settings.openBookInNewWindow),
-                      });
-                      onOpenBook(lastReadBook);
-                    }}
+                    onClick={() => onOpenBook(lastReadBook)}
                     className='aspect-28/41 w-24 shrink-0 overflow-hidden rounded-xl shadow-md transition-transform active:scale-97 sm:w-28'
                   >
                     <BookCover
@@ -403,17 +374,7 @@ export const HomeTab: React.FC<HomeTabProps> = ({
                     <div className='mt-3.5 flex items-center gap-2'>
                       <button
                         type='button'
-                        onClick={(e) => {
-                          startBookHeroTransition({
-                            bookHash: lastReadBook.hash,
-                            title: lastReadBook.title,
-                            sourceEl: e.currentTarget.closest('section'),
-                            skipForNewWindow: !!(
-                              appService?.hasWindow && settings.openBookInNewWindow
-                            ),
-                          });
-                          onOpenBook(lastReadBook);
-                        }}
+                        onClick={() => onOpenBook(lastReadBook)}
                         className='btn btn-primary btn-sm rounded-full px-4 font-semibold shadow-xs'
                       >
                         <MdMenuBook className='h-4 w-4' />
@@ -695,17 +656,7 @@ export const HomeTab: React.FC<HomeTabProps> = ({
                     <button
                       key={book.hash}
                       type='button'
-                      onClick={(e) => {
-                        startBookHeroTransition({
-                          bookHash: book.hash,
-                          title: book.title,
-                          sourceEl: e.currentTarget,
-                          skipForNewWindow: !!(
-                            appService?.hasWindow && settings.openBookInNewWindow
-                          ),
-                        });
-                        onOpenBook(book);
-                      }}
+                      onClick={() => onOpenBook(book)}
                       className='flex w-24 shrink-0 snap-start flex-col text-left sm:w-28'
                     >
                       <div className='aspect-28/41 w-full overflow-hidden rounded-lg shadow-sm'>
@@ -782,16 +733,16 @@ export const HomeTab: React.FC<HomeTabProps> = ({
             </section>
           )}
         </div>
-      </div>
 
-      <ReadingGoalSheet
-        isOpen={goalSheetOpen}
-        currentGoalMinutes={goalMinutes}
-        onClose={() => setGoalSheetOpen(false)}
-        onSave={async (nextMinutes) => {
-          await saveSysSettings(envConfig, 'dailyReadingGoalMinutes', nextMinutes);
-        }}
-      />
+        <ReadingGoalSheet
+          isOpen={goalSheetOpen}
+          currentGoalMinutes={goalMinutes}
+          onClose={() => setGoalSheetOpen(false)}
+          onSave={async (nextMinutes) => {
+            await saveSysSettings(envConfig, 'dailyReadingGoalMinutes', nextMinutes);
+          }}
+        />
+      </div>
     </div>
   );
 };

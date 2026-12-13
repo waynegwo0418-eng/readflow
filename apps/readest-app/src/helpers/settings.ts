@@ -114,8 +114,8 @@ export const saveSysSettings = async <K extends keyof SystemSettings>(
 ) => {
   const { settings, setSettings, saveSettings } = useSettingsStore.getState();
   if (settings[key] !== value) {
-    const nextSettings: SystemSettings = { ...settings, [key]: value };
-    setSettings(nextSettings);
-    await saveSettings(envConfig, nextSettings);
+    settings[key] = value;
+    setSettings(settings);
+    await saveSettings(envConfig, settings);
   }
 };

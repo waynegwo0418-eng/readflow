@@ -336,12 +336,6 @@ const SettingsDialog: React.FC<{ bookKey: string }> = ({ bookKey }) => {
     handleClose();
   };
 
-  useEffect(() => {
-    if (activePanel === 'TTS' && !settings?.showTTSButton) {
-      setActivePanel('Control');
-    }
-  }, [activePanel, settings?.showTTSButton]);
-
   // handle activeSettingsItemId: switch to correct panel and scroll to item
   useEffect(() => {
     if (!activeSettingsItemId) return;
@@ -362,8 +356,7 @@ const SettingsDialog: React.FC<{ bookKey: string }> = ({ bookKey }) => {
       };
       const panelKey = parts[1]?.toLowerCase();
       const targetPanel = panelMap[panelKey || ''];
-      const isDisabled = tabConfig.find((t) => t.tab === targetPanel)?.disabled;
-      if (targetPanel && !isDisabled && targetPanel !== activePanel) {
+      if (targetPanel && targetPanel !== activePanel) {
         // eslint-disable-next-line react-hooks/set-state-in-effect -- panel switch based on external navigation is intended
         setActivePanel(targetPanel);
       }
@@ -442,7 +435,7 @@ const SettingsDialog: React.FC<{ bookKey: string }> = ({ bookKey }) => {
       mutationObserver.disconnect();
       container.removeEventListener('scroll', updateScrollState);
     };
-  }, [setFontPanelView, settings?.showTTSButton]);
+  }, [setFontPanelView]);
 
   const handleScrollTabsForward = () => {
     const container = tabsRef.current;

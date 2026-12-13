@@ -24,7 +24,6 @@ import { ttsSessionManager } from '@/services/tts/TTSSessionManager';
 import { splitLibraryOpenIds } from '@/utils/audiobook';
 import { uniqueId } from '@/utils/misc';
 import { eventDispatcher } from '@/utils/event';
-import { markBookHeroReaderMounted } from '@/utils/bookOpenTransition';
 import { transitionAway } from '@/utils/viewTransition';
 import {
   closeReaderWindowOrGoToLibrary,
@@ -118,10 +117,6 @@ const ReaderContent: React.FC<{ ids?: string; settings: SystemSettings }> = ({ i
   useGamepad({
     enabled: appService !== null && gamepadEnabled && (!isAndroidApp || androidGamepadConnected),
   });
-
-  useEffect(() => {
-    markBookHeroReaderMounted();
-  }, []);
 
   useEffect(() => {
     if (isInitiating.current) return;

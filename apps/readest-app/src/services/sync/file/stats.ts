@@ -133,17 +133,11 @@ export function mergeStatsPayloads(
     mergedBookMap.set(book.bookMd5, prev ? pickBetterBook(prev, book) : book);
   }
 
-  const isTombstonedEvent = (ev: PageStatEvent): boolean => {
-    const deletedAt = mergedBookMap.get(ev.bookMd5)?.deletedAt;
-    return deletedAt !== undefined && ev.startTime < deletedAt;
-  };
-
   const localEventMap = new Map(local.events.map((e) => [eventKey(e), e]));
   const remoteEventMap = new Map(remote.events.map((e) => [eventKey(e), e]));
   const mergedEventMap = new Map<string, PageStatEvent>();
 
   for (const ev of [...local.events, ...remote.events]) {
-    if (isTombstonedEvent(ev)) continue;
     const key = eventKey(ev);
     const prev = mergedEventMap.get(key);
     if (!prev) {
@@ -171,13 +165,6 @@ export function mergeStatsPayloads(
     const rb = remoteBookMap.get(md5);
     if (!lb || !booksEqual(lb, mergedBook)) localNeedsUpdate = true;
     if (!rb || !booksEqual(rb, mergedBook)) remoteNeedsUpdate = true;
-  }
-
-  for (const ev of local.events) {
-    if (!mergedEventMap.has(eventKey(ev))) localNeedsUpdate = true;
-  }
-  for (const ev of remote.events) {
-    if (!mergedEventMap.has(eventKey(ev))) remoteNeedsUpdate = true;
   }
 
   for (const [key, mergedEv] of mergedEventMap) {
@@ -212,7 +199,7 @@ export async function syncStats(
   const local = await db.getEventsForPush(0);
   const statsPath = buildStatsPath(provider.rootPath);
 
-  const remoteRaw = await provider.readText(statsPath);
+  const remoteRaw = strategy === 'send' ? null : await provider.readText(statsPath);
   const remote = parseRemoteStatsPayload(remoteRaw);
 
   if (strategy === 'receive') {
@@ -221,7 +208,7 @@ export async function syncStats(
     }
     const merged = mergeStatsPayloads(local, remote);
     if (merged.localNeedsUpdate) {
-      await db.applyRemoteEvents(merged.books, merged.events);
+      await db.applyRemoteEvents(remote.books, remote.events);
       eventDispatcher.dispatch('stats-synced', {});
       return { pulledEvents: remote.events.length, pushedEvents: 0 };
     }
@@ -232,21 +219,18 @@ export async function syncStats(
     if (local.events.length === 0 && local.books.length === 0) {
       return { pulledEvents: 0, pushedEvents: 0 };
     }
-    const merged = remote
-      ? mergeStatsPayloads(local, remote)
-      : { books: local.books, events: local.events };
     await provider.ensureDir(ancestorsOf(statsPath));
     await provider.writeText(
       statsPath,
       JSON.stringify({
         schemaVersion: 1,
-        books: merged.books,
-        events: merged.events,
+        books: local.books,
+        events: local.events,
         updatedAt: Date.now(),
       } satisfies RemoteStatsPayload),
       'application/json',
     );
-    return { pulledEvents: 0, pushedEvents: merged.events.length };
+    return { pulledEvents: 0, pushedEvents: local.events.length };
   }
 
   const remoteData = remote ?? { books: [], events: [] };
@@ -255,7 +239,7 @@ export async function syncStats(
   let pushedEvents = 0;
 
   if (remote && (remote.books.length > 0 || remote.events.length > 0) && merged.localNeedsUpdate) {
-    await db.applyRemoteEvents(merged.books, merged.events);
+    await db.applyRemoteEvents(remote.books, remote.events);
     pulledEvents = remote.events.length;
     eventDispatcher.dispatch('stats-synced', {});
   }

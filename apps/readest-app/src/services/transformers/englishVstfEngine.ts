@@ -498,11 +498,9 @@ export function segmentEnglishVstfDP(
   let curIndent: 0 | 1 | 2 = 0;
 
   for (let idx = 0; idx < ranges.length; idx++) {
-    const { tokStart } = ranges[idx]!;
+    const { tokStart, tokEnd } = ranges[idx]!;
     const firstTok = tokens[tokStart]!;
-    const isLastGroup = idx === ranges.length - 1;
-    const spanStart = idx === 0 ? 0 : firstTok.start;
-    const spanEnd = isLastGroup ? sentence.length : tokens[ranges[idx + 1]!.tokStart]!.start;
+    const lastTok = tokens[tokEnd - 1]!;
 
     if (idx === 0) {
       curIndent = 0;
@@ -531,9 +529,9 @@ export function segmentEnglishVstfDP(
     }
 
     chunks.push({
-      start: spanStart,
-      end: spanEnd,
-      text: sentence.slice(spanStart, spanEnd),
+      start: firstTok.start,
+      end: lastTok.end,
+      text: sentence.slice(firstTok.start, lastTok.end),
       indentLevel: curIndent,
     });
   }

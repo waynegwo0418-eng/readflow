@@ -38,7 +38,7 @@ export const buildWebDAVConnectSettings = (
   return {
     ...(previous ?? {}),
     serverUrl: form.serverUrl.trim(),
-    username: form.username.trim(),
+    username: form.username,
     password: form.password,
     rootPath: form.rootPath,
   } as WebDAVSettings;

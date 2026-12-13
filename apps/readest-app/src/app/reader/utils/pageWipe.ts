@@ -78,9 +78,24 @@ export const getWipeFrame = (layout: WipeLayout, progress: number) => {
 export const toClipPath = (rects: WipeRect[]) =>
   `path('${rects.map(({ x, y, width, height }) => `M${x} ${y}H${x + width}V${y + height}H${x}Z`).join(' ')}')`;
 
+const toHardwareClipPath = (rects: WipeRect[], originWidth: number, originHeight: number) => {
+  if (rects.length === 1 && originWidth > 0 && originHeight > 0) {
+    const r = rects[0]!;
+    const top = Math.max(0, r.y);
+    const left = Math.max(0, r.x);
+    const right = Math.max(0, originWidth - (r.x + r.width));
+    const bottom = Math.max(0, originHeight - (r.y + r.height));
+    return `inset(${top}px ${right}px ${bottom}px ${left}px)`;
+  }
+  return toClipPath(rects);
+};
+
 export interface PageWipeReveal {
   /** Show only this part of the page being read. */
   clip: (clipPath: string) => void;
+  /** Viewport bounds size for inset() hardware clipping. */
+  boundsWidth?: number;
+  boundsHeight?: number;
   /** Take the page being read away. */
   end: () => void;
 }
@@ -117,6 +132,8 @@ export class PageWiper {
   #previous: PageWiper | null = null;
   #pending = 0;
   #queue: Promise<void> = Promise.resolve();
+  #cachedLayout: WipeLayout | null = null;
+  #cachedLayoutAt = 0;
 
   /**
    * `previous`: a stopped session's wipe, which may still be turning back.
@@ -178,7 +195,11 @@ export class PageWiper {
     if (!layout) return;
     const frame = getWipeFrame(layout, this.#progress + residual);
     this.#host.drawEdge(frame.edge);
-    this.#reveal?.clip(toClipPath(frame.outgoing));
+    if (this.#reveal) {
+      const bw = this.#reveal.boundsWidth ?? layout.x + layout.width;
+      const bh = this.#reveal.boundsHeight ?? layout.y + layout.height;
+      this.#reveal.clip(toHardwareClipPath(frame.outgoing, bw, bh));
+    }
   }
 
   /**
@@ -213,11 +234,13 @@ export class PageWiper {
     this.#generation++;
     this.#progress = 0;
     this.#ahead = false;
+    this.#cachedLayout = null;
     this.#dropReveal();
   }
 
   stop() {
     this.#stopped = true;
+    this.#cachedLayout = null;
     this.#host.drawEdge(null);
     return this.#enqueue(() => this.#revert());
   }
@@ -232,7 +255,12 @@ export class PageWiper {
   }
 
   #layout() {
-    const layout = this.#host.getLayout();
+    const now = performance.now();
+    if (!this.#cachedLayout || now - this.#cachedLayoutAt > 400) {
+      this.#cachedLayout = this.#host.getLayout();
+      this.#cachedLayoutAt = now;
+    }
+    const layout = this.#cachedLayout;
     return layout && this.#axis ? { ...layout, ...this.#axis } : layout;
   }
 
@@ -240,6 +268,7 @@ export class PageWiper {
     const reveal = this.#reveal;
     this.#reveal = null;
     this.#axis = null;
+    this.#cachedLayout = null;
     reveal?.end();
   }
 
@@ -523,6 +552,8 @@ export const revealPageWipe = async (
     return null;
   }
   return {
+    boundsWidth: origin.width,
+    boundsHeight: origin.height,
     clip: (clipPath) => {
       page.style.clipPath = clipPath;
     },

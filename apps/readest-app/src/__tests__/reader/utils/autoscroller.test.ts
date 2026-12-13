@@ -338,4 +338,40 @@ describe('PacedScroller', () => {
     expect(scroller.active).toBe(false);
     expect(frameCb).toBe(null);
   });
+
+  test('continuous fractional mode emits smoothed float deltas without calling onSubpixel', () => {
+    let frameCb: FrameRequestCallback | null = null;
+    let time = 0;
+    const continuous: number[] = [];
+    const scrollBy = vi.fn();
+    const onSubpixel = vi.fn();
+    const scroller = new PacedScroller({
+      scrollBy,
+      onSubpixel,
+      onContinuousScroll: (d) => continuous.push(d),
+      smoothDt: true,
+      raf: (cb) => {
+        frameCb = cb;
+        return 1;
+      },
+      caf: () => {
+        frameCb = null;
+      },
+      now: () => time,
+    });
+    const step = (ms: number) => {
+      time += ms;
+      const cb = frameCb;
+      frameCb = null;
+      cb?.(time);
+    };
+
+    scroller.start(20); // 20px/s -> 0.32px at 16ms
+    step(16);
+    step(24); // raw jitter frame smoothed via EMA (16*0.7 + 24*0.3 = 18.4ms -> 0.368px)
+    expect(scrollBy).not.toHaveBeenCalled();
+    expect(onSubpixel).not.toHaveBeenCalled();
+    expect(continuous[0]).toBeCloseTo(0.32, 4);
+    expect(continuous[1]).toBeCloseTo(0.368, 4);
+  });
 });

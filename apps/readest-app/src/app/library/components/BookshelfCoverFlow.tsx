@@ -12,8 +12,6 @@ import type { Book, BooksGroup } from '@/types/book';
 import type { LibraryCoverFitType } from '@/types/settings';
 import BookCover from '@/components/BookCover';
 import { useTranslation } from '@/hooks/useTranslation';
-import { useEnv } from '@/context/EnvContext';
-import { startBookHeroTransition } from '@/utils/bookOpenTransition';
 import { useSettingsStore } from '@/store/settingsStore';
 import { formatAuthors } from '@/utils/book';
 import {
@@ -79,7 +77,6 @@ export const BookshelfCoverFlow: React.FC<BookshelfCoverFlowProps> = ({
   onToggleSelection,
 }) => {
   const _ = useTranslation();
-  const { appService } = useEnv();
   const { settings } = useSettingsStore();
   const isEink = !!settings.globalViewSettings?.isEink;
 
@@ -93,17 +90,14 @@ export const BookshelfCoverFlow: React.FC<BookshelfCoverFlowProps> = ({
   const animRafRef = useRef<number | null>(null);
   const lastWheelAtRef = useRef(0);
   const suppressClickUntilRef = useRef(0);
-  const stageRef = useRef<HTMLDivElement | null>(null);
   const dragRef = useRef<{
     pointerId: number;
     startX: number;
-    startY: number;
     startPos: number;
     lastX: number;
     lastTs: number;
     velocity: number;
     moved: boolean;
-    axisLocked: 'none' | 'x' | 'y';
   } | null>(null);
 
   const stageWidth = Math.max(280, width || 360);
@@ -163,9 +157,8 @@ export const BookshelfCoverFlow: React.FC<BookshelfCoverFlowProps> = ({
     [items.length, isEink, stopAnimation],
   );
 
-  const effectivePosition = Math.min(position, Math.max(0, items.length - 1));
   const activeIndex = items.length
-    ? Math.max(0, Math.min(items.length - 1, Math.round(effectivePosition)))
+    ? Math.max(0, Math.min(items.length - 1, Math.round(position)))
     : 0;
   const activeItem = items[activeIndex];
 
@@ -179,54 +172,24 @@ export const BookshelfCoverFlow: React.FC<BookshelfCoverFlowProps> = ({
   }, [activeItem]);
 
   const handleOpenItem = useCallback(
-    (item: Book | BooksGroup, sourceEl?: HTMLElement | null) => {
+    (item: Book | BooksGroup) => {
       if (isSelectMode) {
         onToggleSelection?.(getItemId(item), 'books' in item ? item : undefined);
         return;
       }
       if ('hash' in item) {
-        startBookHeroTransition({
-          bookHash: item.hash,
-          title: item.title,
-          sourceEl,
-          skipForNewWindow: !!(appService?.hasWindow && settings.openBookInNewWindow),
-        });
         onOpenBook?.(item);
       } else {
         onOpenGroup?.(item);
       }
     },
-    [
-      appService?.hasWindow,
-      isSelectMode,
-      onOpenBook,
-      onOpenGroup,
-      onToggleSelection,
-      settings.openBookInNewWindow,
-    ],
+    [isSelectMode, onOpenBook, onOpenGroup, onToggleSelection],
   );
 
   const visibleRange = useMemo(
-    () => coverFlowVisibleRange(effectivePosition, items.length),
-    [effectivePosition, items.length],
+    () => coverFlowVisibleRange(position, items.length),
+    [position, items.length],
   );
-
-  useEffect(() => {
-    const el = stageRef.current;
-    if (!el) return;
-    const onWheel = (e: WheelEvent) => {
-      const delta = Math.abs(e.deltaX) > Math.abs(e.deltaY) ? e.deltaX : e.deltaY;
-      if (Math.abs(delta) < 12) return;
-      e.preventDefault();
-      const now = performance.now();
-      if (now - lastWheelAtRef.current < 140) return;
-      lastWheelAtRef.current = now;
-      const baseIndex = Math.round(targetRef.current);
-      animateTo(baseIndex + (delta > 0 ? 1 : -1));
-    };
-    el.addEventListener('wheel', onWheel, { passive: false });
-    return () => el.removeEventListener('wheel', onWheel);
-  }, [animateTo]);
 
   if (!items.length || !activeItem) return null;
 
@@ -240,10 +203,10 @@ export const BookshelfCoverFlow: React.FC<BookshelfCoverFlowProps> = ({
       onKeyDown={(e) => {
         if (e.key === 'ArrowLeft') {
           e.preventDefault();
-          animateTo(Math.round(targetRef.current) - 1);
+          animateTo(activeIndex - 1);
         } else if (e.key === 'ArrowRight') {
           e.preventDefault();
-          animateTo(Math.round(targetRef.current) + 1);
+          animateTo(activeIndex + 1);
         } else if (e.key === 'Enter' || e.key === ' ') {
           e.preventDefault();
           handleOpenItem(activeItem);
@@ -253,7 +216,6 @@ export const BookshelfCoverFlow: React.FC<BookshelfCoverFlowProps> = ({
     >
       {/* 3D CoverFlow Stage */}
       <div
-        ref={stageRef}
         className='relative flex w-full touch-pan-y select-none items-center justify-center overflow-hidden'
         style={{
           height: `${coverHeight + 44}px`,
@@ -265,32 +227,19 @@ export const BookshelfCoverFlow: React.FC<BookshelfCoverFlowProps> = ({
           dragRef.current = {
             pointerId: e.pointerId,
             startX: e.clientX,
-            startY: e.clientY,
             startPos: positionRef.current,
             lastX: e.clientX,
             lastTs: performance.now(),
             velocity: 0,
             moved: false,
-            axisLocked: 'none',
           };
+          e.currentTarget.setPointerCapture?.(e.pointerId);
         }}
         onPointerMove={(e) => {
           const drag = dragRef.current;
           if (!drag || drag.pointerId !== e.pointerId) return;
           const totalDx = e.clientX - drag.startX;
-          const totalDy = e.clientY - drag.startY;
-          if (drag.axisLocked === 'none') {
-            if (Math.abs(totalDx) < 6 && Math.abs(totalDy) < 6) return;
-            if (Math.abs(totalDy) > Math.abs(totalDx) * 1.15) {
-              drag.axisLocked = 'y';
-              return;
-            }
-            drag.axisLocked = 'x';
-            drag.moved = true;
-            e.currentTarget.setPointerCapture?.(e.pointerId);
-          }
-          if (drag.axisLocked === 'y') return;
-
+          if (Math.abs(totalDx) > 6) drag.moved = true;
           const now = performance.now();
           const dt = Math.max(0.004, (now - drag.lastTs) / 1000);
           const stepDx = e.clientX - drag.lastX;
@@ -309,23 +258,25 @@ export const BookshelfCoverFlow: React.FC<BookshelfCoverFlowProps> = ({
           if (drag.moved) {
             suppressClickUntilRef.current = performance.now() + 180;
           }
-          if (e.currentTarget.hasPointerCapture?.(e.pointerId)) {
-            e.currentTarget.releasePointerCapture?.(e.pointerId);
-          }
           dragRef.current = null;
-          if (drag.axisLocked === 'y') return;
           const target = drag.moved
             ? coverFlowReleaseTarget(positionRef.current, drag.velocity, items.length, !isEink)
             : Math.round(positionRef.current);
           animateTo(target);
         }}
-        onPointerCancel={(e) => {
+        onPointerCancel={() => {
           if (!dragRef.current) return;
-          if (e.currentTarget.hasPointerCapture?.(e.pointerId)) {
-            e.currentTarget.releasePointerCapture?.(e.pointerId);
-          }
           dragRef.current = null;
           animateTo(Math.round(positionRef.current));
+        }}
+        onWheel={(e) => {
+          const delta = Math.abs(e.deltaX) > Math.abs(e.deltaY) ? e.deltaX : e.deltaY;
+          if (Math.abs(delta) < 12) return;
+          e.preventDefault();
+          const now = performance.now();
+          if (now - lastWheelAtRef.current < 140) return;
+          lastWheelAtRef.current = now;
+          animateTo(activeIndex + (delta > 0 ? 1 : -1));
         }}
       >
         {visibleRange &&
@@ -334,7 +285,7 @@ export const BookshelfCoverFlow: React.FC<BookshelfCoverFlowProps> = ({
             (_, offset) => visibleRange[0] + offset,
           ).map((index) => {
             const item = items[index]!;
-            const distance = index - effectivePosition;
+            const distance = index - position;
             const tf = computeCoverFlowTransform(distance, coverWidth);
             if (tf.alpha < COVER_FLOW_VISIBILITY_THRESHOLD) return null;
 
@@ -348,12 +299,12 @@ export const BookshelfCoverFlow: React.FC<BookshelfCoverFlowProps> = ({
                 role='button'
                 tabIndex={-1}
                 aria-label={'hash' in item ? item.title : item.displayName}
-                onClick={(e) => {
+                onClick={() => {
                   if (dragRef.current?.moved || performance.now() < suppressClickUntilRef.current) {
                     return;
                   }
                   if (isFocused) {
-                    handleOpenItem(item, e.currentTarget);
+                    handleOpenItem(item);
                   } else {
                     animateTo(index);
                   }
@@ -440,7 +391,7 @@ export const BookshelfCoverFlow: React.FC<BookshelfCoverFlowProps> = ({
           <button
             type='button'
             disabled={activeIndex <= 0}
-            onClick={() => animateTo(Math.round(targetRef.current) - 1)}
+            onClick={() => animateTo(activeIndex - 1)}
             aria-label={_('Previous')}
             className='btn btn-ghost btn-sm btn-circle border-base-content/10 border disabled:opacity-30'
           >
@@ -479,7 +430,7 @@ export const BookshelfCoverFlow: React.FC<BookshelfCoverFlowProps> = ({
           <button
             type='button'
             disabled={activeIndex >= items.length - 1}
-            onClick={() => animateTo(Math.round(targetRef.current) + 1)}
+            onClick={() => animateTo(activeIndex + 1)}
             aria-label={_('Next')}
             className='btn btn-ghost btn-sm btn-circle border-base-content/10 border disabled:opacity-30'
           >

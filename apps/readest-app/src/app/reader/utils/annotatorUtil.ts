@@ -14,6 +14,7 @@ import { SystemSettings } from '@/types/settings';
 import { FoliateView, NOTE_PREFIX } from '@/types/view';
 import { Point, snapRangeToWords } from '@/utils/sel';
 import { toWindowPoint } from './crossDocSelection';
+import { clearTrackedAnnotationKeys, getTrackedAnnotationKeys } from './annotationReanchor';
 import {
   isSyntheticGlobalValue,
   removeGlobalAnnotationOverlays,
@@ -257,15 +258,44 @@ export function buildRangeFromPoints(
  * an annotation from the sidebar clears every overlay that was drawn
  * for it, not just the note bubble.
  */
-export function removeBookNoteOverlays(view: FoliateView | null, note: BookNote): void {
+export function removeBookNoteOverlays(
+  view: FoliateView | null,
+  note: BookNote,
+  extraCfis?: string[],
+): void {
   if (!view) return;
   if (note.type !== 'annotation') return;
-  if (note.style) {
-    view.addAnnotation({ ...note, value: note.cfi }, true);
+
+  const keys = Array.from(
+    new Set(
+      [note.cfi, ...getTrackedAnnotationKeys(view, note.id), ...(extraCfis ?? [])].filter(
+        (k): k is string => !!k,
+      ),
+    ),
+  );
+
+  // Synchronously remove SVG overlay elements in all rendered contents first so
+  // highlights vanish immediately on the current frame without async CFI drift.
+  const contents = view.renderer?.getContents?.() ?? [];
+  for (const content of contents) {
+    const overlayer = content.overlayer as { remove?: (key: string) => void } | undefined;
+    if (typeof overlayer?.remove !== 'function') continue;
+    for (const key of keys) {
+      overlayer.remove(key);
+      overlayer.remove(`${NOTE_PREFIX}${key}`);
+    }
   }
-  if (note.note && note.note.trim().length > 0) {
-    view.addAnnotation({ ...note, value: `${NOTE_PREFIX}${note.cfi}` }, true);
+
+  for (const key of keys) {
+    if (note.style) {
+      view.addAnnotation({ ...note, value: key }, true);
+    }
+    if (note.note && note.note.trim().length > 0) {
+      view.addAnnotation({ ...note, value: `${NOTE_PREFIX}${key}` }, true);
+    }
   }
+
+  clearTrackedAnnotationKeys(view, note.id);
   if (note.global) removeGlobalAnnotationOverlays(view, note);
 }
 

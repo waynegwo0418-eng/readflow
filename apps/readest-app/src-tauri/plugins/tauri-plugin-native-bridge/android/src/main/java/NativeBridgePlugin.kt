@@ -2571,7 +2571,7 @@ class NativeBridgePlugin(private val activity: Activity): Plugin(activity) {
                                     try {
                                         val data = withContext(Dispatchers.IO) {
                                             val out = ByteArrayOutputStream()
-                                            bitmap.compress(Bitmap.CompressFormat.JPEG, 90, out)
+                                            bitmap.compress(Bitmap.CompressFormat.JPEG, 95, out)
                                             Base64.encodeToString(out.toByteArray(), Base64.NO_WRAP)
                                         }
                                         invoke.resolve(JSObject().put("data", data))

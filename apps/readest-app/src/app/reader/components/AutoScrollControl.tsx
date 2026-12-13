@@ -18,6 +18,7 @@ interface AutoScrollControlProps {
   paused: boolean;
   speed: number;
   sleepTimerMinutes?: number | null;
+  sleepDeadline?: number | null;
   remainingSleepSeconds?: number | null;
   onCycleSleepTimer?: () => void;
   onTogglePause: () => void;
@@ -32,6 +33,22 @@ function formatCountdown(seconds: number): string {
   return `${String(m).padStart(2, '0')}:${String(s).padStart(2, '0')}`;
 }
 
+const SleepCountdown: React.FC<{ deadline: number; visible: boolean }> = ({
+  deadline,
+  visible,
+}) => {
+  const [secs, setSecs] = useState(() => Math.max(0, Math.ceil((deadline - Date.now()) / 1000)));
+  useEffect(() => {
+    setSecs(Math.max(0, Math.ceil((deadline - Date.now()) / 1000)));
+    if (!visible) return;
+    const id = setInterval(() => {
+      setSecs(Math.max(0, Math.ceil((deadline - Date.now()) / 1000)));
+    }, 1000);
+    return () => clearInterval(id);
+  }, [deadline, visible]);
+  return <span className='text-xs font-medium tabular-nums'>{formatCountdown(secs)}</span>;
+};
+
 // The Auto Scroll session pill (#4998): speed −/+ around the current
 // percentage, pause/resume, and exit. Fades away while scrolling so the mode
 // stays immersive; any mouse movement or pausing (tap on the page) brings it
@@ -41,6 +58,7 @@ const AutoScrollControl: React.FC<AutoScrollControlProps> = ({
   paused,
   speed,
   sleepTimerMinutes = null,
+  sleepDeadline = null,
   remainingSleepSeconds = null,
   onCycleSleepTimer,
   onTogglePause,
@@ -50,6 +68,7 @@ const AutoScrollControl: React.FC<AutoScrollControlProps> = ({
 }) => {
   const _ = useTranslation();
   const { appService } = useEnv();
+  const isMobile = !!(appService?.isMobileApp || appService?.isMobile);
   const { hoveredBookKey } = useReaderStore();
   const iconSize = useResponsiveSize(18);
 
@@ -89,6 +108,7 @@ const AutoScrollControl: React.FC<AutoScrollControlProps> = ({
   }, [paused, startHideTimer, clearHideTimer]);
 
   useEffect(() => {
+    if (isMobile) return;
     let lastMoveTime = 0;
     const handleMouseMove = () => {
       const now = Date.now();
@@ -99,7 +119,7 @@ const AutoScrollControl: React.FC<AutoScrollControlProps> = ({
     };
     window.addEventListener('mousemove', handleMouseMove, { passive: true });
     return () => window.removeEventListener('mousemove', handleMouseMove);
-  }, [startHideTimer]);
+  }, [isMobile, startHideTimer]);
 
   const isVisible = isBarVisible && hoveredBookKey !== bookKey;
 
@@ -117,23 +137,51 @@ const AutoScrollControl: React.FC<AutoScrollControlProps> = ({
         // column is off the window center and the pill must stay under the
         // text it controls.
         'absolute bottom-6 left-1/2 z-50 -translate-x-1/2',
-        'transition-[opacity,filter,transform] duration-200 ease-out',
+        isMobile
+          ? 'transition-[opacity,transform] duration-200 ease-out'
+          : 'transition-[opacity,filter,transform] duration-200 ease-out',
         isVisible
-          ? 'pointer-events-auto translate-y-0 scale-100 opacity-100 blur-0'
-          : 'pointer-events-none translate-y-4 scale-90 opacity-0 blur-xs',
+          ? isMobile
+            ? 'pointer-events-auto translate-y-0 scale-100 opacity-100'
+            : 'pointer-events-auto translate-y-0 scale-100 opacity-100 blur-0'
+          : isMobile
+            ? 'pointer-events-none translate-y-4 scale-95 opacity-0'
+            : 'pointer-events-none translate-y-4 scale-90 opacity-0 blur-xs',
       )}
       style={{
         paddingBottom: appService?.hasSafeAreaInset ? `${gridInsets.bottom * 0.33}px` : 0,
       }}
-      onMouseEnter={() => {
-        isHoveredRef.current = true;
-        clearHideTimer();
-        setIsBarVisible(true);
-      }}
-      onMouseLeave={() => {
-        isHoveredRef.current = false;
-        startHideTimer();
-      }}
+      onPointerDown={
+        isMobile
+          ? () => {
+              if (!pausedRef.current) startHideTimer();
+            }
+          : undefined
+      }
+      onTouchStart={
+        isMobile
+          ? () => {
+              if (!pausedRef.current) startHideTimer();
+            }
+          : undefined
+      }
+      onMouseEnter={
+        isMobile
+          ? undefined
+          : () => {
+              isHoveredRef.current = true;
+              clearHideTimer();
+              setIsBarVisible(true);
+            }
+      }
+      onMouseLeave={
+        isMobile
+          ? undefined
+          : () => {
+              isHoveredRef.current = false;
+              startHideTimer();
+            }
+      }
     >
       <div
         data-autoscroll-pill='true'
@@ -141,7 +189,8 @@ const AutoScrollControl: React.FC<AutoScrollControlProps> = ({
           'text-base-content flex items-center gap-1 rounded-full px-3 py-1.5',
           'not-eink:bg-base-300 eink-bordered',
           'not-eink:border-base-content/10 not-eink:border',
-          'shadow-xs backdrop-blur-md',
+          'shadow-xs',
+          isVisible && 'backdrop-blur-md',
         )}
       >
         <button
@@ -197,10 +246,14 @@ const AutoScrollControl: React.FC<AutoScrollControlProps> = ({
               aria-label={_('Sleep Timer')}
             >
               <MdBedtime size={iconSize} />
-              {remainingSleepSeconds !== null && (
-                <span className='text-xs font-medium tabular-nums'>
-                  {formatCountdown(remainingSleepSeconds)}
-                </span>
+              {sleepDeadline !== null ? (
+                <SleepCountdown deadline={sleepDeadline} visible={isVisible} />
+              ) : (
+                remainingSleepSeconds !== null && (
+                  <span className='text-xs font-medium tabular-nums'>
+                    {formatCountdown(remainingSleepSeconds)}
+                  </span>
+                )
               )}
             </button>
           </>

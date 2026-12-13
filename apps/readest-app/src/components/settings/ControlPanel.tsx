@@ -30,7 +30,6 @@ import NumberInput from './NumberInput';
 import PageTurnerSettings from './PageTurnerSettings';
 import AnnotationToolbarCustomizer from './AnnotationToolbarCustomizer';
 import { DEFAULT_ANNOTATION_TOOLBAR_ITEMS } from '@/utils/annotationToolbar';
-import { eventDispatcher } from '@/utils/event';
 import { canShareText } from '@/utils/share';
 import { useEinkRefreshSupported } from '@/hooks/useEinkRefreshSupported';
 import KeyboardShortcutsSettings from './KeyboardShortcutsSettings';
@@ -100,9 +99,6 @@ const ControlPanel: React.FC<SettingsPanelPanelProp> = ({ bookKey, onRegisterRes
   const [autohideCursor, setAutohideCursor] = useState(settings.autohideCursor);
   const [gamepadEnabled, setGamepadEnabled] = useState(settings.gamepadEnabled);
   const [showTTSButton, setShowTTSButton] = useState(!!settings.showTTSButton);
-  const [openCbzInComicReader, setOpenCbzInComicReader] = useState(
-    settings.openCbzInComicReader !== false,
-  );
   const [explorerThumbnails, setExplorerThumbnails] = useState(false);
   const [explorerThumbnailsBusy, setExplorerThumbnailsBusy] = useState(true);
   const [explorerThumbnailsError, setExplorerThumbnailsError] = useState(false);
@@ -449,22 +445,8 @@ const ControlPanel: React.FC<SettingsPanelPanelProp> = ({ bookKey, onRegisterRes
   useEffect(() => {
     if (showTTSButton === !!settings.showTTSButton) return;
     saveSysSettings(envConfig, 'showTTSButton', showTTSButton);
-    if (!showTTSButton) {
-      const readerState = useReaderStore.getState?.();
-      Object.entries(readerState?.viewStates ?? {}).forEach(([key, state]) => {
-        if (state?.ttsEnabled) {
-          eventDispatcher.dispatch('tts-stop', { bookKey: key });
-        }
-      });
-    }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [showTTSButton]);
-
-  useEffect(() => {
-    if (openCbzInComicReader === (settings.openCbzInComicReader !== false)) return;
-    saveSysSettings(envConfig, 'openCbzInComicReader', openCbzInComicReader);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [openCbzInComicReader]);
 
   useEffect(() => {
     if (reverseWheelPaging === settings.reverseWheelPaging) return;
@@ -873,13 +855,6 @@ const ControlPanel: React.FC<SettingsPanelPanelProp> = ({ bookKey, onRegisterRes
           checked={showTTSButton}
           onChange={() => setShowTTSButton(!showTTSButton)}
           data-setting-id='settings.control.showTTSButton'
-        />
-        <SettingsSwitchRow
-          label={_('Open CBZ in Comic Reader')}
-          description={_('Use dedicated manga/comic viewer for CBZ and comic archives')}
-          checked={openCbzInComicReader}
-          onChange={() => setOpenCbzInComicReader(!openCbzInComicReader)}
-          data-setting-id='settings.control.openCbzInComicReader'
         />
       </BoxedList>
 

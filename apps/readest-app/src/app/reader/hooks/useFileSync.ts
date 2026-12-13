@@ -28,10 +28,7 @@ import {
   settingsKeyForBackend,
 } from '@/services/sync/cloudSyncProvider';
 import { removeBookNoteOverlays } from '../utils/annotatorUtil';
-import {
-  addAnnotationWithFallback,
-  persistReanchoredBookNoteCfi,
-} from '../utils/annotationReanchor';
+import { addAnnotationWithFallback } from '../utils/annotationReanchor';
 import { useWindowActiveChanged } from './useWindowActiveChanged';
 
 /**
@@ -145,8 +142,6 @@ export const useFileSync = (bookKey: string) => {
   /** Last successful pull timestamp; gates window-focus and open-book pulls. */
   const lastPulledAtRef = useRef(0);
   const hasPulledOnce = useRef(false);
-  const initialPullSettledRef = useRef(false);
-  const pullingLocationRef = useRef(false);
   /** Backends whose book binary this instance already pushed. */
   const fileSyncedRef = useRef(new Set<FileSyncBackendKind>());
   /** Backends whose cover this instance already pushed. */
@@ -164,7 +159,6 @@ export const useFileSync = (bookKey: string) => {
   const activeKindsKey = activeKinds.join(',');
   useEffect(() => {
     hasPulledOnce.current = false;
-    initialPullSettledRef.current = false;
     fileSyncedRef.current.clear();
     coverSyncedRef.current.clear();
     lastPulledAtRef.current = 0;
@@ -271,26 +265,18 @@ export const useFileSync = (bookKey: string) => {
     setEngines([]);
     if (!appService || activeKinds.length === 0) return;
     (async () => {
-      try {
-        const current = useSettingsStore.getState().settings;
-        const built: Array<{ kind: FileSyncBackendKind; engine: FileSyncEngine }> = [];
-        for (const kind of activeKinds) {
-          // Same transport gate the library pass uses — an expired web Drive token
-          // would otherwise abort every push and pull with a terminal AUTH_FAILED.
-          if (!canBackendRun(kind)) continue;
-          try {
-            const provider = await createFileSyncProvider(kind, current);
-            if (!provider) continue;
-            const store = createAppLocalStore({ appService, settings: current, envConfig });
-            built.push({ kind, engine: new FileSyncEngine(provider, store) });
-          } catch (e) {
-            console.warn('failed to initialize file sync backend', kind, e);
-          }
-        }
-        if (!cancelled) setEngines(built);
-      } catch (e) {
-        console.warn('failed to build file sync engines', e);
+      const current = useSettingsStore.getState().settings;
+      const built: Array<{ kind: FileSyncBackendKind; engine: FileSyncEngine }> = [];
+      for (const kind of activeKinds) {
+        // Same transport gate the library pass uses — an expired web Drive token
+        // would otherwise abort every push and pull with a terminal AUTH_FAILED.
+        if (!canBackendRun(kind)) continue;
+        const provider = await createFileSyncProvider(kind, current);
+        if (!provider) continue;
+        const store = createAppLocalStore({ appService, settings: current, envConfig });
+        built.push({ kind, engine: new FileSyncEngine(provider, store) });
       }
+      if (!cancelled) setEngines(built);
     })();
     return () => {
       cancelled = true;
@@ -368,11 +354,7 @@ export const useFileSync = (bookKey: string) => {
     }
     if (pushedKinds.length > 0) {
       dirtyRef.current = false;
-      try {
-        await updateLastSyncedAt(pushedKinds, Date.now());
-      } catch (e) {
-        console.warn('updateLastSyncedAt failed after push', e);
-      }
+      await updateLastSyncedAt(pushedKinds, Date.now());
     }
   }, [
     isReady,
@@ -465,10 +447,10 @@ export const useFileSync = (bookKey: string) => {
    * store. Reading progress, annotations and settings can change while any
    * of the providers or the sync timestamp save is in flight.
    */
-  const pullNow = useCallback(async (): Promise<'applied' | 'empty' | 'error'> => {
-    if (!isReady) return 'empty';
+  const pullNow = useCallback(async (): Promise<boolean> => {
+    if (!isReady) return false;
     const book = getBookData(bookKey)?.book;
-    if (!book || !getConfig(bookKey)) return 'empty';
+    if (!book || !getConfig(bookKey)) return false;
 
     const reportPullError = (kind: FileSyncBackendKind, wantProgress: boolean, error: unknown) => {
       recordFlow({
@@ -479,8 +461,6 @@ export const useFileSync = (bookKey: string) => {
       });
       handleSyncError(kind, 'file sync pull failed', error);
     };
-
-    let anyError = false;
     const pulled: {
       kind: FileSyncBackendKind;
       wantProgress: boolean;
@@ -499,23 +479,17 @@ export const useFileSync = (bookKey: string) => {
         authNotifiedRef.current.delete(kind);
         pulled.push({ kind, wantProgress, wantNotes, remote });
       } catch (error) {
-        anyError = true;
         reportPullError(kind, wantProgress, error);
       }
     }
 
-    if (pulled.length) {
-      try {
-        await updateLastSyncedAt(
-          pulled.map(({ kind }) => kind),
-          Date.now(),
-        );
-      } catch (e) {
-        console.warn('updateLastSyncedAt failed after pull', e);
-      }
-    }
+    if (pulled.length)
+      await updateLastSyncedAt(
+        pulled.map(({ kind }) => kind),
+        Date.now(),
+      );
     const config = getConfig(bookKey);
-    if (!config) return anyError ? 'error' : 'empty';
+    if (!config) return false;
 
     let working = config;
     let applied = false;
@@ -543,11 +517,10 @@ export const useFileSync = (bookKey: string) => {
           count: remote && configChanged(before, working) ? 1 : 0,
         });
       } catch (error) {
-        anyError = true;
         reportPullError(kind, wantProgress, error);
       }
     }
-    if (!applied) return anyError ? 'error' : 'empty';
+    if (!applied) return false;
 
     // Surface merged notes through the live view so highlights re-appear /
     // disappear without waiting for the next render pass. `mergedNotes` is
@@ -556,24 +529,12 @@ export const useFileSync = (bookKey: string) => {
     if (mergedNotes) {
       const view = getView(bookKey);
       const previousById = new Map((config.booknotes ?? []).map((n) => [n.id, n]));
-      const updateBooknotes = useBookDataStore.getState().updateBooknotes;
       for (const note of mergedNotes) {
         const prev = previousById.get(note.id);
         if (note.type === 'annotation' && note.deletedAt && (!prev || !prev.deletedAt)) {
           getViewsById(bookKey.split('-')[0]!).forEach((v) => removeBookNoteOverlays(v, note));
         } else if (note.type === 'annotation' && !note.deletedAt && note.cfi && view) {
-          void addAnnotationWithFallback(view, note, (noteId, newCfi) => {
-            persistReanchoredBookNoteCfi({
-              envConfig,
-              bookKey,
-              noteId,
-              newCfi,
-              settings: useSettingsStore.getState().settings,
-              getConfig,
-              updateBooknotes,
-              saveConfig,
-            });
-          });
+          void addAnnotationWithFallback(view, note);
         }
       }
     }
@@ -606,14 +567,9 @@ export const useFileSync = (bookKey: string) => {
       // stored, so the next open resolves to the synced position normally.
       const previewing = useReaderStore.getState().getViewState(bookKey)?.previewMode;
       if (view && !previewing) {
-        pullingLocationRef.current = true;
-        try {
-          // `view.goTo` swallows its own resolution failures, so an unresolvable
-          // remote CFI leaves the reader where it is instead of throwing here.
-          await view.goTo(working.location!);
-        } finally {
-          pullingLocationRef.current = false;
-        }
+        // `view.goTo` swallows its own resolution failures, so an unresolvable
+        // remote CFI leaves the reader where it is instead of throwing here.
+        await view.goTo(working.location!);
         // Announce only once the position is actually on screen, so the hint
         // never lies about what the user is looking at.
         eventDispatcher.dispatch('hint', {
@@ -624,8 +580,7 @@ export const useFileSync = (bookKey: string) => {
     }
     const latest = getConfig(bookKey);
     if (latest) await saveConfig(envConfig, bookKey, latest, settings);
-    dirtyRef.current = false;
-    return 'applied';
+    return true;
   }, [
     isReady,
     bookKey,
@@ -664,39 +619,26 @@ export const useFileSync = (bookKey: string) => {
   );
 
   const markDirtyAndSchedule = useCallback(() => {
-    if (!initialPullSettledRef.current || pullingLocationRef.current) return;
     dirtyRef.current = true;
     debouncedPush();
   }, [debouncedPush]);
 
-  // Pull once on book open (waiting for a known location), then push only when
-  // the remote was genuinely empty (never on transient pull error) so we never
-  // overwrite newer progress/notes.
+  // Pull once on book open (waiting for a known location), then push if the
+  // remote was empty so the per-book directory is created on first use. The
+  // book-file/cover uploads ride along on the same trigger.
   useEffect(() => {
     if (!isReady) return;
     if (!progress?.location) return;
     if (hasPulledOnce.current) return;
     hasPulledOnce.current = true;
-    if (Date.now() - lastPulledAtRef.current < OPEN_PULL_SKIP_MS) {
-      initialPullSettledRef.current = true;
-      return;
-    }
+    if (Date.now() - lastPulledAtRef.current < OPEN_PULL_SKIP_MS) return;
     (async () => {
-      try {
-        const outcome = await syncRefs.current.pullNow();
-        if (outcome === 'empty') {
-          dirtyRef.current = true;
-          await syncRefs.current.pushNow();
-        }
-        await Promise.all([
-          syncRefs.current.pushBookCoverNow(),
-          syncRefs.current.pushBookFileNow(),
-        ]);
-      } catch (e) {
-        console.warn('initial file sync pass failed', e);
-      } finally {
-        initialPullSettledRef.current = true;
+      const merged = await syncRefs.current.pullNow();
+      if (!merged) {
+        dirtyRef.current = true;
+        await syncRefs.current.pushNow();
       }
+      await Promise.all([syncRefs.current.pushBookCoverNow(), syncRefs.current.pushBookFileNow()]);
     })();
   }, [isReady, progress?.location]);
 

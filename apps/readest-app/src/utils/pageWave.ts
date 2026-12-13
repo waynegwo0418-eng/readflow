@@ -131,13 +131,14 @@ export class PageWaveRenderer {
     canvas.removeEventListener('contextlost', this.handleContextLost);
     canvas.remove();
     const fallbackCanvas = document.createElement('canvas');
+    fallbackCanvas.dataset['pageWaveCanvas'] = '';
     fallbackCanvas.width = canvas.width;
     fallbackCanvas.height = canvas.height;
     Object.assign(fallbackCanvas.style, {
-      position: 'fixed',
+      position: 'absolute',
       inset: '0',
-      width: '100vw',
-      height: '100vh',
+      width: `${this.width}px`,
+      height: `${this.height}px`,
       pointerEvents: 'none',
       zIndex: '50',
       willChange: 'transform',
@@ -159,7 +160,9 @@ export class PageWaveRenderer {
       gl = canvas.getContext('webgl', {
         alpha: true,
         premultipliedAlpha: true,
-        preserveDrawingBuffer: false,
+        // Keep the last rendered page in the drawing buffer so Android WebView
+        // never clears the layer to transparent between navigation/idle frames.
+        preserveDrawingBuffer: true,
       });
     } catch {
       gl = null;
@@ -249,6 +252,7 @@ export class PageWaveRenderer {
       gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
       gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
       gl.uniform1i(this.uniforms['u_page'] ?? null, 0);
+      this.render(0, { x: 1, y: 0.5 }, false);
       return;
     }
 
@@ -269,6 +273,7 @@ export class PageWaveRenderer {
     backingCtx.clearRect(0, 0, backing.width, backing.height);
     backingCtx.drawImage(source as CanvasImageSource, 0, 0, backing.width, backing.height);
     this.sourceCanvas = backing;
+    this.render(0, { x: 1, y: 0.5 }, false);
   }
 
   render(progress: number, _grab: CurlGrab = { x: 1, y: 0.5 }, rtl = false) {
@@ -293,6 +298,9 @@ export class PageWaveRenderer {
       gl.uniform1f(this.uniforms['u_fromRight'] ?? null, fromRight ? 1 : 0);
       gl.clear(gl.COLOR_BUFFER_BIT);
       gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
+      if (p === 0 || p === 1) {
+        gl.flush();
+      }
       return;
     }
 
@@ -348,6 +356,17 @@ export class PageWaveRenderer {
     }
 
     ctx.restore();
+  }
+
+  clear() {
+    if (this.gl) {
+      this.gl.clear(this.gl.COLOR_BUFFER_BIT);
+      this.gl.flush();
+      return;
+    }
+    if (this.canvas && this.ctx2d) {
+      this.ctx2d.clearRect(0, 0, this.canvas.width, this.canvas.height);
+    }
   }
 
   isUsable() {

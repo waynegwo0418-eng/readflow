@@ -21,8 +21,8 @@ export default function ErrorPage({ error, reset }: ErrorPageProps) {
   }, [appService]);
 
   useEffect(() => {
-    if (error) handleGlobalError(error);
-  }, [error]);
+    handleGlobalError(error);
+  }, [appService, error]);
 
   const handleGoHome = () => {
     window.location.href = '/library';

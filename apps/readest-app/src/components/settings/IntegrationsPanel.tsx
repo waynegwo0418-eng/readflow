@@ -73,37 +73,26 @@ import { SectionTitle, SettingLabel, Tips } from './primitives';
 
 type SubPage =
   | 'kosync'
+  | 'bookorbit'
+  | 'grimmory'
   | 'webdav'
   | 'gdrive'
   | 's3'
   | 'onedrive'
   | 'icloud'
+  | 'readest-cloud'
+  | 'readwise'
+  | 'hardcover'
+  | 'pagebound'
   | 'notion'
   | 'obsidian'
   | 'opds'
   | 'audiobookshelf'
+  | 'send'
   | 'localsend'
   | 'watched-folders'
   | 'data-flow'
   | null;
-
-const VALID_SUB_PAGES: ReadonlySet<string> = new Set<Exclude<SubPage, null>>([
-  'kosync',
-  'webdav',
-  'gdrive',
-  's3',
-  'onedrive',
-  'icloud',
-  'notion',
-  'obsidian',
-  'opds',
-  'audiobookshelf',
-  'localsend',
-  'watched-folders',
-  'data-flow',
-]);
-
-const isSubPage = (v: string): v is Exclude<SubPage, null> => VALID_SUB_PAGES.has(v);
 
 const normalizeWatchedRoot = (p: string): string => p.replace(/\\/g, '/').replace(/\/+$/, '');
 
@@ -265,7 +254,24 @@ const IntegrationsPanel: React.FC = () => {
       setRequestedSubPage(null);
       return;
     }
-    if (isSubPage(requestedSubPage)) {
+    if (
+      requestedSubPage === 'kosync' ||
+      requestedSubPage === 'bookorbit' ||
+      requestedSubPage === 'grimmory' ||
+      requestedSubPage === 'webdav' ||
+      requestedSubPage === 'gdrive' ||
+      requestedSubPage === 's3' ||
+      requestedSubPage === 'onedrive' ||
+      requestedSubPage === 'icloud' ||
+      requestedSubPage === 'readwise' ||
+      requestedSubPage === 'hardcover' ||
+      requestedSubPage === 'pagebound' ||
+      requestedSubPage === 'notion' ||
+      requestedSubPage === 'opds' ||
+      requestedSubPage === 'audiobookshelf' ||
+      requestedSubPage === 'send' ||
+      requestedSubPage === 'localsend'
+    ) {
       setSubPage(requestedSubPage);
     } else if (requestedSubPage === 'cloudsync') {
       // Back-compat with the brief unified "Cloud Sync" page.
@@ -496,14 +502,7 @@ const IntegrationsPanel: React.FC = () => {
       </div>
     );
   if (subPage === 'data-flow')
-    return (
-      <DataFlowPage
-        onBack={() => setSubPage(null)}
-        onOpenSettings={(id) => {
-          if (isSubPage(id)) setSubPage(id);
-        }}
-      />
-    );
+    return <DataFlowPage onBack={() => setSubPage(null)} onOpenSettings={setSubPage} />;
 
   const flowProblems = flowConnectors.filter(
     ({ id }) => getConnectorHealth(flowState, id) === 'failed',

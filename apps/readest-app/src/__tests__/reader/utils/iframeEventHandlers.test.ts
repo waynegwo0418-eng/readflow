@@ -1491,3 +1491,37 @@ describe('image viewer gesture (#7145)', () => {
     expect(postedMessages().map((m) => m['type'])).not.toContain('iframe-open-media');
   });
 });
+
+describe('double-tap spatial distance guard', () => {
+  let postSpy: ReturnType<typeof vi.spyOn>;
+
+  beforeEach(() => {
+    vi.resetModules();
+    vi.useFakeTimers();
+    postSpy = vi.spyOn(window, 'postMessage').mockImplementation(() => {});
+  });
+
+  afterEach(() => {
+    vi.useRealTimers();
+    vi.restoreAllMocks();
+  });
+
+  test('two quick taps farther apart than 36px do not trigger iframe-double-click', async () => {
+    const { handleClick, handleMousedown, handleMouseup } = await importHandlers();
+    const doubleClickDisabled = { current: false };
+
+    const tap1 = mouseEvent({ clientX: 80, clientY: 100 });
+    handleMousedown('book-1', tap1);
+    handleMouseup('book-1', tap1);
+    handleClick('book-1', doubleClickDisabled, false, false, tap1);
+
+    vi.advanceTimersByTime(100);
+    const tap2 = mouseEvent({ clientX: 180, clientY: 100, target: document.body });
+    handleMousedown('book-1', tap2);
+    handleMouseup('book-1', tap2);
+    handleClick('book-1', doubleClickDisabled, false, false, tap2);
+
+    vi.advanceTimersByTime(260);
+    expect(postedTypes(postSpy)).not.toContain('iframe-double-click');
+  });
+});

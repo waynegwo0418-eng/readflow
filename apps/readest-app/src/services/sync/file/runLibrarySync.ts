@@ -153,15 +153,14 @@ const syncOneBackend = async (
       console.warn('[cloudSync] font sync failed', kind, e);
     }
   }
+  // Bidirectional reading statistics sync (stats.json) for WebDAV & file backends.
   if (isSyncCategoryEnabled('stats')) {
-    await runSerializedStatsSync(async () => {
-      try {
-        const provider = await createFileSyncProvider(kind, useSettingsStore.getState().settings);
-        if (provider) await syncStats(appService, provider, strategy);
-      } catch (e) {
-        console.warn('[cloudSync] stats sync failed', kind, e);
-      }
-    });
+    try {
+      const provider = await createFileSyncProvider(kind, useSettingsStore.getState().settings);
+      if (provider) await syncStats(appService, provider, strategy);
+    } catch (e) {
+      console.warn('[cloudSync] stats sync failed', kind, e);
+    }
   }
   if (!result.failures && !result.indexPushFailed) {
     const latest = useSettingsStore.getState().settings;
@@ -342,24 +341,11 @@ export const runFileFontDownload = async (
 };
 
 const STATS_AUTO_SYNC_COOLDOWN_MS = 15_000;
-let statsAutoSyncInFlight: Promise<boolean> | null = null;
-let statsSyncMutex: Promise<void> = Promise.resolve();
+let statsAutoSyncInFlight = false;
 let lastStatsAutoSyncAt = 0;
 
-export const runSerializedStatsSync = <T>(work: () => Promise<T>): Promise<T> => {
-  const prev = statsSyncMutex;
-  let release!: () => void;
-  statsSyncMutex = new Promise<void>((resolve) => {
-    release = resolve;
-  });
-  return prev.then(work).finally(() => {
-    release();
-  });
-};
-
 export const resetStatsAutoSyncStateForTest = () => {
-  statsAutoSyncInFlight = null;
-  statsSyncMutex = Promise.resolve();
+  statsAutoSyncInFlight = false;
   lastStatsAutoSyncAt = 0;
 };
 
@@ -376,21 +362,21 @@ export const runFileStatsSyncPass = async (
   const backends = getReadyFileSyncBackends(settings);
   if (backends.length === 0) return false;
 
-  if (statsAutoSyncInFlight) return statsAutoSyncInFlight;
   const now = Date.now();
+  if (statsAutoSyncInFlight) return false;
   if (!options?.force && now - lastStatsAutoSyncAt < STATS_AUTO_SYNC_COOLDOWN_MS) {
     return false;
   }
 
-  const run = runSerializedStatsSync(async () => {
-    let anySynced = false;
+  statsAutoSyncInFlight = true;
+  let anySynced = false;
+  try {
     const appService = await envConfig.getAppService();
-    const latestSettings = useSettingsStore.getState().settings;
     for (const kind of backends) {
       try {
-        const provider = await createFileSyncProvider(kind, latestSettings);
+        const provider = await createFileSyncProvider(kind, settings);
         if (!provider) continue;
-        const ps = latestSettings[settingsKeyForBackend(kind)];
+        const ps = settings[settingsKeyForBackend(kind)];
         const strategy = ps?.strategy === 'prompt' ? 'silent' : (ps?.strategy ?? 'silent');
         await syncStats(appService, provider, strategy);
         anySynced = true;
@@ -401,11 +387,8 @@ export const runFileStatsSyncPass = async (
     if (anySynced) {
       lastStatsAutoSyncAt = Date.now();
     }
-    return anySynced;
-  }).finally(() => {
-    statsAutoSyncInFlight = null;
-  });
-
-  statsAutoSyncInFlight = run;
-  return run;
+  } finally {
+    statsAutoSyncInFlight = false;
+  }
+  return anySynced;
 };

@@ -719,7 +719,7 @@ export const useCapturedTurn = (bookKey: string, viewRef: React.RefObject<Foliat
       }
       if (!changed) return;
       invalidatePagePixels();
-      invalidateAndSchedulePreparedCapture();
+      invalidateAndSchedulePreparedCapture(400);
     });
     // An overlay is attached after foliate's create-overlay event, so pick up
     // new ones on the surface changes below instead. Reports whether a new

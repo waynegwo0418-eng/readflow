@@ -18,6 +18,11 @@ export const AUTOSCROLL_MAX_VELOCITY = 4000;
 
 interface AutoscrollerOptions {
   scrollBy: (delta: number) => void;
+  // Continuous single-channel float scroll for fractional-scroll mobile WebViews
+  // (avoids integer scrollTop vs transform sawtooth phase desync).
+  onContinuousScroll?: (delta: number) => void;
+  // Smooth rAF delta jitter using an exponential moving average (for mobile).
+  smoothDt?: boolean;
   // Called every frame with the remainder still carried between whole-pixel
   // steps, so the caller can render the motion the scroll position cannot.
   onSubpixel?: (offset: number) => void;
@@ -126,6 +131,7 @@ export class PacedScroller {
   #paused = false;
   #velocity = 0;
   #lastTime = 0;
+  #smoothedDt: number | null = null;
   #residual = 0;
   #frameId: number | null = null;
   #hasCustomClock = false;
@@ -150,6 +156,7 @@ export class PacedScroller {
     this.#paused = false;
     this.#velocity = velocity;
     this.#residual = 0;
+    this.#smoothedDt = null;
     this.#resetClockAndRequestFrame();
   }
 
@@ -174,6 +181,7 @@ export class PacedScroller {
     this.#active = false;
     this.#paused = false;
     this.#residual = 0;
+    this.#smoothedDt = null;
     this.#cancelFrame();
     this.#opts.onSubpixel?.(0);
     this.#opts.onStop?.();
@@ -201,9 +209,27 @@ export class PacedScroller {
         this.#lastTime = time;
       }
     }
-    const dt = Math.min(Math.max(0, time - this.#lastTime), PACED_SCROLL_MAX_FRAME_MS);
+    const rawDt = Math.min(Math.max(0, time - this.#lastTime), PACED_SCROLL_MAX_FRAME_MS);
     this.#lastTime = time;
-    this.#residual += this.#velocity * (dt / 1000);
+    let dt = rawDt;
+    if (this.#opts.smoothDt && rawDt > 0) {
+      if (this.#smoothedDt === null || rawDt > 50) {
+        this.#smoothedDt = rawDt;
+      } else {
+        this.#smoothedDt = this.#smoothedDt * 0.7 + rawDt * 0.3;
+      }
+      dt = this.#smoothedDt;
+    }
+    const exactDelta = this.#velocity * (dt / 1000);
+    if (this.#opts.onContinuousScroll) {
+      if (exactDelta !== 0) {
+        this.#opts.onContinuousScroll(exactDelta);
+        if (!this.#active || this.#paused) return;
+      }
+      this.#frameId = (this.#opts.raf ?? requestAnimationFrame)((t) => this.#tick(t));
+      return;
+    }
+    this.#residual += exactDelta;
     const whole = Math.trunc(this.#residual);
     if (whole !== 0) {
       this.#residual -= whole;
