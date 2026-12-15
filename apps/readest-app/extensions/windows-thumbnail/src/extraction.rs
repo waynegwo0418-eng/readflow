@@ -682,13 +682,19 @@ mod tests {
 
     #[test]
     fn cjk_utf8_boundaries_do_not_panic() {
-        let cjk_title = "三体".repeat(40);
+        let cjk_pad = "三体".repeat(40);
         let opf = format!(
-            "<package><metadata><meta content=\"cov-1\" name=\"cover\">{cjk_title}</metadata><manifest><item id=\"cov-1\" href=\"cover.jpg\" {cjk_title} media-type=\"image/jpeg\"/></manifest></package>"
+            "<package><metadata>{cjk_pad}x<meta content=\"cov-1\" name=\"cover\"/>{cjk_pad}</metadata><manifest><!--{cjk_pad}--><item id=\"cov-1\" href=\"cover.jpg\" media-type=\"image/jpeg\"/>{cjk_pad}</manifest></package>"
         );
         assert_eq!(find_cover_id_in_opf(&opf).as_deref(), Some("cov-1"));
-        assert_eq!(find_href_by_id_in_opf(&opf, "cov-1").as_deref(), Some("cover.jpg"));
-        assert_eq!(find_first_image_in_manifest(&opf).as_deref(), Some("cover.jpg"));
+        assert_eq!(
+            find_href_by_id_in_opf(&opf, "cov-1").as_deref(),
+            Some("cover.jpg")
+        );
+        assert_eq!(
+            find_first_image_in_manifest(&opf).as_deref(),
+            Some("cover.jpg")
+        );
 
         let short_fb2 = format!("<coverpage>{}</coverpage>", "中文".repeat(5));
         let _ = extract_fb2_cover_bytes(short_fb2.as_bytes());
