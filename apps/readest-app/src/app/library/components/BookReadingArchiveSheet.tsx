@@ -188,7 +188,12 @@ export const BookReadingArchiveSheet: React.FC<BookReadingArchiveSheetProps> = (
           )}
         </div>
 
-        <div className='border-t border-base-content/8 px-5 py-3'>
+        <div
+          className='border-t border-base-content/8 px-5 py-3'
+          style={{
+            paddingBottom: 'max(0.75rem, calc(env(safe-area-inset-bottom, 0px) + 0.75rem))',
+          }}
+        >
           <button
             type='button'
             onClick={() => {

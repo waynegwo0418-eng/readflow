@@ -8,12 +8,15 @@ describe('resolveBookReadingStatus', () => {
     );
   });
 
-  it('honors explicit finished and reading overrides', () => {
+  it('honors explicit finished, reading, and abandoned overrides', () => {
     expect(resolveBookReadingStatus({ readingStatus: 'finished', progress: [10, 100] })).toBe(
       'finished',
     );
     expect(resolveBookReadingStatus({ readingStatus: 'reading', progress: [100, 100] })).toBe(
       'reading',
+    );
+    expect(resolveBookReadingStatus({ readingStatus: 'abandoned', progress: [30, 100] })).toBe(
+      'abandoned',
     );
   });
 

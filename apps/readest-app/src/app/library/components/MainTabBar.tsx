@@ -38,8 +38,19 @@ export const MainTabBar: React.FC<MainTabBarProps> = ({ activeTab, onChange, hid
   const { safeAreaInsets } = useThemeStore();
   const { settings } = useSettingsStore();
   const isEink = !!settings.globalViewSettings?.isEink;
+  const [keyboardOpen, setKeyboardOpen] = React.useState(false);
 
-  if (hidden) return null;
+  React.useEffect(() => {
+    if (!appService?.isMobileApp || typeof window === 'undefined' || !window.visualViewport) return;
+    const vv = window.visualViewport;
+    const check = () => {
+      setKeyboardOpen(vv.height < window.innerHeight * 0.75);
+    };
+    vv.addEventListener('resize', check);
+    return () => vv.removeEventListener('resize', check);
+  }, [appService?.isMobileApp]);
+
+  if (hidden || keyboardOpen) return null;
 
   const activeIndex = Math.max(
     0,
@@ -55,6 +66,7 @@ export const MainTabBar: React.FC<MainTabBarProps> = ({ activeTab, onChange, hid
       style={{ bottom: `${Math.max(12, bottomInset + 8)}px` }}
     >
       <div
+        role='tablist'
         className={clsx(
           'pointer-events-auto relative grid grid-cols-3 rounded-full p-1',
           isEink

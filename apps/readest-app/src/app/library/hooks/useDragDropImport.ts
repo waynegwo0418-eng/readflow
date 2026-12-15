@@ -115,13 +115,6 @@ export const useDragDropImport = () => {
   };
 
   useEffect(() => {
-    const libraryPage = document.querySelector('.library-page');
-    if (!appService?.isMobile) {
-      libraryPage?.addEventListener('dragover', handleDragOver as unknown as EventListener);
-      libraryPage?.addEventListener('dragleave', handleDragLeave as unknown as EventListener);
-      libraryPage?.addEventListener('drop', handleDrop as unknown as EventListener);
-    }
-
     if (isTauriAppPlatform()) {
       const unlisten = getCurrentWebview().onDragDropEvent((event) => {
         if (event.payload.type === 'over') {
@@ -138,15 +131,22 @@ export const useDragDropImport = () => {
       };
     }
 
+    const libraryPage = document.querySelector('.library-page');
+    if (!appService?.isMobile && libraryPage) {
+      libraryPage.addEventListener('dragover', handleDragOver as unknown as EventListener);
+      libraryPage.addEventListener('dragleave', handleDragLeave as unknown as EventListener);
+      libraryPage.addEventListener('drop', handleDrop as unknown as EventListener);
+    }
+
     return () => {
-      if (!appService?.isMobile) {
-        libraryPage?.removeEventListener('dragover', handleDragOver as unknown as EventListener);
-        libraryPage?.removeEventListener('dragleave', handleDragLeave as unknown as EventListener);
-        libraryPage?.removeEventListener('drop', handleDrop as unknown as EventListener);
+      if (!appService?.isMobile && libraryPage) {
+        libraryPage.removeEventListener('dragover', handleDragOver as unknown as EventListener);
+        libraryPage.removeEventListener('dragleave', handleDragLeave as unknown as EventListener);
+        libraryPage.removeEventListener('drop', handleDrop as unknown as EventListener);
       }
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [group]);
+  }, [group, appService]);
 
   return { isDragging };
 };

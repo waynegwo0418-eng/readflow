@@ -136,7 +136,9 @@ fn is_within_app_storage(file_path: &Path, roots: &[PathBuf]) -> bool {
 /// which the `**/Readest/**/*` fs capability already grants to the fs plugin.
 /// Match a whole path component so `Readest-agent.plist` stays foreign.
 fn is_within_data_dir(file_path: &Path) -> bool {
-    file_path.components().any(|c| c.as_os_str() == "Readest")
+    file_path
+        .components()
+        .any(|c| c.as_os_str() == "Readest" || c.as_os_str() == "ReadFlow")
 }
 
 /// Refuse `..` before resolving, so neither traversal nor a symlink can carry
@@ -377,7 +379,34 @@ async fn download_to_path(
         on_progress,
     )
     .await?;
-    tokio::fs::rename(&temporary.0, file_path).await?;
+    #[cfg(windows)]
+    {
+        let mut last_err = None;
+        for attempt in 0..4u64 {
+            match tokio::fs::rename(&temporary.0, file_path).await {
+                Ok(()) => {
+                    last_err = None;
+                    break;
+                }
+                Err(e) if attempt < 3 => {
+                    last_err = Some(e);
+                    tokio::time::sleep(Duration::from_millis(80 * (attempt + 1))).await;
+                }
+                Err(e) => {
+                    last_err = Some(e);
+                    break;
+                }
+            }
+        }
+        if let Some(err) = last_err {
+            tokio::fs::copy(&temporary.0, file_path).await.map_err(|_| err)?;
+            let _ = tokio::fs::remove_file(&temporary.0).await;
+        }
+    }
+    #[cfg(not(windows))]
+    {
+        tokio::fs::rename(&temporary.0, file_path).await?;
+    }
     Ok(response_headers)
 }
 
@@ -613,9 +642,12 @@ pub async fn upload_file<R: tauri::Runtime>(
     let file_path = allowed_path.as_path();
 
     let file = File::open(file_path).await?;
-    let file_len = file.metadata().await.unwrap().len();
+    let file_len = file.metadata().await?.len();
 
-    let client = reqwest::Client::new();
+    let client = reqwest::ClientBuilder::new()
+        .connect_timeout(CONNECT_TIMEOUT)
+        .read_timeout(Duration::from_secs(60))
+        .build()?;
     let mut request = match method.to_uppercase().as_str() {
         "POST" => client.post(url),
         "PUT" => client.put(url),

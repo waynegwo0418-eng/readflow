@@ -256,14 +256,14 @@ const ViewMenu: React.FC<ViewMenuProps> = ({ setIsDropdownOpen }) => {
         label={_('Auto')}
         buttonClass='min-h-10 py-2!'
         toggled={autoColumns}
-        disabled={viewMode === 'list'}
+        disabled={viewMode === 'list' || viewMode === 'coverflow' || viewMode === 'spine'}
         siblings={
           <NumberInput
             className='h-10! p-0! pe-1! ps-0!'
             inputClassName={`p-0! text-center text-base sm:text-sm w-10! h-6! pe-0! ${autoColumns ? 'opacity-50' : ''}`}
             label={''}
             value={columns}
-            disabled={viewMode === 'list'}
+            disabled={viewMode === 'list' || viewMode === 'coverflow' || viewMode === 'spine'}
             onChange={handleSetColumns}
             min={window.innerWidth < 640 ? 1 : window.innerWidth < 1024 ? 2 : 3}
             max={window.innerWidth < 640 ? 4 : window.innerWidth < 1024 ? 6 : 12}

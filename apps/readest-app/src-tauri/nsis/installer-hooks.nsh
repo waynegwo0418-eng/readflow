@@ -1,11 +1,11 @@
-; Readest NSIS Installer Hooks
+; ReadFlow NSIS Installer Hooks
 ; Registers/unregisters the thumbnail and preview handler DLL for Windows Explorer,
-; and Readest under Open with for common formats
+; and ReadFlow under Open with for common formats
 
 !include "LogicLib.nsh"
 
-; CLSID for Readest Thumbnail Provider
-!define CLSID_READEST_THUMBNAIL "{A1B2C3D4-E5F6-7890-ABCD-EF1234567890}"
+; CLSID for ReadFlow Thumbnail Provider
+!define CLSID_READEST_THUMBNAIL "{F4A7C2E1-8B3D-4E91-9A2C-6D8E4F1B3A70}"
 
 ; IThumbnailProvider Shell Extension Handler GUID
 !define SHELL_THUMBNAIL_HANDLER "{e357fccd-a995-4576-b01f-234630154e96}"
@@ -25,16 +25,20 @@
     ReadRegStr $0 HKCR "${EXT}\ShellEx\${HANDLER}" ""
     ${If} $0 == ""
     ${OrIf} $0 == "${CLSID_READEST_THUMBNAIL}"
-        WriteRegStr HKCR "${EXT}\ShellEx\${HANDLER}" "" "${CLSID_READEST_THUMBNAIL}"
+        WriteRegStr SHCTX "Software\Classes\${EXT}\ShellEx\${HANDLER}" "" "${CLSID_READEST_THUMBNAIL}"
     ${EndIf}
     Pop $0
 !macroend
 
 !macro UNREGISTER_SHELLEX EXT HANDLER
     Push $0
-    ReadRegStr $0 HKCR "${EXT}\ShellEx\${HANDLER}" ""
+    ReadRegStr $0 SHCTX "Software\Classes\${EXT}\ShellEx\${HANDLER}" ""
     ${If} $0 == "${CLSID_READEST_THUMBNAIL}"
-        DeleteRegValue HKCR "${EXT}\ShellEx\${HANDLER}" ""
+        DeleteRegValue SHCTX "Software\Classes\${EXT}\ShellEx\${HANDLER}" ""
+    ${EndIf}
+    ReadRegStr $0 HKCU "Software\Classes\${EXT}\ShellEx\${HANDLER}" ""
+    ${If} $0 == "${CLSID_READEST_THUMBNAIL}"
+        DeleteRegValue HKCU "Software\Classes\${EXT}\ShellEx\${HANDLER}" ""
     ${EndIf}
     Pop $0
 !macroend
@@ -133,18 +137,18 @@
     ; Always do manual registration for reliability
     ; regsvr32 may fail silently if DLL can't find dependencies
 
-    ; Register CLSID with full DLL path
-    WriteRegStr HKCR "CLSID\${CLSID_READEST_THUMBNAIL}" "" "ReadFlow Thumbnail Provider"
-    WriteRegStr HKCR "CLSID\${CLSID_READEST_THUMBNAIL}\InprocServer32" "" "$INSTDIR\readflow_thumbnail.dll"
-    WriteRegStr HKCR "CLSID\${CLSID_READEST_THUMBNAIL}\InprocServer32" "ThreadingModel" "Apartment"
+    ; Register CLSID with full DLL path (respects SHCTX for per-user or all-users installs)
+    WriteRegStr SHCTX "Software\Classes\CLSID\${CLSID_READEST_THUMBNAIL}" "" "ReadFlow Thumbnail Provider"
+    WriteRegStr SHCTX "Software\Classes\CLSID\${CLSID_READEST_THUMBNAIL}\InprocServer32" "" "$INSTDIR\readflow_thumbnail.dll"
+    WriteRegStr SHCTX "Software\Classes\CLSID\${CLSID_READEST_THUMBNAIL}\InprocServer32" "ThreadingModel" "Apartment"
 
     ; CRITICAL: Disable process isolation - required because we use IInitializeWithItem, not IInitializeWithStream
     ; Without this, Windows runs the handler in an isolated process that can't load the DLL properly
-    WriteRegDWORD HKCR "CLSID\${CLSID_READEST_THUMBNAIL}" "DisableProcessIsolation" 1
+    WriteRegDWORD SHCTX "Software\Classes\CLSID\${CLSID_READEST_THUMBNAIL}" "DisableProcessIsolation" 1
 
     ; The same class is the preview handler, hosted by prevhost.exe
-    WriteRegStr HKCR "CLSID\${CLSID_READEST_THUMBNAIL}" "AppID" "${APPID_PREVHOST}"
-    WriteRegStr HKCR "CLSID\${CLSID_READEST_THUMBNAIL}" "DisplayName" "ReadFlow Preview Handler"
+    WriteRegStr SHCTX "Software\Classes\CLSID\${CLSID_READEST_THUMBNAIL}" "AppID" "${APPID_PREVHOST}"
+    WriteRegStr SHCTX "Software\Classes\CLSID\${CLSID_READEST_THUMBNAIL}" "DisplayName" "ReadFlow Preview Handler"
     WriteRegStr SHCTX "${PREVIEW_HANDLERS_KEY}" "${CLSID_READEST_THUMBNAIL}" "ReadFlow Preview Handler"
 
     ; Register the handlers directly on each extension (this is what Windows Shell uses)
@@ -176,8 +180,10 @@
     DetailPrint "Unregistering ReadFlow Thumbnail Provider..."
 
     ; Remove CLSID
-    DeleteRegKey HKCR "CLSID\${CLSID_READEST_THUMBNAIL}"
+    DeleteRegKey SHCTX "Software\Classes\CLSID\${CLSID_READEST_THUMBNAIL}"
+    DeleteRegKey HKCU "Software\Classes\CLSID\${CLSID_READEST_THUMBNAIL}"
     DeleteRegValue SHCTX "${PREVIEW_HANDLERS_KEY}" "${CLSID_READEST_THUMBNAIL}"
+    DeleteRegValue HKCU "${PREVIEW_HANDLERS_KEY}" "${CLSID_READEST_THUMBNAIL}"
 
     ; Remove our ShellEx handlers from extensions
     !insertmacro UNREGISTER_EXT ".epub"
@@ -195,8 +201,8 @@
     !insertmacro UNREGISTER_OPEN_WITH "pdf" "PDF Document"
     !insertmacro UNREGISTER_OPEN_WITH "cbz" "CBZ Archive"
 
-    ; Delete the DLL file
-    Delete "$INSTDIR\readflow_thumbnail.dll"
+    ; Delete the DLL file (/REBOOTOK avoids uninstall failure when Explorer/prevhost holds a lock)
+    Delete /REBOOTOK "$INSTDIR\readflow_thumbnail.dll"
 
     ; Refresh shell
     System::Call 'shell32::SHChangeNotify(i 0x08000000, i 0, p 0, p 0)'

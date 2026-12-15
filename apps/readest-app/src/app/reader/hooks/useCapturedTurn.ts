@@ -68,8 +68,12 @@ const canCaptureTurn = (viewSettings: ViewSettings) =>
   !viewSettings.scrolled &&
   !viewSettings.isEink;
 
-const supportsAndroidNativeWaveVT = () =>
-  getInitializedAppService()?.isAndroidApp === true && detectViewTransitionsAPI();
+const supportsNativeWaveVT = () => {
+  const appService = getInitializedAppService();
+  if (appService?.isAndroidApp) return detectViewTransitionsAPI();
+  if (!appService?.isMobileApp) return detectViewTransitionGroup();
+  return false;
+};
 
 /**
  * The turn style the captured-page pipeline should drive for this view, or
@@ -93,9 +97,9 @@ export const getCapturedTurnStyle = (
   if (isFixedLayout && isPanningFixedLayout(viewSettings)) return null;
   if (viewSettings.pageTurnStyle === 'curl' || viewSettings.pageTurnStyle === 'flip') return 'curl';
   if (viewSettings.pageTurnStyle === 'wave') {
-    // Route Android reflowable Wave through Blink's native GPU View Transition
+    // Route reflowable Wave through Blink/WebView2's native GPU View Transition
     // so display gamut/luminance matches the live WebView with zero dimming.
-    if (!isFixedLayout && supportsAndroidNativeWaveVT()) return null;
+    if (!isFixedLayout && supportsNativeWaveVT()) return null;
     return 'wave';
   }
   // Fixed-layout push uses retained page views. Reflowable books keep the
@@ -137,13 +141,13 @@ export const applyPageTurnAttributes = (
       : viewSettings.pageTurnStyle === 'wave'
         ? 'slide'
         : viewSettings.pageTurnStyle;
-  const androidWaveVT =
+  const nativeWaveVT =
     animated &&
     !captured &&
     !isFixedLayout &&
     viewSettings.pageTurnStyle === 'wave' &&
-    supportsAndroidNativeWaveVT();
-  if (androidWaveVT) {
+    supportsNativeWaveVT();
+  if (nativeWaveVT) {
     view.renderer.setAttribute('turn-style', 'wave');
   } else if (style && style !== 'push' && !captured && detectViewTransitionGroup()) {
     view.renderer.setAttribute('turn-style', style);

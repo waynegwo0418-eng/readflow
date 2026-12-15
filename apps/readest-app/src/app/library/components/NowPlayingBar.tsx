@@ -176,7 +176,11 @@ const NowPlayingBar = ({ isSelectMode, hasBottomTabBar = false }: NowPlayingBarP
         entered ? 'translate-y-0 opacity-100' : 'translate-y-2 opacity-0',
       )}
       style={{
-        paddingBottom: `${(safeAreaInsets?.bottom ?? 0) / 4 + (hasBottomTabBar && !isSelectMode ? 76 : 16)}px`,
+        paddingBottom: `${
+          hasBottomTabBar && !isSelectMode
+            ? Math.max(12, (safeAreaInsets?.bottom ?? 0) + 8) + 64
+            : (safeAreaInsets?.bottom ?? 0) + 16
+        }px`,
       }}
     >
       <div

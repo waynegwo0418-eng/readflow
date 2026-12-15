@@ -291,6 +291,8 @@ export class CapturedPageTurn {
   #pending: Promise<unknown> = Promise.resolve();
   /** True while a programmatic `turn()` is running, gating concurrent ones. */
   #running = false;
+  /** Generation counter so a desktop superseding turn keeps `#running` accurate. */
+  #programmaticTurnId = 0;
   /** One renderer-ready, idle-time surface of the visible reader cell. */
   #preparedSurface: PreparedSurface | null = null;
   /** Prevents another reader cell from evicting this touch's warm surface. */
@@ -443,7 +445,19 @@ export class CapturedPageTurn {
     // or spurious opposite key — e.g. the echo an iOS volume press emits when
     // the session volume is reset — queues behind the animation and turns the
     // page straight back the moment the first turn lands.
-    if (this.#running) return false;
+    if (this.#running) {
+      if (
+        !this.#host.coverRegion &&
+        this.#active &&
+        this.#active.settleTarget !== null &&
+        !this.#disposed
+      ) {
+        this.#finishActive();
+      } else {
+        return false;
+      }
+    }
+    const turnId = ++this.#programmaticTurnId;
     this.#running = true;
     // An accepted keyboard/tap turn can also race a touch sequence whose end
     // event was dropped. Restore that drag before capturing the new turn.
@@ -481,7 +495,9 @@ export class CapturedPageTurn {
         // Release the gate as the turn settles, before the caller's awaiter
         // resumes, so a genuine sequential turn is never mistaken for a
         // concurrent one.
-        this.#running = false;
+        if (this.#programmaticTurnId === turnId) {
+          this.#running = false;
+        }
       }
     });
     // Keep the chain alive after failures so later turns still run.
@@ -851,10 +867,19 @@ export class CapturedPageTurn {
       renderer,
       style,
       forward,
-      // Book direction fixes the curl's spine. Backward changes the sheet
-      // and reverses its deformation, rather than mirroring the book.
-      rendererRtl: style === 'curl' ? rtl : forward ? rtl : !rtl,
-      waitingForReturning: style === 'curl' && !forward,
+      // Book direction fixes the curl's spine. When native coverRegion is
+      // absent (desktop Windows), backward curl peels off the opposite edge of
+      // the outgoing page directly over the live previous page to avoid a
+      // second capture and flat-page flash.
+      rendererRtl:
+        style === 'curl'
+          ? !forward && !this.#host.coverRegion
+            ? !rtl
+            : rtl
+          : forward
+            ? rtl
+            : !rtl,
+      waitingForReturning: style === 'curl' && !forward && !!this.#host.coverRegion,
       deferredNavigation: false,
       columns: style === 'curl' && (this.#host.getColumnCount?.() ?? 1) >= 2 ? 2 : 1,
       incoming: null,

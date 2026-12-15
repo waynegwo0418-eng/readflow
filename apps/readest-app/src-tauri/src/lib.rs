@@ -224,12 +224,12 @@ fn get_files_from_argv(argv: Vec<String>) -> Vec<PathBuf> {
         if maybe_file.starts_with("-") {
             continue;
         }
-        // handle `file://` path urls and skip other urls
+        // handle `file://` path urls and skip other uri schemes (keep single-char Windows drive letters)
         if let Ok(url) = Url::parse(maybe_file) {
             if let Ok(path) = url.to_file_path() {
                 files.push(path);
-            } else {
-                files.push(PathBuf::from(maybe_file))
+            } else if url.scheme().len() <= 1 {
+                files.push(PathBuf::from(maybe_file));
             }
         } else {
             files.push(PathBuf::from(maybe_file))
@@ -251,10 +251,11 @@ fn set_window_open_with_files<R: tauri::Runtime>(app: &AppHandle<R>, files: Vec<
         })
         .collect::<Vec<_>>()
         .join(",");
-    let window = app.get_webview_window("main").unwrap();
-    let script = format!("window.OPEN_WITH_FILES = [{files}];");
-    if let Err(e) = window.eval(&script) {
-        eprintln!("Failed to set open files variable: {e}");
+    if let Some(window) = app.get_webview_window("main") {
+        let script = format!("window.OPEN_WITH_FILES = [{files}];");
+        if let Err(e) = window.eval(&script) {
+            eprintln!("Failed to set open files variable: {e}");
+        }
     }
 }
 
@@ -437,20 +438,27 @@ fn compute_updater_disabled(
 
 #[cfg(desktop)]
 fn updater_disabled() -> bool {
-    let env_disable = std::env::var("READEST_DISABLE_UPDATER").is_ok();
-    #[cfg(target_os = "linux")]
+    #[cfg(target_os = "windows")]
     {
-        let is_flatpak =
-            std::env::var("FLATPAK_ID").is_ok() || std::path::Path::new("/.flatpak-info").exists();
-        let is_appimage = std::env::var("APPIMAGE").is_ok()
-            || std::env::current_exe()
-                .map(|path| path.to_string_lossy().contains("/tmp/.mount_"))
-                .unwrap_or(false);
-        compute_updater_disabled(env_disable, true, is_flatpak, is_appimage)
+        return true;
     }
-    #[cfg(not(target_os = "linux"))]
+    #[cfg(not(target_os = "windows"))]
     {
-        compute_updater_disabled(env_disable, false, false, false)
+        let env_disable = std::env::var("READEST_DISABLE_UPDATER").is_ok();
+        #[cfg(target_os = "linux")]
+        {
+            let is_flatpak =
+                std::env::var("FLATPAK_ID").is_ok() || std::path::Path::new("/.flatpak-info").exists();
+            let is_appimage = std::env::var("APPIMAGE").is_ok()
+                || std::env::current_exe()
+                    .map(|path| path.to_string_lossy().contains("/tmp/.mount_"))
+                    .unwrap_or(false);
+            compute_updater_disabled(env_disable, true, is_flatpak, is_appimage)
+        }
+        #[cfg(not(target_os = "linux"))]
+        {
+            compute_updater_disabled(env_disable, false, false, false)
+        }
     }
 }
 
@@ -763,14 +771,19 @@ pub fn run() {
         tauri_plugin_single_instance::Builder::new()
             .callback(move |app, argv, cwd| {
                 if let Some(window) = app.get_webview_window("main") {
+                    if window.is_minimized().unwrap_or(false) {
+                        let _ = window.unminimize();
+                    }
+                    let _ = window.show();
                     let _ = window.set_focus();
                 }
                 let files = get_files_from_argv(argv.clone());
                 if !files.is_empty() {
                     allow_file_in_scopes(app, files.clone());
                 }
-                app.emit("single-instance", SingleInstancePayload { args: argv, cwd })
-                    .unwrap();
+                if let Err(e) = app.emit("single-instance", SingleInstancePayload { args: argv, cwd }) {
+                    log::warn!("Failed to emit single-instance event: {e}");
+                }
             })
             .dbus_id(SINGLE_INSTANCE_DBUS_ID.to_owned())
             .build(),
@@ -849,17 +862,28 @@ pub fn run() {
             app.manage(localsend::LocalSendState::default());
 
             #[cfg(desktop)]
-            {
+            let initial_open_with_files_script = {
                 let files = get_files_from_argv(std::env::args().collect());
                 if !files.is_empty() {
-                    let app_handle = app.handle().clone();
-                    allow_file_in_scopes(&app_handle, files.clone());
-                    app.listen("window-ready", move |_| {
-                        println!("Window is ready, proceeding to handle files.");
-                        set_window_open_with_files(&app_handle, files.clone());
-                    });
+                    allow_file_in_scopes(app.handle(), files.clone());
+                    let serialized = files
+                        .into_iter()
+                        .map(|f| {
+                            let file = f
+                                .to_string_lossy()
+                                .replace('\\', "\\\\")
+                                .replace('"', "\\\"");
+                            format!("\"{file}\"")
+                        })
+                        .collect::<Vec<_>>()
+                        .join(",");
+                    format!("window.OPEN_WITH_FILES = [{serialized}];")
+                } else {
+                    String::new()
                 }
-            }
+            };
+            #[cfg(not(desktop))]
+            let initial_open_with_files_script = String::new();
 
             #[cfg(desktop)]
             {
@@ -929,6 +953,7 @@ pub fn run() {
 
             let init_script = format!(
                 r#"
+                    {initial_open_with_files_script}
                     window.__READEST_APP_RUN_ID__ = "{app_run_id}";
                     if ({is_eink}) window.__READEST_IS_EINK = true;
                     if ({cli_access}) window.__READEST_CLI_ACCESS = true;
@@ -955,6 +980,7 @@ pub fn run() {
                         }}
                     }});
                 "#,
+                initial_open_with_files_script = initial_open_with_files_script,
                 app_run_id = app_run_id,
                 is_eink = is_eink,
                 cli_access = cli_access,
@@ -1073,7 +1099,7 @@ pub fn run() {
                             let theme_shown = Arc::clone(&theme_shown);
                             let theme_window = theme_window.clone();
                             std::thread::spawn(move || {
-                                std::thread::sleep(std::time::Duration::from_secs(30));
+                                std::thread::sleep(std::time::Duration::from_secs(3));
                                 if !theme_shown.swap(true, Ordering::SeqCst) {
                                     log::warn!("window-themed event timed out; showing the main window at its fallback background");
                                     let _ = theme_window.show();

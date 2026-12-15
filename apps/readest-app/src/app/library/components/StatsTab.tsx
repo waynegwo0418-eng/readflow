@@ -56,7 +56,10 @@ interface StatsTabProps {
   onSyncStats?: () => void;
   onOpenBook: (book: Book, cfi?: string) => void;
   onOpenSettings: () => void;
+  isActive?: boolean;
 }
+
+const EMPTY_DAILY = new Map<string, number>();
 
 const SCOPE_OPTIONS: ReadonlyArray<{ id: StatsScope; labelKey: string }> = [
   { id: 'all', labelKey: 'All' },
@@ -78,6 +81,7 @@ export const StatsTab: React.FC<StatsTabProps> = ({
   onSyncStats,
   onOpenBook,
   onOpenSettings,
+  isActive = true,
 }) => {
   const _ = useTranslation();
   const { appService } = useEnv();
@@ -106,7 +110,7 @@ export const StatsTab: React.FC<StatsTabProps> = ({
   }, [initialSubView, onSubViewConsumed]);
 
   useEffect(() => {
-    if (subView === 'overview') return;
+    if (!isActive || subView === 'overview') return;
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.key !== 'Escape' || archiveBookMd5) return;
       const target = e.target;
@@ -122,7 +126,7 @@ export const StatsTab: React.FC<StatsTabProps> = ({
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [subView, archiveBookMd5]);
+  }, [isActive, subView, archiveBookMd5]);
 
   const todayKey = toDateKey(new Date());
   const today = useMemo(() => new Date(`${todayKey}T23:59:59`), [todayKey]);
@@ -156,7 +160,7 @@ export const StatsTab: React.FC<StatsTabProps> = ({
     return nextStart <= today;
   }, [scope, anchorDate, today]);
 
-  const daily = stats?.daily ?? new Map<string, number>();
+  const daily = stats?.daily ?? EMPTY_DAILY;
 
   const insights = useMemo(
     () =>
@@ -214,7 +218,7 @@ export const StatsTab: React.FC<StatsTabProps> = ({
           <div
             ref={titlebarRef}
             className={clsx(
-              'titlebar z-20 flex h-10 w-full shrink-0 items-center justify-end pe-3 ps-4',
+              'titlebar z-20 flex h-10 w-full shrink-0 items-center justify-end pe-3 ps-4 sm:h-[44px] sm:pe-4',
               isTrafficLightVisible && 'pl-16!',
             )}
           >
@@ -227,11 +231,17 @@ export const StatsTab: React.FC<StatsTabProps> = ({
           </div>
         )}
         <div
+          key={`subview-${subView}`}
           data-testid='stats-subview'
           className='min-h-0 flex-1 overflow-y-auto'
           style={{ paddingTop: appService?.hasWindowBar ? '0px' : topSafePadding }}
         >
-          <div className='mx-auto w-full max-w-5xl px-4 pt-3 pb-28 sm:px-6'>
+          <div
+            className='mx-auto w-full max-w-5xl px-4 pt-3 sm:px-6'
+            style={{
+              paddingBottom: `calc(${appService?.hasSafeAreaInset ? (insets?.bottom ?? 0) : 0}px + var(--now-playing-inset, 0px) + 6.5rem)`,
+            }}
+          >
             {subView === 'journal' && (
               <>
                 <SubPageHeader
@@ -261,7 +271,7 @@ export const StatsTab: React.FC<StatsTabProps> = ({
               </>
             )}
 
-            {subView === 'calendar' && stats && (
+            {subView === 'calendar' && (
               <>
                 <SubPageHeader
                   parentLabel={_('Statistics')}
@@ -269,13 +279,19 @@ export const StatsTab: React.FC<StatsTabProps> = ({
                   description={_('See which books you read each day and for how long')}
                   onBack={() => setSubView('overview')}
                 />
-                <BoxedList innerClassName='px-2! py-3'>
-                  <ReadingCalendar db={stats.db} daily={stats.daily} />
-                </BoxedList>
+                {stats ? (
+                  <BoxedList innerClassName='px-2! py-3'>
+                    <ReadingCalendar db={stats.db} daily={stats.daily} />
+                  </BoxedList>
+                ) : (
+                  <BoxedList innerClassName='py-8 text-center text-sm opacity-60'>
+                    {loadingStats ? _('Loading...') : _('No reading statistics available yet')}
+                  </BoxedList>
+                )}
               </>
             )}
 
-            {subView === 'speed' && stats && (
+            {subView === 'speed' && (
               <>
                 <SubPageHeader
                   parentLabel={_('Statistics')}
@@ -285,17 +301,23 @@ export const StatsTab: React.FC<StatsTabProps> = ({
                   )}
                   onBack={() => setSubView('overview')}
                 />
-                <ReadingSpeedPage
-                  languages={speedLanguages}
-                  quarters={stats.speedQuarters}
-                  books={stats.bookSpeeds}
-                  selected={speedKey}
-                  onSelect={setSpeedKey}
-                />
+                {stats ? (
+                  <ReadingSpeedPage
+                    languages={speedLanguages}
+                    quarters={stats.speedQuarters}
+                    books={stats.bookSpeeds}
+                    selected={speedKey}
+                    onSelect={setSpeedKey}
+                  />
+                ) : (
+                  <BoxedList innerClassName='py-8 text-center text-sm opacity-60'>
+                    {loadingStats ? _('Loading...') : _('No reading statistics available yet')}
+                  </BoxedList>
+                )}
               </>
             )}
 
-            {subView === 'books' && stats && (
+            {subView === 'books' && (
               <>
                 <SubPageHeader
                   parentLabel={_('Statistics')}
@@ -306,6 +328,7 @@ export const StatsTab: React.FC<StatsTabProps> = ({
                     setSubView('overview');
                   }}
                   rightSlot={
+                    stats &&
                     stats.totals.books > 0 && (
                       <button
                         type='button'
@@ -324,13 +347,19 @@ export const StatsTab: React.FC<StatsTabProps> = ({
                     )
                   }
                 />
-                <BookStatsList
-                  db={stats.db}
-                  selecting={selectingBookStats}
-                  onSelectingDone={() => setSelectingBookStats(false)}
-                  reloadKey={stats}
-                  onChange={onRefreshStats}
-                />
+                {stats ? (
+                  <BookStatsList
+                    db={stats.db}
+                    selecting={selectingBookStats}
+                    onSelectingDone={() => setSelectingBookStats(false)}
+                    reloadKey={stats}
+                    onChange={onRefreshStats}
+                  />
+                ) : (
+                  <BoxedList innerClassName='py-8 text-center text-sm opacity-60'>
+                    {loadingStats ? _('Loading...') : _('No reading statistics available yet')}
+                  </BoxedList>
+                )}
               </>
             )}
           </div>
@@ -349,7 +378,7 @@ export const StatsTab: React.FC<StatsTabProps> = ({
         <div
           ref={titlebarRef}
           className={clsx(
-            'titlebar z-20 flex h-10 w-full shrink-0 items-center justify-end pe-3 ps-4',
+            'titlebar z-20 flex h-10 w-full shrink-0 items-center justify-end pe-3 ps-4 sm:h-[44px] sm:pe-4',
             isTrafficLightVisible && 'pl-16!',
           )}
         >
@@ -362,11 +391,17 @@ export const StatsTab: React.FC<StatsTabProps> = ({
         </div>
       )}
       <div
+        key='overview'
         data-testid='stats-tab'
         className='min-h-0 flex-1 overflow-y-auto'
         style={{ paddingTop: appService?.hasWindowBar ? '0px' : topSafePadding }}
       >
-        <div className='mx-auto flex w-full max-w-5xl flex-col gap-5 px-4 pt-3 pb-28 sm:px-6'>
+        <div
+          className='mx-auto flex w-full max-w-5xl flex-col gap-5 px-4 pt-3 sm:px-6'
+          style={{
+            paddingBottom: `calc(${appService?.hasSafeAreaInset ? (insets?.bottom ?? 0) : 0}px + var(--now-playing-inset, 0px) + 6.5rem)`,
+          }}
+        >
           {/* Main Tab Header */}
           <header className='flex items-end justify-between gap-3 pt-1'>
             <div>
@@ -381,6 +416,7 @@ export const StatsTab: React.FC<StatsTabProps> = ({
             <div className='flex items-center gap-1.5'>
               <button
                 type='button'
+                disabled={loadingStats}
                 onClick={() => (onSyncStats ? onSyncStats() : onRefreshStats())}
                 aria-label={_('Refresh')}
                 title={_('Refresh')}
@@ -761,19 +797,19 @@ export const StatsTab: React.FC<StatsTabProps> = ({
             </div>
           )}
         </div>
-
-        <BookReadingArchiveSheet
-          book={archiveTarget?.book ?? null}
-          totalSeconds={archiveTarget?.seconds ?? 0}
-          totalPages={archiveTarget?.pages ?? 0}
-          sessions={sessions}
-          memories={memories}
-          onClose={() => setArchiveBookMd5(null)}
-          onOpenBook={onOpenBook}
-        />
       </div>
+
+      <BookReadingArchiveSheet
+        book={archiveTarget?.book ?? null}
+        totalSeconds={archiveTarget?.seconds ?? 0}
+        totalPages={archiveTarget?.pages ?? 0}
+        sessions={sessions}
+        memories={memories}
+        onClose={() => setArchiveBookMd5(null)}
+        onOpenBook={onOpenBook}
+      />
     </div>
   );
 };
 
-export default StatsTab;
+export default React.memo(StatsTab);

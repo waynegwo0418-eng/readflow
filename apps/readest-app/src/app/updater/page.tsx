@@ -1,25 +1,24 @@
 'use client';
 
-import { Suspense } from 'react';
-import { UpdaterContent } from '@/components/UpdaterWindow';
+import Link from '@/components/Link';
 import { useTheme } from '@/hooks/useTheme';
-import Spinner from '@/components/Spinner';
+import { useTranslation } from '@/hooks/useTranslation';
 
 const UpdaterPage = () => {
   useTheme();
+  const _ = useTranslation();
 
   return (
-    <Suspense
-      fallback={
-        <div className='fixed inset-0 z-50 flex items-center justify-center'>
-          <Spinner loading />
-        </div>
-      }
-    >
-      <div className='bg-base-100 px-12 py-4'>
-        <UpdaterContent />
-      </div>
-    </Suspense>
+    <div className='bg-base-100 flex min-h-screen flex-col items-center justify-center gap-3 px-6 py-8 text-center'>
+      <h1 className='text-lg font-semibold'>ReadFlow</h1>
+      <p className='text-base-content/70 text-sm'>{_('Check Releases on GitHub')}</p>
+      <Link
+        href='https://github.com/waynegwo0418-eng/readflow/releases'
+        className='btn btn-primary btn-sm'
+      >
+        GitHub Releases
+      </Link>
+    </div>
   );
 };
 

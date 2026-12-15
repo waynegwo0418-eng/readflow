@@ -287,12 +287,26 @@ const FooterBar: React.FC<FooterBarProps> = ({
     (viewSettings?.vertical && viewSettings?.scrolled) ||
     (isFixedLayout && viewSettings?.zoomLevel && viewSettings.zoomLevel > 100);
 
+  const [isNarrowViewport, setIsNarrowViewport] = useState(
+    () => typeof window !== 'undefined' && window.innerWidth < 640,
+  );
+  useEffect(() => {
+    if (typeof window === 'undefined' || !window.matchMedia) return;
+    const mql = window.matchMedia('(max-width: 639px)');
+    const sync = () => setIsNarrowViewport(mql.matches);
+    sync();
+    mql.addEventListener?.('change', sync);
+    return () => mql.removeEventListener?.('change', sync);
+  }, []);
+
+  const isMobile = appService?.isMobile || isNarrowViewport;
+
   const containerClasses = clsx(
     'footer-bar shadow-xs bottom-0 start-0 z-10 flex w-full flex-col',
     !forceMobileLayout && 'sm:h-[52px] sm:bg-base-100 not-eink:sm:border-none',
     'not-eink:border-base-300/50 eink:border-base-content border-t',
     'transition-[opacity,transform] duration-300',
-    getFooterBarPosition(forceMobileLayout || window.innerWidth < 640, isSideBarPinned),
+    getFooterBarPosition(forceMobileLayout || isNarrowViewport, isSideBarPinned),
     appService?.hasRoundedWindow &&
       (isUiRtl ? 'rounded-window-bottom-left' : 'rounded-window-bottom-right'),
     !isSideBarVisible &&
@@ -309,8 +323,6 @@ const FooterBar: React.FC<FooterBarProps> = ({
         ? 'pointer-events-none translate-y-full opacity-0'
         : 'pointer-events-none translate-y-full opacity-0 sm:translate-y-0',
   );
-
-  const isMobile = appService?.isMobile || window.innerWidth < 640;
 
   return (
     <>
@@ -349,7 +361,7 @@ const FooterBar: React.FC<FooterBarProps> = ({
         onFocus={() =>
           !appService?.isMobile && !isWindowFocusRestore() && setHoveredBookKey(bookKey)
         }
-        onMouseLeave={() => window.innerWidth >= 640 && setHoveredBookKey('')}
+        onMouseLeave={() => !isNarrowViewport && setHoveredBookKey('')}
       >
         <MobileFooterBar {...commonProps} />
         <DesktopFooterBar {...commonProps} />

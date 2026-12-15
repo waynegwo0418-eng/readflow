@@ -577,11 +577,13 @@ export const initSystemThemeListener = (appService: AppService) => {
     }
   };
 
-  mediaQuery?.addEventListener('change', updateColorTheme);
-  document.addEventListener('visibilitychange', () => {
+  const handleVisibilityChange = () => {
     void updateColorTheme();
     syncAmbientForVisibility();
-  });
+  };
+
+  mediaQuery?.addEventListener('change', updateColorTheme);
+  document.addEventListener('visibilitychange', handleVisibilityChange);
   window.addEventListener('resize', updateWindowTheme);
 
   // iOS WKWebView never fires the `prefers-color-scheme` media query
@@ -604,4 +606,11 @@ export const initSystemThemeListener = (appService: AppService) => {
   } else {
     syncAmbientLightSubscription(themeMode);
   }
+
+  return () => {
+    mediaQuery?.removeEventListener('change', updateColorTheme);
+    document.removeEventListener('visibilitychange', handleVisibilityChange);
+    window.removeEventListener('resize', updateWindowTheme);
+    void stopAmbientLightListening();
+  };
 };

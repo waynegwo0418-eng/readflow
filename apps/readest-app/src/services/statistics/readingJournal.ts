@@ -90,11 +90,12 @@ export interface PeriodInsightsSummary {
 const getLocalDayStartKey = (ms: number): string => toDateKey(new Date(ms));
 
 const getEntryTimestampMs = (entry: JournalEntry): number =>
-  entry.kind === 'session' ? entry.endedAtMs : entry.timestampMs;
+  entry.kind === 'session' ? entry.startedAtMs : entry.timestampMs;
 
 /**
  * Merges consecutive per-page reading events for the same book within the same local day
  * when the pause between events does not exceed `maxGapSec` (default 5 minutes).
+ * Tracks open sessions per-book so split-view / multi-window reading does not fragment sessions.
  */
 export function mergePageEventsToSessions(
   events: JournalRawPageEvent[],
@@ -107,18 +108,17 @@ export function mergePageEventsToSessions(
     .sort((a, b) => a.startTime - b.startTime || a.page - b.page);
 
   const sessions: JournalSession[] = [];
-  let current: JournalSession | null = null;
-  let currentDayKey = '';
-  let pageSet = new Set<number>();
+  const openByBook = new Map<
+    string,
+    { session: JournalSession; dayKey: string; pageSet: Set<number> }
+  >();
 
-  const flush = () => {
-    if (current) {
-      current.pagesRead = Math.max(1, pageSet.size);
-      sessions.push(current);
-    }
-    current = null;
-    currentDayKey = '';
-    pageSet = new Set<number>();
+  const flushBook = (bookMd5: string) => {
+    const open = openByBook.get(bookMd5);
+    if (!open) return;
+    open.session.pagesRead = Math.max(1, open.pageSet.size);
+    sessions.push(open.session);
+    openByBook.delete(bookMd5);
   };
 
   for (const ev of sorted) {
@@ -126,40 +126,45 @@ export function mergePageEventsToSessions(
     const endMs = (ev.startTime + ev.duration) * 1000;
     const dayKey = getLocalDayStartKey(startMs);
 
+    const open = openByBook.get(ev.bookMd5);
     const canMerge =
-      current !== null &&
-      current.bookMd5 === ev.bookMd5 &&
-      currentDayKey === dayKey &&
-      startMs - current.endedAtMs <= maxGapSec * 1000 &&
-      startMs - current.endedAtMs >= -5000;
+      open !== undefined &&
+      open.dayKey === dayKey &&
+      startMs - open.session.endedAtMs <= maxGapSec * 1000 &&
+      startMs - open.session.endedAtMs >= -5000;
 
-    if (canMerge && current) {
-      current.endedAtMs = Math.max(current.endedAtMs, endMs);
-      current.durationSec += ev.duration;
-      current.endPage = ev.page;
-      if (ev.totalPages > 0) current.totalPages = ev.totalPages;
-      pageSet.add(ev.page);
+    if (canMerge && open) {
+      open.session.endedAtMs = Math.max(open.session.endedAtMs, endMs);
+      open.session.durationSec += ev.duration;
+      open.session.endPage = ev.page;
+      if (ev.totalPages > 0) open.session.totalPages = ev.totalPages;
+      open.pageSet.add(ev.page);
     } else {
-      flush();
-      currentDayKey = dayKey;
-      pageSet.add(ev.page);
-      current = {
-        id: `session:${ev.bookMd5}:${ev.startTime}`,
-        kind: 'session',
-        bookMd5: ev.bookMd5,
-        title: ev.title,
-        authors: ev.authors,
-        startedAtMs: startMs,
-        endedAtMs: endMs,
-        durationSec: ev.duration,
-        pagesRead: 1,
-        startPage: ev.page,
-        endPage: ev.page,
-        totalPages: ev.totalPages,
-      };
+      flushBook(ev.bookMd5);
+      const pageSet = new Set<number>([ev.page]);
+      openByBook.set(ev.bookMd5, {
+        dayKey,
+        pageSet,
+        session: {
+          id: `session:${ev.bookMd5}:${ev.startTime}`,
+          kind: 'session',
+          bookMd5: ev.bookMd5,
+          title: ev.title,
+          authors: ev.authors,
+          startedAtMs: startMs,
+          endedAtMs: endMs,
+          durationSec: ev.duration,
+          pagesRead: 1,
+          startPage: ev.page,
+          endPage: ev.page,
+          totalPages: ev.totalPages,
+        },
+      });
     }
   }
-  flush();
+  for (const bookMd5 of [...openByBook.keys()]) {
+    flushBook(bookMd5);
+  }
 
   return sessions.sort((a, b) => b.endedAtMs - a.endedAtMs);
 }
@@ -349,46 +354,48 @@ export function computePeriodInsights(params: {
   const bookMap = new Map(books.filter((b) => !b.deletedAt).map((b) => [b.hash, b]));
 
   let topBooks: PeriodInsightsSummary['topBooks'] = [];
-  if (rangeStart && sessions.length > 0) {
-    const startMs = new Date(
-      rangeStart.getFullYear(),
-      rangeStart.getMonth(),
-      rangeStart.getDate(),
-    ).getTime();
-    const endMs = new Date(
-      rangeEnd.getFullYear(),
-      rangeEnd.getMonth(),
-      rangeEnd.getDate() + 1,
-    ).getTime();
+  if (rangeStart) {
+    if (sessions.length > 0) {
+      const startMs = new Date(
+        rangeStart.getFullYear(),
+        rangeStart.getMonth(),
+        rangeStart.getDate(),
+      ).getTime();
+      const endMs = new Date(
+        rangeEnd.getFullYear(),
+        rangeEnd.getMonth(),
+        rangeEnd.getDate() + 1,
+      ).getTime();
 
-    const perBook = new Map<
-      string,
-      {
-        bookMd5: string;
-        title: string;
-        authors: string;
-        seconds: number;
-        pages: number;
-        lastRead: number;
+      const perBook = new Map<
+        string,
+        {
+          bookMd5: string;
+          title: string;
+          authors: string;
+          seconds: number;
+          pages: number;
+          lastRead: number;
+        }
+      >();
+      for (const s of sessions) {
+        if (s.endedAtMs < startMs || s.startedAtMs >= endMs) continue;
+        const meta = bookMap.get(s.bookMd5);
+        const prev = perBook.get(s.bookMd5) ?? {
+          bookMd5: s.bookMd5,
+          title: meta?.title || s.title || s.bookMd5,
+          authors: meta?.author || s.authors || '',
+          seconds: 0,
+          pages: 0,
+          lastRead: 0,
+        };
+        prev.seconds += s.durationSec;
+        prev.pages += s.pagesRead;
+        prev.lastRead = Math.max(prev.lastRead, Math.floor(s.endedAtMs / 1000));
+        perBook.set(s.bookMd5, prev);
       }
-    >();
-    for (const s of sessions) {
-      if (s.endedAtMs < startMs || s.startedAtMs >= endMs) continue;
-      const meta = bookMap.get(s.bookMd5);
-      const prev = perBook.get(s.bookMd5) ?? {
-        bookMd5: s.bookMd5,
-        title: meta?.title || s.title || s.bookMd5,
-        authors: meta?.author || s.authors || '',
-        seconds: 0,
-        pages: 0,
-        lastRead: 0,
-      };
-      prev.seconds += s.durationSec;
-      prev.pages += s.pagesRead;
-      prev.lastRead = Math.max(prev.lastRead, Math.floor(s.endedAtMs / 1000));
-      perBook.set(s.bookMd5, prev);
+      topBooks = [...perBook.values()].sort((a, b) => b.seconds - a.seconds);
     }
-    topBooks = [...perBook.values()].sort((a, b) => b.seconds - a.seconds);
   } else {
     topBooks = [...bookStats]
       .filter((b) => b.seconds > 0)

@@ -12,6 +12,8 @@ import { eventDispatcher } from '@/utils/event';
 import { formatSyncFailure } from '@/services/sync/file/syncResult';
 import { FileSyncEngine } from '@/services/sync/file/engine';
 import { syncFonts } from '@/services/sync/file/fonts';
+import { syncStats } from '@/services/sync/file/stats';
+import { isSyncCategoryEnabled } from '@/services/sync/syncCategories';
 import { FileSyncError } from '@/services/sync/file/provider';
 import { createAppLocalStore } from '@/services/sync/file/appLocalStore';
 import {
@@ -20,7 +22,11 @@ import {
 } from '@/services/sync/file/providerRegistry';
 import type { KOSyncStrategy } from '@/types/settings';
 import { BoxedList, SettingsRow, SettingsSelect, SettingsSwitchRow } from '../primitives';
-import { recordLibraryPass, recordLibraryPassFailure } from '@/services/sync/file/runLibrarySync';
+import {
+  recordLibraryPass,
+  recordLibraryPassFailure,
+  runSerializedStatsSync,
+} from '@/services/sync/file/runLibrarySync';
 
 /** The settings fields the shared sync controls read/write (WebDAV + Drive share these). */
 export interface FileSyncFormSettings {
@@ -175,6 +181,11 @@ const FileSyncForm: React.FC<FileSyncFormProps> = ({
           console.warn('[cloudSync] font sync failed', kind, e),
         );
       }
+      if (isSyncCategoryEnabled('stats')) {
+        await runSerializedStatsSync(() => syncStats(appService, provider, strategy)).catch((e) =>
+          console.warn('[cloudSync] stats sync failed', kind, e),
+        );
+      }
       const failure = formatSyncFailure(result, _);
       setLastError(kind, failure);
       if (!failure) {
@@ -183,6 +194,8 @@ const FileSyncForm: React.FC<FileSyncFormProps> = ({
           type: 'info',
           message: _('{{count}} book(s) synced', { count: result.booksSynced }),
         });
+      } else {
+        eventDispatcher.dispatch('toast', { type: 'error', message: failure });
       }
     } catch (e) {
       const message = e instanceof Error ? e.message : String(e);

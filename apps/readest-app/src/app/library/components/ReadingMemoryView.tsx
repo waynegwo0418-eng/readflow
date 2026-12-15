@@ -1,5 +1,5 @@
 import clsx from 'clsx';
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   MdCheck,
   MdClose,
@@ -39,6 +39,13 @@ export const ReadingMemoryView: React.FC<ReadingMemoryViewProps> = ({ memories, 
   const [bookFilter, setBookFilter] = useState('all');
   const [typeFilter, setTypeFilter] = useState<BookNoteType | 'all'>('all');
   const [copiedId, setCopiedId] = useState<string | null>(null);
+  const copyTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  useEffect(() => {
+    return () => {
+      if (copyTimerRef.current) clearTimeout(copyTimerRef.current);
+    };
+  }, []);
   const [spotlightItem, setSpotlightItem] = useState<ReadingMemoryItem | null>(() =>
     pickRandomMemory(memories),
   );
@@ -81,7 +88,11 @@ export const ReadingMemoryView: React.FC<ReadingMemoryViewProps> = ({ memories, 
     try {
       await navigator.clipboard?.writeText(parts.join('\n'));
       setCopiedId(item.id);
-      setTimeout(() => setCopiedId((prev) => (prev === item.id ? null : prev)), 1500);
+      if (copyTimerRef.current) clearTimeout(copyTimerRef.current);
+      copyTimerRef.current = setTimeout(
+        () => setCopiedId((prev) => (prev === item.id ? null : prev)),
+        1500,
+      );
     } catch {
       // ignore clipboard restrictions
     }

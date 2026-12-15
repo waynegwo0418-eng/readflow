@@ -51,7 +51,7 @@ export const SYNC_STATS_FILE = 'stats.json';
  */
 export const normalizeRoot = (rootPath: string | undefined): string => {
   if (!rootPath) return '/';
-  let p = rootPath.trim();
+  let p = rootPath.trim().replace(/\\/g, '/');
   if (!p.startsWith('/')) p = `/${p}`;
   if (p.length > 1) p = p.replace(/\/+$/, '');
   return p;

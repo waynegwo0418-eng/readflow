@@ -32,6 +32,9 @@
       "allow": [
         {
           "path": "$APPDATA/Readest/**/*"
+        },
+        {
+          "path": "$APPDATA/ReadFlow/**/*"
         }
       ],
       "deny": []
@@ -60,6 +63,12 @@
         },
         {
           "path": "**/Readest/**/*"
+        },
+        {
+          "path": "**/ReadFlow"
+        },
+        {
+          "path": "**/ReadFlow/**/*"
         },
         {
           "path": "**/com.github.johnfactotum.Foliate/**/*"

@@ -93,6 +93,34 @@ function cloneShallowElement(
   return el;
 }
 
+function sliceChildrenInto(
+  doc: Document,
+  parentNode: Element,
+  sliceStart: number,
+  sliceEnd: number,
+  seenIds: Set<string>,
+  splitSeen: WeakSet<Element>,
+  targetParent: Node,
+  includeTrailingEmpty = false,
+): void {
+  let cursor = 0;
+  for (const child of Array.from(parentNode.childNodes)) {
+    const childLen = nodeTextLength(child);
+    sliceNodeInto(
+      doc,
+      child,
+      cursor,
+      sliceStart,
+      sliceEnd,
+      seenIds,
+      splitSeen,
+      targetParent,
+      includeTrailingEmpty,
+    );
+    cursor += childLen;
+  }
+}
+
 function sliceNodeInto(
   doc: Document,
   node: Node,
@@ -102,6 +130,7 @@ function sliceNodeInto(
   seenIds: Set<string>,
   splitSeen: WeakSet<Element>,
   targetParent: Node,
+  includeTrailingEmpty = false,
 ): void {
   if (node.nodeType === Node.TEXT_NODE) {
     const data = node.textContent || '';
@@ -139,18 +168,36 @@ function sliceNodeInto(
     return;
   }
 
-  const totalLen = nodeTextLength(el);
-  if (totalLen === 0) {
-    // Preserve zero-width anchors/images cleanly in the containing slice
-    if (absStart >= sliceStart && absStart < sliceEnd) {
-      const isContinuation = splitSeen.has(el);
+  // Deep-clone inline <svg> so vector paths/glyphs are preserved intact
+  if (tag === 'svg') {
+    const inRange =
+      absStart >= sliceStart &&
+      (absStart < sliceEnd || (includeTrailingEmpty && absStart === sliceEnd));
+    if (inRange && !splitSeen.has(el)) {
       splitSeen.add(el);
-      targetParent.appendChild(cloneShallowElement(doc, el, seenIds, isContinuation));
+      targetParent.appendChild(doc.importNode(el, true));
     }
     return;
   }
 
-  if (sliceEnd <= absStart || sliceStart >= absStart + totalLen) {
+  const totalLen = nodeTextLength(el);
+  if (totalLen === 0) {
+    // Preserve zero-width anchors/images cleanly in the containing slice without duplicating
+    const inRange =
+      absStart >= sliceStart &&
+      (absStart < sliceEnd || (includeTrailingEmpty && absStart === sliceEnd));
+    if (inRange && !splitSeen.has(el)) {
+      splitSeen.add(el);
+      targetParent.appendChild(cloneShallowElement(doc, el, seenIds, false));
+    }
+    return;
+  }
+
+  if (
+    sliceEnd < absStart ||
+    (sliceEnd === absStart && !includeTrailingEmpty) ||
+    sliceStart >= absStart + totalLen
+  ) {
     return;
   }
 
@@ -159,7 +206,17 @@ function sliceNodeInto(
   let cursor = absStart;
   for (const child of Array.from(el.childNodes)) {
     const childLen = nodeTextLength(child);
-    sliceNodeInto(doc, child, cursor, sliceStart, sliceEnd, seenIds, splitSeen, wrapper);
+    sliceNodeInto(
+      doc,
+      child,
+      cursor,
+      sliceStart,
+      sliceEnd,
+      seenIds,
+      splitSeen,
+      wrapper,
+      includeTrailingEmpty,
+    );
     cursor += childLen;
   }
 
@@ -216,35 +273,51 @@ export function reflowChapterDocument(
     const ns = el.namespaceURI;
     const frag = doc.createDocumentFragment();
 
-    for (const sSpan of sentences) {
+    for (let sIdx = 0; sIdx < sentences.length; sIdx++) {
+      const sSpan = sentences[sIdx]!;
+      const isLastSentence = sIdx === sentences.length - 1;
       const sentEl = createSpan(doc, ns, 'rf-sent');
       sentEl.setAttribute('data-rf-sent-idx', String(sentIdx++));
 
       if (mode === 'sentence') {
+        const sentEnd = isLastSentence ? plainText.length : sSpan.end;
         if (snapshot && seenIds && splitSeen) {
-          sliceNodeInto(doc, snapshot, 0, sSpan.start, sSpan.end, seenIds, splitSeen, sentEl);
+          sliceChildrenInto(
+            doc,
+            snapshot,
+            sSpan.start,
+            sentEnd,
+            seenIds,
+            splitSeen,
+            sentEl,
+            isLastSentence,
+          );
         } else {
-          const textSlice = plainText.slice(sSpan.start, sSpan.end);
+          const textSlice = plainText.slice(sSpan.start, sentEnd);
           if (textSlice) sentEl.appendChild(doc.createTextNode(textSlice));
         }
       } else {
         const chunks = segmentSenseGroupsDP(sSpan.text, rhythm, scriptLang, viewportChars);
-        for (const chunk of chunks) {
+        for (let cIdx = 0; cIdx < chunks.length; cIdx++) {
+          const chunk = chunks[cIdx]!;
+          const isLastChunkInPara = isLastSentence && cIdx === chunks.length - 1;
+          const chunkStart = sSpan.start + chunk.start;
+          const chunkEnd = isLastChunkInPara ? plainText.length : sSpan.start + chunk.end;
           const chunkEl = createSpan(doc, ns, 'rf-chunk');
           chunkEl.setAttribute('data-rf-indent', String(chunk.indentLevel));
           if (snapshot && seenIds && splitSeen) {
-            sliceNodeInto(
+            sliceChildrenInto(
               doc,
               snapshot,
-              0,
-              sSpan.start + chunk.start,
-              sSpan.start + chunk.end,
+              chunkStart,
+              chunkEnd,
               seenIds,
               splitSeen,
               chunkEl,
+              isLastChunkInPara,
             );
           } else {
-            const chunkSlice = plainText.slice(sSpan.start + chunk.start, sSpan.start + chunk.end);
+            const chunkSlice = plainText.slice(chunkStart, chunkEnd);
             if (chunkSlice) chunkEl.appendChild(doc.createTextNode(chunkSlice));
           }
           if (chunkEl.childNodes.length > 0) {
@@ -319,15 +392,21 @@ export const senseGroupReflowTransformer: Transformer = {
       /\bxmlns\s*=\s*["']http:\/\/www\.w3\.org\/1999\/xhtml["']/i.test(ctx.content);
 
     const parser = new DOMParser();
+    let parsedAsHtml = !isXhtml;
     let doc = parser.parseFromString(ctx.content, isXhtml ? 'application/xhtml+xml' : 'text/html');
 
     if (doc.querySelector('parsererror')) {
+      parsedAsHtml = true;
       doc = parser.parseFromString(ctx.content, 'text/html');
     }
 
     const changed = reflowChapterDocument(doc, mode, rhythm, lang, viewportChars);
     if (changed === 0) {
       return ctx.content;
+    }
+
+    if (parsedAsHtml) {
+      return `<!DOCTYPE html>${doc.documentElement.outerHTML}`;
     }
 
     const serializer = new XMLSerializer();

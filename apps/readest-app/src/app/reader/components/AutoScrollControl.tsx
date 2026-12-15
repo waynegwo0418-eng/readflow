@@ -10,7 +10,7 @@ import { useResponsiveSize } from '@/hooks/useResponsiveSize';
 import { useTranslation } from '@/hooks/useTranslation';
 import { MAX_AUTO_SCROLL_SPEED, MIN_AUTO_SCROLL_SPEED } from '@/services/constants';
 
-const INITIAL_SHOW_DURATION = 2500;
+const INITIAL_SHOW_DURATION = 3000;
 const HIDE_DELAY = 2000;
 
 interface AutoScrollControlProps {
@@ -77,6 +77,7 @@ const AutoScrollControl: React.FC<AutoScrollControlProps> = ({
   const isHoveredRef = useRef(false);
   const pausedRef = useRef(paused);
   pausedRef.current = paused;
+  const prevSpeedRef = useRef(speed);
 
   const clearHideTimer = useCallback(() => {
     if (hideTimerRef.current) {
@@ -108,18 +109,13 @@ const AutoScrollControl: React.FC<AutoScrollControlProps> = ({
   }, [paused, startHideTimer, clearHideTimer]);
 
   useEffect(() => {
-    if (isMobile) return;
-    let lastMoveTime = 0;
-    const handleMouseMove = () => {
-      const now = Date.now();
-      if (now - lastMoveTime < 100) return;
-      lastMoveTime = now;
+    if (prevSpeedRef.current === speed) return;
+    prevSpeedRef.current = speed;
+    if (!isMobile && !pausedRef.current) {
       setIsBarVisible(true);
       startHideTimer();
-    };
-    window.addEventListener('mousemove', handleMouseMove, { passive: true });
-    return () => window.removeEventListener('mousemove', handleMouseMove);
-  }, [isMobile, startHideTimer]);
+    }
+  }, [speed, isMobile, startHideTimer]);
 
   const isVisible = isBarVisible && hoveredBookKey !== bookKey;
 
@@ -130,147 +126,155 @@ const AutoScrollControl: React.FC<AutoScrollControlProps> = ({
   );
 
   return (
-    <div
-      className={clsx(
-        // `absolute` so the pill centers on the book's grid cell rather than
-        // the viewport: with a pinned sidebar (or a split view) the reading
-        // column is off the window center and the pill must stay under the
-        // text it controls.
-        'absolute bottom-6 left-1/2 z-50 -translate-x-1/2',
-        isMobile
-          ? 'transition-[opacity,transform] duration-200 ease-out'
-          : 'transition-[opacity,filter,transform] duration-200 ease-out',
-        isVisible
-          ? isMobile
-            ? 'pointer-events-auto translate-y-0 scale-100 opacity-100'
-            : 'pointer-events-auto translate-y-0 scale-100 opacity-100 blur-0'
-          : isMobile
-            ? 'pointer-events-none translate-y-4 scale-95 opacity-0'
-            : 'pointer-events-none translate-y-4 scale-90 opacity-0 blur-xs',
+    <>
+      {!isMobile && !isVisible && hoveredBookKey !== bookKey && (
+        <div
+          aria-hidden='true'
+          className='pointer-events-auto absolute bottom-2 left-1/2 z-40 h-10 w-44 -translate-x-1/2'
+          onMouseEnter={() => {
+            setIsBarVisible(true);
+            startHideTimer();
+          }}
+        />
       )}
-      style={{
-        paddingBottom: appService?.hasSafeAreaInset ? `${gridInsets.bottom * 0.33}px` : 0,
-      }}
-      onPointerDown={
-        isMobile
-          ? () => {
-              if (!pausedRef.current) startHideTimer();
-            }
-          : undefined
-      }
-      onTouchStart={
-        isMobile
-          ? () => {
-              if (!pausedRef.current) startHideTimer();
-            }
-          : undefined
-      }
-      onMouseEnter={
-        isMobile
-          ? undefined
-          : () => {
-              isHoveredRef.current = true;
-              clearHideTimer();
-              setIsBarVisible(true);
-            }
-      }
-      onMouseLeave={
-        isMobile
-          ? undefined
-          : () => {
-              isHoveredRef.current = false;
-              startHideTimer();
-            }
-      }
-    >
       <div
-        data-autoscroll-pill='true'
         className={clsx(
-          'text-base-content flex items-center gap-1 rounded-full px-3 py-1.5',
-          isMobile ? 'not-eink:bg-base-300/95 eink-bordered' : 'not-eink:bg-base-300 eink-bordered',
-          'not-eink:border-base-content/10 not-eink:border',
-          'shadow-xs',
-          !isMobile && isVisible && 'backdrop-blur-md',
+          // `absolute` so the pill centers on the book's grid cell rather than
+          // the viewport: with a pinned sidebar (or a split view) the reading
+          // column is off the window center and the pill must stay under the
+          // text it controls.
+          'absolute bottom-6 left-1/2 z-50 max-w-[calc(100%-1rem)] -translate-x-1/2',
+          'transition-[opacity,transform] duration-200 ease-out',
+          isVisible
+            ? 'pointer-events-auto translate-y-0 scale-100 opacity-100'
+            : 'pointer-events-none translate-y-4 scale-95 opacity-0',
         )}
-      >
-        <button
-          onClick={() => onAdjustSpeed(-1)}
-          disabled={speed <= MIN_AUTO_SCROLL_SPEED}
-          className={clsx(buttonClass, speed <= MIN_AUTO_SCROLL_SPEED && 'opacity-30')}
-          title={_('Slower')}
-          aria-label={_('Slower')}
-        >
-          <MdRemove size={iconSize} />
-        </button>
-
-        <div className='flex min-w-[3.5rem] items-center justify-center'>
-          <span className='text-sm font-medium tabular-nums'>{speed}%</span>
-        </div>
-
-        <button
-          onClick={() => onAdjustSpeed(1)}
-          disabled={speed >= MAX_AUTO_SCROLL_SPEED}
-          className={clsx(buttonClass, speed >= MAX_AUTO_SCROLL_SPEED && 'opacity-30')}
-          title={_('Faster')}
-          aria-label={_('Faster')}
-        >
-          <MdAdd size={iconSize} />
-        </button>
-
-        <div className='bg-base-content/10 mx-1 h-4 w-px' />
-
-        <button
-          onClick={onTogglePause}
-          className={buttonClass}
-          title={paused ? _('Play') : _('Pause')}
-          aria-label={paused ? _('Play') : _('Pause')}
-        >
-          {paused ? <MdPlayArrow size={iconSize} /> : <MdPause size={iconSize} />}
-        </button>
-
-        {onCycleSleepTimer && (
-          <>
-            <div className='bg-base-content/10 mx-1 h-4 w-px' />
-            <button
-              onClick={onCycleSleepTimer}
-              className={clsx(
-                buttonClass,
-                'gap-1 px-2',
-                sleepTimerMinutes ? 'text-primary' : 'text-base-content/80',
-              )}
-              title={
-                sleepTimerMinutes
-                  ? _('Sleep timer: {{minutes}} min', { minutes: sleepTimerMinutes })
-                  : _('Sleep Timer')
+        style={{
+          paddingBottom: appService?.hasSafeAreaInset ? `${gridInsets.bottom * 0.33}px` : 0,
+        }}
+        onPointerDown={
+          isMobile
+            ? () => {
+                if (!pausedRef.current) startHideTimer();
               }
-              aria-label={_('Sleep Timer')}
-            >
-              <MdBedtime size={iconSize} />
-              {sleepDeadline !== null ? (
-                <SleepCountdown deadline={sleepDeadline} visible={isVisible} />
-              ) : (
-                remainingSleepSeconds !== null && (
-                  <span className='text-xs font-medium tabular-nums'>
-                    {formatCountdown(remainingSleepSeconds)}
-                  </span>
-                )
-              )}
-            </button>
-          </>
-        )}
-
-        <div className='bg-base-content/10 mx-1 h-4 w-px' />
-
-        <button
-          onClick={onStop}
-          className={buttonClass}
-          title={_('Exit Auto Scroll')}
-          aria-label={_('Exit Auto Scroll')}
+            : undefined
+        }
+        onTouchStart={
+          isMobile
+            ? () => {
+                if (!pausedRef.current) startHideTimer();
+              }
+            : undefined
+        }
+        onMouseEnter={
+          isMobile
+            ? undefined
+            : () => {
+                isHoveredRef.current = true;
+                clearHideTimer();
+                setIsBarVisible(true);
+              }
+        }
+        onMouseLeave={
+          isMobile
+            ? undefined
+            : () => {
+                isHoveredRef.current = false;
+                startHideTimer();
+              }
+        }
+      >
+        <div
+          data-autoscroll-pill='true'
+          className={clsx(
+            'text-base-content flex items-center gap-1 rounded-full px-3 py-1.5',
+            isMobile
+              ? 'not-eink:bg-base-300/95 eink-bordered'
+              : 'not-eink:bg-base-300 eink-bordered',
+            'not-eink:border-base-content/10 not-eink:border',
+            'shadow-xs',
+            !isMobile && isVisible && 'backdrop-blur-md',
+          )}
         >
-          <MdClose size={iconSize} />
-        </button>
+          <button
+            onClick={() => onAdjustSpeed(-1)}
+            disabled={speed <= MIN_AUTO_SCROLL_SPEED}
+            className={clsx(buttonClass, speed <= MIN_AUTO_SCROLL_SPEED && 'opacity-30')}
+            title={_('Slower')}
+            aria-label={_('Slower')}
+          >
+            <MdRemove size={iconSize} />
+          </button>
+
+          <div className='flex min-w-[3.5rem] items-center justify-center'>
+            <span className='text-sm font-medium tabular-nums'>{speed}%</span>
+          </div>
+
+          <button
+            onClick={() => onAdjustSpeed(1)}
+            disabled={speed >= MAX_AUTO_SCROLL_SPEED}
+            className={clsx(buttonClass, speed >= MAX_AUTO_SCROLL_SPEED && 'opacity-30')}
+            title={_('Faster')}
+            aria-label={_('Faster')}
+          >
+            <MdAdd size={iconSize} />
+          </button>
+
+          <div className='bg-base-content/10 mx-1 h-4 w-px' />
+
+          <button
+            onClick={onTogglePause}
+            className={buttonClass}
+            title={paused ? _('Play') : _('Pause')}
+            aria-label={paused ? _('Play') : _('Pause')}
+          >
+            {paused ? <MdPlayArrow size={iconSize} /> : <MdPause size={iconSize} />}
+          </button>
+
+          {onCycleSleepTimer && (
+            <>
+              <div className='bg-base-content/10 mx-1 h-4 w-px' />
+              <button
+                onClick={onCycleSleepTimer}
+                className={clsx(
+                  buttonClass,
+                  'gap-1 px-2',
+                  sleepTimerMinutes ? 'text-primary' : 'text-base-content/80',
+                )}
+                title={
+                  sleepTimerMinutes
+                    ? _('Sleep timer: {{minutes}} min', { minutes: sleepTimerMinutes })
+                    : _('Sleep Timer')
+                }
+                aria-label={_('Sleep Timer')}
+              >
+                <MdBedtime size={iconSize} />
+                {sleepDeadline !== null ? (
+                  <SleepCountdown deadline={sleepDeadline} visible={isVisible} />
+                ) : (
+                  remainingSleepSeconds !== null && (
+                    <span className='text-xs font-medium tabular-nums'>
+                      {formatCountdown(remainingSleepSeconds)}
+                    </span>
+                  )
+                )}
+              </button>
+            </>
+          )}
+
+          <div className='bg-base-content/10 mx-1 h-4 w-px' />
+
+          <button
+            onClick={onStop}
+            className={buttonClass}
+            title={_('Exit Auto Scroll')}
+            aria-label={_('Exit Auto Scroll')}
+          >
+            <MdClose size={iconSize} />
+          </button>
+        </div>
       </div>
-    </div>
+    </>
   );
 };
 

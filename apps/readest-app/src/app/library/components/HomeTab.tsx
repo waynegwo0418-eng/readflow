@@ -2,6 +2,7 @@ import clsx from 'clsx';
 import React, { useMemo, useRef, useState } from 'react';
 import {
   MdAutoStories,
+  MdChevronLeft,
   MdChevronRight,
   MdCloudSync,
   MdFlag,
@@ -34,7 +35,7 @@ import {
   computePullToResumeProgress,
   shouldOpenRecentBookOnRelease,
 } from '../utils/homePullToResume';
-import { getProgressPercentage } from '../utils/libraryUtils';
+import { getProgressPercentage, resolveBookReadingStatus } from '../utils/libraryUtils';
 import ReadingGoalSheet from './ReadingGoalSheet';
 
 interface HomeTabProps {
@@ -94,10 +95,12 @@ export const HomeTab: React.FC<HomeTabProps> = ({
 
   // Pull-to-resume gesture state
   const scrollContainerRef = useRef<HTMLDivElement>(null);
+  const recentStripRef = useRef<HTMLDivElement>(null);
   const titlebarRef = useRef<HTMLDivElement>(null);
   const { isTrafficLightVisible } = useTrafficLight(titlebarRef);
   const windowButtonVisible = appService?.hasWindowBar && !isTrafficLightVisible;
-  const touchStartYRef = useRef<number | null>(null);
+  const touchStartRef = useRef<{ x: number; y: number } | null>(null);
+  const pullAxisRef = useRef<'none' | 'x' | 'y'>('none');
   const [pullOffsetPx, setPullOffsetPx] = useState(0);
 
   const activeBooks = useMemo(() => books.filter((b) => !b.deletedAt), [books]);
@@ -108,7 +111,7 @@ export const HomeTab: React.FC<HomeTabProps> = ({
   const lastReadBook = booksByLastRead[0] ?? null;
   const recentBooks = useMemo(() => booksByLastRead.slice(1, 13), [booksByLastRead]);
   const finishedBooks = useMemo(
-    () => booksByLastRead.filter((b) => b.readingStatus === 'finished').slice(0, 6),
+    () => booksByLastRead.filter((b) => resolveBookReadingStatus(b) === 'finished').slice(0, 6),
     [booksByLastRead],
   );
 
@@ -154,22 +157,35 @@ export const HomeTab: React.FC<HomeTabProps> = ({
   const handleTouchStart = (e: React.TouchEvent<HTMLDivElement>) => {
     if (!canPullToResume || e.touches.length !== 1) return;
     const scroller = scrollContainerRef.current;
+    pullAxisRef.current = 'none';
     if (scroller && scroller.scrollTop <= 1) {
-      touchStartYRef.current = e.touches[0]!.clientY;
+      touchStartRef.current = { x: e.touches[0]!.clientX, y: e.touches[0]!.clientY };
     } else {
-      touchStartYRef.current = null;
+      touchStartRef.current = null;
     }
   };
 
   const handleTouchMove = (e: React.TouchEvent<HTMLDivElement>) => {
-    if (touchStartYRef.current === null || e.touches.length !== 1) return;
+    if (touchStartRef.current === null || e.touches.length !== 1) return;
     const scroller = scrollContainerRef.current;
     if (scroller && scroller.scrollTop > 1) {
-      touchStartYRef.current = null;
+      touchStartRef.current = null;
       if (pullOffsetPx !== 0) setPullOffsetPx(0);
       return;
     }
-    const deltaY = e.touches[0]!.clientY - touchStartYRef.current;
+    const deltaX = e.touches[0]!.clientX - touchStartRef.current.x;
+    const deltaY = e.touches[0]!.clientY - touchStartRef.current.y;
+    if (pullAxisRef.current === 'none') {
+      if (Math.abs(deltaX) < 6 && Math.abs(deltaY) < 6) return;
+      if (Math.abs(deltaY) > Math.abs(deltaX) * 1.5 && deltaY > 0) {
+        pullAxisRef.current = 'y';
+      } else {
+        pullAxisRef.current = 'x';
+        touchStartRef.current = null;
+        if (pullOffsetPx !== 0) setPullOffsetPx(0);
+        return;
+      }
+    }
     if (deltaY > 4) {
       setPullOffsetPx(applyPullToResumeDamping(deltaY));
     } else if (pullOffsetPx !== 0) {
@@ -178,9 +194,10 @@ export const HomeTab: React.FC<HomeTabProps> = ({
   };
 
   const handleTouchEnd = () => {
-    if (touchStartYRef.current === null) return;
+    if (touchStartRef.current === null) return;
     const released = pullOffsetPx;
-    touchStartYRef.current = null;
+    touchStartRef.current = null;
+    pullAxisRef.current = 'none';
     setPullOffsetPx(0);
     if (shouldOpenRecentBookOnRelease(released, PULL_TO_RESUME_THRESHOLD_PX) && lastReadBook) {
       onOpenBook(lastReadBook);
@@ -195,7 +212,7 @@ export const HomeTab: React.FC<HomeTabProps> = ({
         <div
           ref={titlebarRef}
           className={clsx(
-            'titlebar z-20 flex h-10 w-full shrink-0 items-center justify-end pe-3 ps-4',
+            'titlebar z-20 flex h-10 w-full shrink-0 items-center justify-end pe-3 ps-4 sm:h-[44px] sm:pe-4',
             isTrafficLightVisible && 'pl-16!',
           )}
         >
@@ -214,10 +231,14 @@ export const HomeTab: React.FC<HomeTabProps> = ({
         onTouchMove={handleTouchMove}
         onTouchEnd={handleTouchEnd}
         onTouchCancel={() => {
-          touchStartYRef.current = null;
+          touchStartRef.current = null;
+          pullAxisRef.current = 'none';
           setPullOffsetPx(0);
         }}
-        className='relative min-h-0 flex-1 overflow-y-auto overscroll-y-contain'
+        className={clsx(
+          'relative min-h-0 flex-1 overflow-y-auto',
+          pullOffsetPx > 0 ? 'overscroll-y-none' : 'overscroll-y-contain',
+        )}
         style={{ paddingTop: appService?.hasWindowBar ? '0px' : topSafePadding }}
       >
         {/* Pull-to-resume floating hint */}
@@ -249,8 +270,9 @@ export const HomeTab: React.FC<HomeTabProps> = ({
         )}
 
         <div
-          className='mx-auto flex w-full max-w-5xl flex-col gap-5 px-4 pt-3 pb-28 sm:px-6'
+          className='mx-auto flex w-full max-w-5xl flex-col gap-5 px-4 pt-3 sm:px-6'
           style={{
+            paddingBottom: `calc(${appService?.hasSafeAreaInset ? (insets?.bottom ?? 0) : 0}px + var(--now-playing-inset, 0px) + 6.5rem)`,
             transform:
               pullOffsetPx > 0 ? `translate3d(0, ${pullOffsetPx.toFixed(1)}px, 0)` : undefined,
             transition:
@@ -649,44 +671,73 @@ export const HomeTab: React.FC<HomeTabProps> = ({
                   <MdChevronRight className='h-4 w-4' />
                 </button>
               </div>
-              <div className='no-scrollbar flex snap-x gap-3 overflow-x-auto pb-1'>
-                {recentBooks.map((book) => {
-                  const progress = getProgressPercentage(book) ?? 0;
-                  return (
+              <div className='group/recent relative'>
+                {recentBooks.length > 3 && (
+                  <>
                     <button
-                      key={book.hash}
                       type='button'
-                      onClick={() => onOpenBook(book)}
-                      className='flex w-24 shrink-0 snap-start flex-col text-left sm:w-28'
+                      aria-label={_('Previous')}
+                      onClick={() =>
+                        recentStripRef.current?.scrollBy({ left: -280, behavior: 'smooth' })
+                      }
+                      className='bg-base-100/90 border-base-content/15 text-base-content/75 hover:bg-base-100 hover:text-base-content pointer-events-none absolute start-1 top-[38%] z-10 hidden h-8 w-8 -translate-y-1/2 items-center justify-center rounded-full border opacity-0 shadow-md transition-opacity group-hover/recent:pointer-events-auto group-hover/recent:opacity-100 sm:flex'
                     >
-                      <div className='aspect-28/41 w-full overflow-hidden rounded-lg shadow-sm'>
-                        <BookCover
-                          mode='grid'
-                          book={book}
-                          coverFit='crop'
-                          imageClassName='rounded-lg'
-                        />
-                      </div>
-                      <span
-                        className='text-base-content mt-1.5 line-clamp-1 text-xs font-semibold'
-                        dir='auto'
+                      <MdChevronLeft className='h-5 w-5' />
+                    </button>
+                    <button
+                      type='button'
+                      aria-label={_('Next')}
+                      onClick={() =>
+                        recentStripRef.current?.scrollBy({ left: 280, behavior: 'smooth' })
+                      }
+                      className='bg-base-100/90 border-base-content/15 text-base-content/75 hover:bg-base-100 hover:text-base-content pointer-events-none absolute end-1 top-[38%] z-10 hidden h-8 w-8 -translate-y-1/2 items-center justify-center rounded-full border opacity-0 shadow-md transition-opacity group-hover/recent:pointer-events-auto group-hover/recent:opacity-100 sm:flex'
+                    >
+                      <MdChevronRight className='h-5 w-5' />
+                    </button>
+                  </>
+                )}
+                <div
+                  ref={recentStripRef}
+                  className='no-scrollbar flex snap-x gap-3 overflow-x-auto pb-1'
+                >
+                  {recentBooks.map((book) => {
+                    const progress = getProgressPercentage(book) ?? 0;
+                    return (
+                      <button
+                        key={book.hash}
+                        type='button'
+                        onClick={() => onOpenBook(book)}
+                        className='flex w-24 shrink-0 snap-start flex-col text-left sm:w-28'
                       >
-                        {book.title}
-                      </span>
-                      <div className='mt-1 flex items-center gap-1.5'>
-                        <div className='bg-base-content/12 h-1 flex-1 overflow-hidden rounded-full'>
-                          <div
-                            className='bg-primary h-full rounded-full'
-                            style={{ width: `${Math.min(100, Math.max(0, progress))}%` }}
+                        <div className='aspect-28/41 w-full overflow-hidden rounded-lg shadow-sm'>
+                          <BookCover
+                            mode='grid'
+                            book={book}
+                            coverFit='crop'
+                            imageClassName='rounded-lg'
                           />
                         </div>
-                        <span className='text-base-content/55 text-[10px] tabular-nums'>
-                          {progress}%
+                        <span
+                          className='text-base-content mt-1.5 line-clamp-1 text-xs font-semibold'
+                          dir='auto'
+                        >
+                          {book.title}
                         </span>
-                      </div>
-                    </button>
-                  );
-                })}
+                        <div className='mt-1 flex items-center gap-1.5'>
+                          <div className='bg-base-content/12 h-1 flex-1 overflow-hidden rounded-full'>
+                            <div
+                              className='bg-primary h-full rounded-full'
+                              style={{ width: `${Math.min(100, Math.max(0, progress))}%` }}
+                            />
+                          </div>
+                          <span className='text-base-content/55 text-[10px] tabular-nums'>
+                            {progress}%
+                          </span>
+                        </div>
+                      </button>
+                    );
+                  })}
+                </div>
               </div>
             </section>
           )}
@@ -733,18 +784,18 @@ export const HomeTab: React.FC<HomeTabProps> = ({
             </section>
           )}
         </div>
-
-        <ReadingGoalSheet
-          isOpen={goalSheetOpen}
-          currentGoalMinutes={goalMinutes}
-          onClose={() => setGoalSheetOpen(false)}
-          onSave={async (nextMinutes) => {
-            await saveSysSettings(envConfig, 'dailyReadingGoalMinutes', nextMinutes);
-          }}
-        />
       </div>
+
+      <ReadingGoalSheet
+        isOpen={goalSheetOpen}
+        currentGoalMinutes={goalMinutes}
+        onClose={() => setGoalSheetOpen(false)}
+        onSave={async (nextMinutes) => {
+          await saveSysSettings(envConfig, 'dailyReadingGoalMinutes', nextMinutes);
+        }}
+      />
     </div>
   );
 };
 
-export default HomeTab;
+export default React.memo(HomeTab);

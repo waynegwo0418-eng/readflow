@@ -1,10 +1,10 @@
 import clsx from 'clsx';
-import React, { useMemo, useRef, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { MdCheckCircle, MdCheckCircleOutline, MdFolder, MdRotateRight } from 'react-icons/md';
 import type { Book, BooksGroup } from '@/types/book';
 import { useTranslation } from '@/hooks/useTranslation';
 import { useSettingsStore } from '@/store/settingsStore';
-import { getProgressPercentage } from '../utils/libraryUtils';
+import { getProgressPercentage, resolveBookReadingStatus } from '../utils/libraryUtils';
 import {
   SPINE_FLAT_GAP_PX,
   SPINE_GAP_PX,
@@ -50,7 +50,6 @@ export const BookshelfSpine: React.FC<BookshelfSpineProps> = ({
   const [poseOverrides, setPoseOverrides] = useState<Record<string, SpinePose>>(() =>
     loadSpinePoseOverrides(),
   );
-  const [poseMenuId, setPoseMenuId] = useState<string | null>(null);
   const longPressRef = useRef<{
     timer: number | null;
     x: number;
@@ -65,7 +64,43 @@ export const BookshelfSpine: React.FC<BookshelfSpineProps> = ({
     }
   };
 
-  const shelfWidth = Math.max(240, (width || 360) - 32);
+  const [poseMenu, setPoseMenu] = useState<{
+    placed: PlacedSpineItem;
+    item: Book;
+    x: number;
+    y: number;
+  } | null>(null);
+
+  useEffect(() => clearLongPress, []);
+
+  useEffect(() => {
+    if (!poseMenu) return;
+    const closeMenu = () => {
+      setPoseMenu(null);
+    };
+    const onPointerDown = (e: PointerEvent) => {
+      if (e.target instanceof Element && e.target.closest('[data-spine-pose-menu="true"]')) {
+        return;
+      }
+      closeMenu();
+    };
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        e.preventDefault();
+        closeMenu();
+      }
+    };
+    window.addEventListener('pointerdown', onPointerDown, true);
+    window.addEventListener('keydown', onKeyDown);
+    window.addEventListener('scroll', closeMenu, true);
+    return () => {
+      window.removeEventListener('pointerdown', onPointerDown, true);
+      window.removeEventListener('keydown', onKeyDown);
+      window.removeEventListener('scroll', closeMenu, true);
+    };
+  }, [poseMenu]);
+
+  const shelfWidth = Math.max(240, (width || 360) - ((width || 360) >= 640 ? 48 : 32));
   const ROW_HEIGHT = 196;
 
   const itemMap = useMemo(() => new Map(items.map((item) => [getItemId(item), item])), [items]);
@@ -99,9 +134,10 @@ export const BookshelfSpine: React.FC<BookshelfSpineProps> = ({
     }
   };
 
-  const handleCyclePose = (placed: PlacedSpineItem) => {
+  const handleCyclePose = (placed: PlacedSpineItem, isLeadingInRow = false) => {
     if (placed.isFolder) return;
-    const updated = saveSpinePoseOverride(placed.id, nextPose(placed.pose));
+    const next = isLeadingInRow && placed.pose === 'upright' ? 'flat' : nextPose(placed.pose);
+    const updated = saveSpinePoseOverride(placed.id, next);
     setPoseOverrides(updated);
   };
 
@@ -111,7 +147,9 @@ export const BookshelfSpine: React.FC<BookshelfSpineProps> = ({
     <div
       data-testid='bookshelf-spine'
       className='flex flex-col gap-6 px-4 py-3 sm:px-6'
-      onClick={() => setPoseMenuId(null)}
+      onClick={() => {
+        setPoseMenu(null);
+      }}
     >
       {rows.map((row) => (
         <div key={row.rowIndex} className='flex flex-col'>
@@ -126,7 +164,7 @@ export const BookshelfSpine: React.FC<BookshelfSpineProps> = ({
               const isBook = 'hash' in item;
               const selected = isBook
                 ? !!selectedBookSet?.has(item.hash)
-                : !!selectedBookSet?.has(item.id);
+                : item.books.length > 0 && item.books.every((b) => selectedBookSet?.has(b.hash));
               const progress = (isBook ? getProgressPercentage(item) : 0) ?? 0;
               const isFlat = placed.pose === 'flat';
               const isLeaning = placed.pose === 'leaning';
@@ -152,12 +190,19 @@ export const BookshelfSpine: React.FC<BookshelfSpineProps> = ({
                       clearLongPress();
                       longPressRef.current.fired = false;
                       if (!isBook || e.pointerType === 'mouse') return;
+                      const btn = e.currentTarget;
                       longPressRef.current.x = e.clientX;
                       longPressRef.current.y = e.clientY;
                       longPressRef.current.timer = window.setTimeout(() => {
                         longPressRef.current.timer = null;
                         longPressRef.current.fired = true;
-                        setPoseMenuId(placed.id);
+                        const rect = btn.getBoundingClientRect();
+                        setPoseMenu({
+                          placed,
+                          item,
+                          x: rect.left + rect.width / 2,
+                          y: rect.top,
+                        });
                       }, 450);
                     }}
                     onPointerMove={(e) => {
@@ -181,7 +226,11 @@ export const BookshelfSpine: React.FC<BookshelfSpineProps> = ({
                       e.preventDefault();
                       e.stopPropagation();
                       if (isBook) {
-                        setPoseMenuId((prev) => (prev === placed.id ? null : placed.id));
+                        setPoseMenu((prev) =>
+                          prev?.placed.id === placed.id
+                            ? null
+                            : { placed, item, x: e.clientX, y: e.clientY },
+                        );
                       }
                     }}
                     title={
@@ -246,7 +295,7 @@ export const BookshelfSpine: React.FC<BookshelfSpineProps> = ({
                             className='h-1.5 w-1.5 shrink-0 rounded-full'
                             style={{
                               backgroundColor:
-                                item.readingStatus === 'finished'
+                                resolveBookReadingStatus(item) === 'finished'
                                   ? '#22c55e'
                                   : progress > 0
                                     ? placed.palette.accent
@@ -271,45 +320,6 @@ export const BookshelfSpine: React.FC<BookshelfSpineProps> = ({
                       </span>
                     )}
                   </button>
-
-                  {/* Quick pose switcher popover */}
-                  {poseMenuId === placed.id && isBook && (
-                    <div
-                      onClick={(e) => e.stopPropagation()}
-                      className='bg-base-100 border-base-content/15 absolute bottom-full left-1/2 z-20 mb-2 flex -translate-x-1/2 items-center gap-1 rounded-full border px-2 py-1 shadow-lg whitespace-nowrap'
-                    >
-                      <button
-                        type='button'
-                        onClick={() => {
-                          handleCyclePose(placed);
-                          setPoseMenuId(null);
-                        }}
-                        className='btn btn-ghost btn-xs gap-1 rounded-full'
-                      >
-                        <MdRotateRight className='h-3.5 w-3.5' />
-                        <span>
-                          {_('Spine Pose')}:{' '}
-                          {placed.pose === 'upright'
-                            ? _('Upright')
-                            : placed.pose === 'leaning'
-                              ? _('Leaning')
-                              : _('Flat')}
-                        </span>
-                      </button>
-                      {onShowDetails && (
-                        <button
-                          type='button'
-                          onClick={() => {
-                            setPoseMenuId(null);
-                            onShowDetails(item);
-                          }}
-                          className='btn btn-ghost btn-xs rounded-full'
-                        >
-                          {_('Info')}
-                        </button>
-                      )}
-                    </div>
-                  )}
                 </div>
               );
             })}
@@ -322,11 +332,60 @@ export const BookshelfSpine: React.FC<BookshelfSpineProps> = ({
               'h-2.5 w-full rounded-b-sm',
               isEink
                 ? 'border-base-content bg-base-100 border-t-2'
-                : 'bg-gradient-to-b from-amber-900/25 via-amber-900/35 to-amber-950/45 shadow-md dark:from-stone-700/80 dark:via-stone-800/90 dark:to-stone-900',
+                : 'bg-gradient-to-b from-amber-900/25 via-amber-900/35 to-amber-950/45 shadow-md theme-dark:from-stone-700/80 theme-dark:via-stone-800/90 theme-dark:to-stone-900',
             )}
           />
         </div>
       ))}
+
+      {poseMenu && (
+        <div
+          data-spine-pose-menu='true'
+          onClick={(e) => e.stopPropagation()}
+          style={{
+            left: `${Math.min(
+              (typeof window !== 'undefined' ? window.innerWidth : 400) - 110,
+              Math.max(110, poseMenu.x),
+            )}px`,
+            top: `${Math.max(12, poseMenu.y - 44)}px`,
+          }}
+          className='bg-base-100 border-base-content/15 fixed z-50 flex -translate-x-1/2 items-center gap-1 rounded-full border px-2 py-1 shadow-lg whitespace-nowrap'
+        >
+          <button
+            type='button'
+            onClick={() => {
+              const row = rows.find((r) => r.items.some((p) => p.id === poseMenu.placed.id));
+              const isLeading = row ? row.items[0]?.id === poseMenu.placed.id : false;
+              handleCyclePose(poseMenu.placed, isLeading);
+              setPoseMenu(null);
+            }}
+            className='btn btn-ghost btn-xs gap-1 rounded-full'
+          >
+            <MdRotateRight className='h-3.5 w-3.5' />
+            <span>
+              {_('Spine Pose')}:{' '}
+              {poseMenu.placed.pose === 'upright'
+                ? _('Upright')
+                : poseMenu.placed.pose === 'leaning'
+                  ? _('Leaning')
+                  : _('Flat')}
+            </span>
+          </button>
+          {onShowDetails && (
+            <button
+              type='button'
+              onClick={() => {
+                const targetBook = poseMenu.item;
+                setPoseMenu(null);
+                onShowDetails(targetBook);
+              }}
+              className='btn btn-ghost btn-xs rounded-full'
+            >
+              {_('Info')}
+            </button>
+          )}
+        </div>
+      )}
     </div>
   );
 };

@@ -58,12 +58,13 @@ const parseCLIOpenWithFiles = async () => {
  * string instead of throwing out of the whole open-with flow.
  */
 export const decodeFileUrlPath = (url: string): string => {
-  const path = url.startsWith('file://') ? url.slice('file://'.length) : url;
+  let path = url.startsWith('file://') ? url.slice('file://'.length) : url;
   try {
-    return decodeURIComponent(path);
+    path = decodeURIComponent(path);
   } catch {
-    return path;
+    // keep raw path on malformed percent encoding
   }
+  return path.replace(/^\/([A-Za-z]:[\\/])/, '$1');
 };
 
 const parseIntentOpenWithFiles = async (appService: AppService | null) => {

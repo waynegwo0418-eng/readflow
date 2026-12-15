@@ -13,6 +13,7 @@ import { FaHeadphones } from 'react-icons/fa6';
 import { IoIosBuild } from 'react-icons/io';
 import { AnnotationToolType } from '@/types/annotator';
 import { isSystemDictionarySupported } from '@/services/dictionaries/systemDictionary';
+import { useSettingsStore } from '@/store/settingsStore';
 import { stubTranslation as _ } from '@/utils/misc';
 
 type AnnotationToolButton = {
@@ -150,8 +151,13 @@ export const annotationToolQuickActions = annotationToolButtons.filter(
   (button) => button.quickAction,
 );
 
-// The quick actions to offer here: System Dictionary needs the OS's (#8016).
-export const getOfferedQuickActions = () =>
-  annotationToolQuickActions.filter(
-    (button) => button.type !== 'systemdictionary' || isSystemDictionarySupported(),
+// The quick actions to offer here: System Dictionary needs the OS's (#8016),
+// and Speak only appears when Read-Aloud (TTS) is enabled in Behavior settings.
+export const getOfferedQuickActions = () => {
+  const showTTSButton = !!useSettingsStore.getState().settings?.showTTSButton;
+  return annotationToolQuickActions.filter(
+    (button) =>
+      (button.type !== 'systemdictionary' || isSystemDictionarySupported()) &&
+      (button.type !== 'tts' || showTTSButton),
   );
+};

@@ -109,6 +109,10 @@ const HeaderBar: React.FC<HeaderBarProps> = ({
   const [isDropdownOpen, setIsDropdownOpen] = useState(false);
   const [isMetaHashDialogOpen, setIsMetaHashDialogOpen] = useState(false);
   const [headerWidth, setHeaderWidth] = useState(0);
+  const [isNarrowViewport, setIsNarrowViewport] = useState(
+    () => typeof window !== 'undefined' && window.innerWidth < 640,
+  );
+  const suppressHoverUntilRef = useRef(0);
   const view = getView(bookKey);
   const iconSize18 = useResponsiveSize(18);
 
@@ -148,7 +152,10 @@ const HeaderBar: React.FC<HeaderBarProps> = ({
 
   const handleToggleAutoScroll = () => {
     if (bookData?.isFixedLayout && !isScrolledMode) return;
-    if (!autoScrollEnabled) setHoveredBookKey(null);
+    if (!autoScrollEnabled) {
+      suppressHoverUntilRef.current = Date.now() + 450;
+      setHoveredBookKey(null);
+    }
     eventDispatcher.dispatch('autoscroll-toggle', { bookKey });
   };
 
@@ -181,6 +188,15 @@ const HeaderBar: React.FC<HeaderBarProps> = ({
   }, [appService, hoveredBookKey]);
 
   useEffect(() => {
+    if (typeof window === 'undefined' || !window.matchMedia) return;
+    const mql = window.matchMedia('(max-width: 639px)');
+    const sync = () => setIsNarrowViewport(mql.matches);
+    sync();
+    mql.addEventListener?.('change', sync);
+    return () => mql.removeEventListener?.('change', sync);
+  }, []);
+
+  useEffect(() => {
     const header = headerRef.current;
     if (!header) return;
     const observer = new ResizeObserver(([entry]) => {
@@ -203,9 +219,9 @@ const HeaderBar: React.FC<HeaderBarProps> = ({
   }, []);
 
   const isHeaderCompact = headerWidth > 0 && headerWidth < 350;
-  const insets = window.innerWidth < 640 ? screenInsets : gridInsets;
+  const insets = isNarrowViewport ? screenInsets : gridInsets;
   const isHeaderVisible = hoveredBookKey === bookKey || isDropdownOpen;
-  const isMobile = appService?.isMobile || window.innerWidth < 640;
+  const isMobile = appService?.isMobile || isNarrowViewport;
   const forceMobileLayout = isForcedMobileLayout(appService?.isMobile, isIPhoneDuo);
   const triggerHeight = viewSettings ? getHeaderTriggerHeight(gridInsets.top, viewSettings) : 0;
 
@@ -224,7 +240,7 @@ const HeaderBar: React.FC<HeaderBarProps> = ({
         // that take input restore pointer-events themselves.
         'pointer-events-none left-0 top-0 w-full',
         isHeaderVisible && 'bg-base-100',
-        window.innerWidth < 640 ? 'fixed z-20' : 'absolute',
+        isNarrowViewport ? 'fixed z-20' : 'absolute',
       )}
       style={{
         paddingTop: appService?.hasSafeAreaInset ? `${insets.top}px` : '0px',
@@ -249,7 +265,11 @@ const HeaderBar: React.FC<HeaderBarProps> = ({
         )}
         style={{ height: `${triggerHeight}px` }}
         onClick={() => setHoveredBookKey(bookKey)}
-        onMouseEnter={() => !appService?.isMobile && setHoveredBookKey(bookKey)}
+        onMouseEnter={() => {
+          if (!appService?.isMobile && Date.now() >= suppressHoverUntilRef.current) {
+            setHoveredBookKey(bookKey);
+          }
+        }}
         onTouchStart={() => !appService?.isMobile && setHoveredBookKey(bookKey)}
         // A pointer that crosses the strip straight into the book never enters
         // the header, so the header's own mouseleave never comes (#6999).

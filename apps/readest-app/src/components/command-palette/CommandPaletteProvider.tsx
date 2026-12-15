@@ -59,6 +59,7 @@ export const CommandPaletteProvider: React.FC<CommandPaletteProviderProps> = ({ 
 
   const [isOpen, setIsOpen] = useState(false);
   const [query, setQuery] = useState('');
+  const [recentTick, setRecentTick] = useState(0);
 
   const isDesktop = isTauriAppPlatform() && !appService?.isMobile;
 
@@ -121,7 +122,7 @@ export const CommandPaletteProvider: React.FC<CommandPaletteProviderProps> = ({ 
         toggleOpenLastBooks,
         showAbout,
         isDesktop,
-      }),
+      }).filter((item) => settings.showTTSButton || !item.id.startsWith('settings.tts.')),
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [
       _,
@@ -134,6 +135,7 @@ export const CommandPaletteProvider: React.FC<CommandPaletteProviderProps> = ({ 
       toggleOpenLastBooks,
       showAbout,
       isDesktop,
+      settings.showTTSButton,
     ],
   );
 
@@ -142,7 +144,11 @@ export const CommandPaletteProvider: React.FC<CommandPaletteProviderProps> = ({ 
   const groupedResults = useMemo(() => groupResultsByCategory(results), [results]);
 
   // recent items
-  const recentItems = useMemo(() => getRecentCommands(commandItems, 5), [commandItems]);
+  const recentItems = useMemo(
+    () => getRecentCommands(commandItems, 5),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [commandItems, recentTick],
+  );
 
   // palette controls
   const open = useCallback(() => {
@@ -167,6 +173,7 @@ export const CommandPaletteProvider: React.FC<CommandPaletteProviderProps> = ({ 
   const executeCommand = useCallback(
     (item: CommandItem) => {
       trackCommandUsage(item.id);
+      setRecentTick((t) => t + 1);
       close();
       // slight delay to allow modal to close before action
       requestAnimationFrame(() => {

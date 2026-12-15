@@ -7,7 +7,7 @@
 /// **Important**: Thumbnails and previews are only shown when Readest.exe is the default
 /// application for the file type.
 ///
-/// ## CLSID: {A1B2C3D4-E5F6-7890-ABCD-EF1234567890}
+/// ## CLSID: {F4A7C2E1-8B3D-4E91-9A2C-6D8E4F1B3A70}
 use std::cell::UnsafeCell;
 use std::ffi::c_void;
 use std::path::PathBuf;
@@ -28,7 +28,8 @@ use windows::Win32::System::Ole::{
 };
 use windows::Win32::System::Registry::{
     RegCloseKey, RegCreateKeyExW, RegDeleteKeyValueW, RegDeleteTreeW, RegGetValueW, RegSetValueExW,
-    HKEY, HKEY_CLASSES_ROOT, HKEY_LOCAL_MACHINE, KEY_WRITE, REG_OPTION_NON_VOLATILE, REG_SZ,
+    HKEY, HKEY_CLASSES_ROOT, HKEY_CURRENT_USER, HKEY_LOCAL_MACHINE, KEY_WRITE,
+    REG_OPTION_NON_VOLATILE, REG_SZ,
     RRF_RT_REG_SZ,
 };
 use windows::Win32::UI::Input::KeyboardAndMouse::{GetFocus, SetFocus};
@@ -51,8 +52,8 @@ use crate::preview::{create_preview_window, destroy_preview_window};
 // CLSID for Readest Thumbnail Provider
 // ─────────────────────────────────────────────────────────────────────────────
 
-/// CLSID: {A1B2C3D4-E5F6-7890-ABCD-EF1234567890}
-pub const CLSID_READEST_THUMBNAIL: GUID = GUID::from_u128(0xA1B2C3D4_E5F6_7890_ABCD_EF1234567890);
+/// CLSID: {F4A7C2E1-8B3D-4E91-9A2C-6D8E4F1B3A70}
+pub const CLSID_READEST_THUMBNAIL: GUID = GUID::from_u128(0xF4A7C2E1_8B3D_4E91_9A2C_6D8E4F1B3A70);
 
 /// Supported file extensions
 pub const SUPPORTED_EXTENSIONS: &[&str] = &[
@@ -97,14 +98,14 @@ fn dll_instance() -> HINSTANCE {
 // File Association Check
 // ─────────────────────────────────────────────────────────────────────────────
 
-/// Check if Readest.exe is the default application for a given file extension.
+/// Check if ReadFlow/Readest is the default application for a given file extension.
 fn is_readest_default_for_extension(ext: &str) -> bool {
     let ext_wide: Vec<u16> = ext.encode_utf16().chain(std::iter::once(0)).collect();
-    let mut buffer = [0u16; 260];
+    let mut buffer = vec![0u16; 1024];
     let mut buffer_size = buffer.len() as u32;
 
     unsafe {
-        let result = AssocQueryStringW(
+        let mut result = AssocQueryStringW(
             ASSOCF_NONE,
             ASSOCSTR_EXECUTABLE,
             PCWSTR(ext_wide.as_ptr()),
@@ -113,10 +114,22 @@ fn is_readest_default_for_extension(ext: &str) -> bool {
             &mut buffer_size,
         );
 
+        if result.is_err() && (buffer_size as usize) > buffer.len() && buffer_size <= 32768 {
+            buffer.resize(buffer_size as usize, 0);
+            result = AssocQueryStringW(
+                ASSOCF_NONE,
+                ASSOCSTR_EXECUTABLE,
+                PCWSTR(ext_wide.as_ptr()),
+                None,
+                Some(PWSTR(buffer.as_mut_ptr())),
+                &mut buffer_size,
+            );
+        }
+
         if result.is_ok() {
             let len = buffer.iter().position(|&c| c == 0).unwrap_or(buffer.len());
             let path = String::from_utf16_lossy(&buffer[..len]).to_lowercase();
-            return path.contains("readest");
+            return path.contains("readflow") || path.contains("readest");
         }
     }
 
@@ -210,41 +223,44 @@ impl Drop for ThumbnailProvider {
 
 impl IInitializeWithItem_Impl for ThumbnailProvider_Impl {
     fn Initialize(&self, psi: Ref<'_, IShellItem>, _grfmode: u32) -> windows::core::Result<()> {
-        let item = psi.ok()?;
+        std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+            let item = psi.ok()?;
 
-        unsafe {
-            let path_pwstr = item.GetDisplayName(SIGDN_FILESYSPATH)?;
+            unsafe {
+                let path_pwstr = item.GetDisplayName(SIGDN_FILESYSPATH)?;
 
-            let mut len = 0usize;
-            let mut ptr = path_pwstr.0;
-            while *ptr != 0 {
-                len += 1;
-                ptr = ptr.add(1);
+                let mut len = 0usize;
+                let mut ptr = path_pwstr.0;
+                while *ptr != 0 {
+                    len += 1;
+                    ptr = ptr.add(1);
+                }
+
+                let slice = std::slice::from_raw_parts(path_pwstr.0, len);
+                let path_str = String::from_utf16_lossy(slice);
+                let path = PathBuf::from(&path_str);
+
+                CoTaskMemFree(Some(path_pwstr.0 as *const c_void));
+
+                let is_default = is_readest_default_for_file(&path);
+                self.should_provide.set(is_default);
+
+                if !is_default {
+                    return Ok(());
+                }
+
+                let ext = path
+                    .extension()
+                    .and_then(|e| e.to_str())
+                    .map(|s| s.to_lowercase())
+                    .unwrap_or_default();
+
+                self.file_path.set(Some(path));
+                self.file_ext.set(Some(ext));
             }
-
-            let slice = std::slice::from_raw_parts(path_pwstr.0, len);
-            let path_str = String::from_utf16_lossy(slice);
-            let path = PathBuf::from(&path_str);
-
-            CoTaskMemFree(Some(path_pwstr.0 as *const c_void));
-
-            let is_default = is_readest_default_for_file(&path);
-            self.should_provide.set(is_default);
-
-            if !is_default {
-                return Ok(());
-            }
-
-            let ext = path
-                .extension()
-                .and_then(|e| e.to_str())
-                .map(|s| s.to_lowercase())
-                .unwrap_or_default();
-
-            self.file_path.set(Some(path));
-            self.file_ext.set(Some(ext));
-        }
-        Ok(())
+            Ok(())
+        }))
+        .unwrap_or_else(|_| Err(E_FAIL.into()))
     }
 }
 
@@ -255,56 +271,59 @@ impl IThumbnailProvider_Impl for ThumbnailProvider_Impl {
         phbmp: *mut HBITMAP,
         pdwalpha: *mut WTS_ALPHATYPE,
     ) -> windows::core::Result<()> {
-        if !*self.should_provide.get() {
-            return Err(E_FAIL.into());
-        }
-
-        let path = self.file_path.get().as_ref().ok_or(E_FAIL)?;
-        let ext = self.file_ext.get().as_ref().ok_or(E_FAIL)?;
-
-        let png_bytes = cached_thumbnail_for_path(path, ext, cx).map_err(|_| E_FAIL)?;
-        let img = image::load_from_memory(&png_bytes).map_err(|_| E_FAIL)?;
-        let rgba = img.to_rgba8();
-        let (width, height) = (rgba.width(), rgba.height());
-
-        let bmi = BITMAPINFO {
-            bmiHeader: BITMAPINFOHEADER {
-                biSize: std::mem::size_of::<BITMAPINFOHEADER>() as u32,
-                biWidth: width as i32,
-                biHeight: -(height as i32),
-                biPlanes: 1,
-                biBitCount: 32,
-                biCompression: BI_RGB.0,
-                ..Default::default()
-            },
-            ..Default::default()
-        };
-
-        let mut bits: *mut c_void = std::ptr::null_mut();
-
-        unsafe {
-            let hbmp = CreateDIBSection(None, &bmi, DIB_RGB_COLORS, &mut bits, None, 0)
-                .map_err(|_| E_FAIL)?;
-            if bits.is_null() {
+        std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+            if !*self.should_provide.get() {
                 return Err(E_FAIL.into());
             }
 
-            // RGBA -> BGRA
-            let dst =
-                std::slice::from_raw_parts_mut(bits as *mut u8, (width * height * 4) as usize);
-            let src = rgba.as_raw();
-            for i in 0..(width * height) as usize {
-                let si = i * 4;
-                dst[si] = src[si + 2]; // B
-                dst[si + 1] = src[si + 1]; // G
-                dst[si + 2] = src[si]; // R
-                dst[si + 3] = src[si + 3]; // A
-            }
+            let path = self.file_path.get().as_ref().ok_or(E_FAIL)?;
+            let ext = self.file_ext.get().as_ref().ok_or(E_FAIL)?;
 
-            *phbmp = hbmp;
-            *pdwalpha = WTSAT_ARGB;
-        }
-        Ok(())
+            let png_bytes = cached_thumbnail_for_path(path, ext, cx).map_err(|_| E_FAIL)?;
+            let img = image::load_from_memory(&png_bytes).map_err(|_| E_FAIL)?;
+            let rgba = img.to_rgba8();
+            let (width, height) = (rgba.width(), rgba.height());
+
+            let bmi = BITMAPINFO {
+                bmiHeader: BITMAPINFOHEADER {
+                    biSize: std::mem::size_of::<BITMAPINFOHEADER>() as u32,
+                    biWidth: width as i32,
+                    biHeight: -(height as i32),
+                    biPlanes: 1,
+                    biBitCount: 32,
+                    biCompression: BI_RGB.0,
+                    ..Default::default()
+                },
+                ..Default::default()
+            };
+
+            let mut bits: *mut c_void = std::ptr::null_mut();
+
+            unsafe {
+                let hbmp = CreateDIBSection(None, &bmi, DIB_RGB_COLORS, &mut bits, None, 0)
+                    .map_err(|_| E_FAIL)?;
+                if bits.is_null() {
+                    return Err(E_FAIL.into());
+                }
+
+                // RGBA -> BGRA
+                let dst =
+                    std::slice::from_raw_parts_mut(bits as *mut u8, (width * height * 4) as usize);
+                let src = rgba.as_raw();
+                for i in 0..(width * height) as usize {
+                    let si = i * 4;
+                    dst[si] = src[si + 2]; // B
+                    dst[si + 1] = src[si + 1]; // G
+                    dst[si + 2] = src[si]; // R
+                    dst[si + 3] = src[si + 3]; // A
+                }
+
+                *phbmp = hbmp;
+                *pdwalpha = WTSAT_ARGB;
+            }
+            Ok(())
+        }))
+        .unwrap_or_else(|_| Err(E_FAIL.into()))
     }
 }
 
@@ -338,21 +357,24 @@ impl IPreviewHandler_Impl for ThumbnailProvider_Impl {
     }
 
     fn DoPreview(&self) -> windows::core::Result<()> {
-        if !*self.should_provide.get() {
-            return Err(E_FAIL.into());
-        }
-        let path = self.file_path.get().as_ref().ok_or(E_FAIL)?;
-        let ext = self.file_ext.get().as_ref().ok_or(E_FAIL)?;
-        let hwnd = create_preview_window(
-            *self.parent.get(),
-            self.rect.get(),
-            dll_instance(),
-            path,
-            ext,
-        )
-        .map_err(|_| E_FAIL)?;
-        self.preview.set(Some(hwnd));
-        Ok(())
+        std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+            if !*self.should_provide.get() {
+                return Err(E_FAIL.into());
+            }
+            let path = self.file_path.get().as_ref().ok_or(E_FAIL)?;
+            let ext = self.file_ext.get().as_ref().ok_or(E_FAIL)?;
+            let hwnd = create_preview_window(
+                *self.parent.get(),
+                self.rect.get(),
+                dll_instance(),
+                path,
+                ext,
+            )
+            .map_err(|_| E_FAIL)?;
+            self.preview.set(Some(hwnd));
+            Ok(())
+        }))
+        .unwrap_or_else(|_| Err(E_FAIL.into()))
     }
 
     fn Unload(&self) -> windows::core::Result<()> {
@@ -527,13 +549,17 @@ pub unsafe extern "system" fn DllUnregisterServer() -> HRESULT {
 
 fn get_dll_path() -> Option<String> {
     let module = get_dll_module()?;
-    let mut buffer = [0u16; 260];
+    let mut buffer = vec![0u16; 260];
     unsafe {
-        let len = GetModuleFileNameW(Some(module), &mut buffer);
-        if len == 0 {
-            None
-        } else {
-            Some(String::from_utf16_lossy(&buffer[..len as usize]))
+        loop {
+            let len = GetModuleFileNameW(Some(module), &mut buffer) as usize;
+            if len == 0 {
+                return None;
+            }
+            if len < buffer.len() || buffer.len() >= 32768 {
+                return Some(String::from_utf16_lossy(&buffer[..len]));
+            }
+            buffer.resize(buffer.len() * 2, 0);
         }
     }
 }
@@ -591,15 +617,21 @@ unsafe fn create_reg_key(parent: HKEY, subkey: &str) -> Result<HKEY, HRESULT> {
     }
 }
 
+unsafe fn create_classes_key(subkey: &str) -> Result<HKEY, HRESULT> {
+    let classes_subkey = format!("Software\\Classes\\{}", subkey);
+    create_reg_key(HKEY_LOCAL_MACHINE, &classes_subkey)
+        .or_else(|_| create_reg_key(HKEY_CURRENT_USER, &classes_subkey))
+}
+
 unsafe fn register_server_impl() -> Result<(), HRESULT> {
     let dll_path = get_dll_path().ok_or(E_FAIL)?;
     let clsid = clsid_string();
 
-    // CLSID key
-    let clsid_key = create_reg_key(HKEY_CLASSES_ROOT, &format!("CLSID\\{}", clsid))?;
-    set_reg_value(clsid_key, "", "Readest Thumbnail Provider")?;
+    // CLSID key (tries machine-wide HKLM\Software\Classes, falls back to per-user HKCU\Software\Classes)
+    let clsid_key = create_classes_key(&format!("CLSID\\{}", clsid))?;
+    set_reg_value(clsid_key, "", "ReadFlow Thumbnail Provider")?;
     set_reg_value(clsid_key, "AppID", APPID_PREVHOST)?;
-    set_reg_value(clsid_key, "DisplayName", "Readest Preview Handler")?;
+    set_reg_value(clsid_key, "DisplayName", "ReadFlow Preview Handler")?;
 
     // CRITICAL: DisableProcessIsolation = 1
     let disable_isolation_name = to_wide("DisableProcessIsolation");
@@ -628,31 +660,36 @@ unsafe fn register_server_impl() -> Result<(), HRESULT> {
             if !may_claim_slot(read_reg_default(&ext_shellex_path).as_deref(), &clsid) {
                 continue;
             }
-            if let Ok(ext_shellex_key) = create_reg_key(HKEY_CLASSES_ROOT, &ext_shellex_path) {
+            if let Ok(ext_shellex_key) = create_classes_key(&ext_shellex_path) {
                 let _ = set_reg_value(ext_shellex_key, "", &clsid);
                 let _ = RegCloseKey(ext_shellex_key);
             }
         }
     }
 
-    let handlers_key = create_reg_key(HKEY_LOCAL_MACHINE, PREVIEW_HANDLERS_KEY)?;
-    set_reg_value(handlers_key, &clsid, "Readest Preview Handler")?;
-    let _ = RegCloseKey(handlers_key);
+    if let Ok(handlers_key) = create_reg_key(HKEY_LOCAL_MACHINE, PREVIEW_HANDLERS_KEY)
+        .or_else(|_| create_reg_key(HKEY_CURRENT_USER, PREVIEW_HANDLERS_KEY))
+    {
+        let _ = set_reg_value(handlers_key, &clsid, "ReadFlow Preview Handler");
+        let _ = RegCloseKey(handlers_key);
+    }
     Ok(())
 }
 
 unsafe fn unregister_server_impl() -> Result<(), HRESULT> {
     let clsid = clsid_string();
-    let clsid_path = to_wide(&format!("CLSID\\{}", clsid));
-    let _ = RegDeleteTreeW(HKEY_CLASSES_ROOT, PCWSTR(clsid_path.as_ptr()));
+    let classes_clsid_path = to_wide(&format!("Software\\Classes\\CLSID\\{}", clsid));
+    let _ = RegDeleteTreeW(HKEY_LOCAL_MACHINE, PCWSTR(classes_clsid_path.as_ptr()));
+    let _ = RegDeleteTreeW(HKEY_CURRENT_USER, PCWSTR(classes_clsid_path.as_ptr()));
 
     for ext in SUPPORTED_EXTENSIONS {
         for handler in [SHELLEX_THUMBNAIL_HANDLER, SHELLEX_PREVIEW_HANDLER] {
             let ext_path = format!("{}\\ShellEx\\{}", ext, handler);
             let ours = read_reg_default(&ext_path).is_some_and(|v| v.eq_ignore_ascii_case(&clsid));
             if ours {
-                let ext_path = to_wide(&ext_path);
-                let _ = RegDeleteTreeW(HKEY_CLASSES_ROOT, PCWSTR(ext_path.as_ptr()));
+                let classes_ext_path = to_wide(&format!("Software\\Classes\\{}", ext_path));
+                let _ = RegDeleteTreeW(HKEY_LOCAL_MACHINE, PCWSTR(classes_ext_path.as_ptr()));
+                let _ = RegDeleteTreeW(HKEY_CURRENT_USER, PCWSTR(classes_ext_path.as_ptr()));
             }
         }
     }
@@ -661,6 +698,11 @@ unsafe fn unregister_server_impl() -> Result<(), HRESULT> {
     let clsid_w = to_wide(&clsid);
     let _ = RegDeleteKeyValueW(
         HKEY_LOCAL_MACHINE,
+        PCWSTR(handlers_key.as_ptr()),
+        PCWSTR(clsid_w.as_ptr()),
+    );
+    let _ = RegDeleteKeyValueW(
+        HKEY_CURRENT_USER,
         PCWSTR(handlers_key.as_ptr()),
         PCWSTR(clsid_w.as_ptr()),
     );
@@ -699,11 +741,11 @@ mod tests {
 
     #[test]
     fn claims_only_free_or_own_slots() {
-        let ours = "{A1B2C3D4-E5F6-7890-ABCD-EF1234567890}";
+        let ours = "{F4A7C2E1-8B3D-4E91-9A2C-6D8E4F1B3A70}";
         assert!(may_claim_slot(None, ours));
         assert!(may_claim_slot(Some(""), ours));
         assert!(may_claim_slot(
-            Some("{a1b2c3d4-e5f6-7890-abcd-ef1234567890}"),
+            Some("{f4a7c2e1-8b3d-4e91-9a2c-6d8e4f1b3a70}"),
             ours
         ));
         // Edge's PDF previewer

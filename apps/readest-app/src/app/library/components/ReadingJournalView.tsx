@@ -156,8 +156,8 @@ export const ReadingJournalView: React.FC<ReadingJournalViewProps> = ({
             className={clsx(
               'flex h-9 w-9 shrink-0 items-center justify-center rounded-xl',
               isFinished
-                ? 'bg-emerald-500/15 text-emerald-600 dark:text-emerald-400'
-                : 'bg-sky-500/15 text-sky-600 dark:text-sky-400',
+                ? 'bg-emerald-500/15 text-emerald-600 theme-dark:text-emerald-400'
+                : 'bg-sky-500/15 text-sky-600 theme-dark:text-sky-400',
             )}
           >
             {isFinished ? (
@@ -190,7 +190,7 @@ export const ReadingJournalView: React.FC<ReadingJournalViewProps> = ({
         onClick={() => book && onOpenBook(book, entry.cfi)}
         className='hover:bg-base-200/70 flex w-full items-start gap-3 rounded-2xl p-2.5 text-left transition-colors'
       >
-        <span className='mt-0.5 flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-amber-500/15 text-amber-600 dark:text-amber-400'>
+        <span className='mt-0.5 flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-amber-500/15 text-amber-600 theme-dark:text-amber-400'>
           <MdFormatQuote className='h-5 w-5' />
         </span>
         <div className='min-w-0 flex-1'>

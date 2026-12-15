@@ -71,69 +71,78 @@ const Providers = ({ children }: { children: React.ReactNode }) => {
 
   useEffect(() => {
     loadDataTheme();
-    if (appService) {
-      initSystemThemeListener(appService);
-      // Windows: the main window is created hidden and only mapped once the
-      // themed page is painted (the shell listens for this event) — see
-      // lib.rs. Other platforms ignore it.
+    if (!appService) return;
+
+    const cleanupThemeListener = initSystemThemeListener(appService);
+    let cancelled = false;
+    let themedEmitted = false;
+    const emitWindowThemed = () => {
+      if (cancelled || themedEmitted) return;
+      themedEmitted = true;
       import('@tauri-apps/api/event')
-        .then(({ emit }) => {
-          // Emit only after the themed frame has actually been painted
-          // (two rAFs = one full render). Hidden windows never fire rAF,
-          // so race a short fallback timer — beyond it, the page is
-          // painted anyway and emitting immediately is the pre-existing
-          // verified behavior.
-          const painted = new Promise<void>((resolve) => {
-            requestAnimationFrame(() => requestAnimationFrame(() => resolve()));
-          });
-          Promise.race([painted, new Promise<void>((r) => setTimeout(r, 100))]).then(() =>
-            emit('window-themed').catch(() => {}),
-          );
-        })
+        .then(({ emit }) => emit('window-themed').catch(() => {}))
         .catch(() => {});
-      appService.loadSettings().then(async (settings) => {
-        const globalViewSettings = settings.globalViewSettings;
-        optOutTelemetry();
-        initPostHog();
-        applyUILanguage(globalViewSettings.uiLanguage);
-        // Seed the customTextureStore with the disk-loaded textures (preserving
-        // their saved ids) so the boot-time applyBackgroundTexture below can
-        // resolve a custom textureId. Without this, the store is empty until
-        // ThemePanel or the replica-pull seed runs — and the in-hook addTexture
-        // fallback re-derives the id from name, which mismatches whenever the
-        // saved id wasn't computed from the current name (legacy imports,
-        // cross-device sync, name-based id collisions).
-        if (settings.customTextures?.length) {
-          useCustomTextureStore.getState().setTextures(settings.customTextures);
-        }
-        // The app boots onto the library, so apply the library background
-        // (which inherits the reader/global texture until decoupled). The
-        // reader re-applies its own texture when a book opens (issue #4743).
-        applyBackgroundTexture(envConfig, getLibraryViewSettings(settings));
-        if (globalViewSettings.isEink) {
-          applyEinkMode(true);
-        }
-        // Initialize the app-lock gate from on-disk settings. Until
-        // this runs, the gate renders nothing — guarantees the
-        // library can't flash on screen before the lock screen does.
-        initializeAppLock({
-          enabled: !!settings.pinCodeEnabled,
-          hash: settings.pinCodeHash,
-          salt: settings.pinCodeSalt,
-          biometricUnlockEnabled: !!settings.biometricUnlockEnabled,
-        });
-        // Subscribe the bundled-settings publisher to settingsStore
-        // changes, AFTER priming the publish snapshot from the just-
-        // loaded disk settings. Without this priming, the very first
-        // setSettings(disk_default) at boot (typically from library
-        // page's initLibrary) would diff every whitelisted field
-        // against `undefined`, treat them all as "new", and push the
-        // local defaults to the server with a fresh HLC — overwriting
-        // the cross-device authoritative values another device set.
-        // Idempotent — safe to call on remount.
-        initSettingsSync(settings);
+    };
+    // Windows: the main window is created hidden and mapped once `window-themed`
+    // fires (see lib.rs). Waiting for `initializeAppLock` avoids mapping a blank
+    // `display: none` shell; the safety timer caps worst-case boot latency.
+    const safetyTimer = setTimeout(emitWindowThemed, 400);
+
+    appService.loadSettings().then(async (settings) => {
+      if (cancelled) return;
+      const globalViewSettings = settings.globalViewSettings;
+      optOutTelemetry();
+      initPostHog();
+      applyUILanguage(globalViewSettings.uiLanguage);
+      // Seed the customTextureStore with the disk-loaded textures (preserving
+      // their saved ids) so the boot-time applyBackgroundTexture below can
+      // resolve a custom textureId. Without this, the store is empty until
+      // ThemePanel or the replica-pull seed runs — and the in-hook addTexture
+      // fallback re-derives the id from name, which mismatches whenever the
+      // saved id wasn't computed from the current name (legacy imports,
+      // cross-device sync, name-based id collisions).
+      if (settings.customTextures?.length) {
+        useCustomTextureStore.getState().setTextures(settings.customTextures);
+      }
+      // The app boots onto the library, so apply the library background
+      // (which inherits the reader/global texture until decoupled). The
+      // reader re-applies its own texture when a book opens (issue #4743).
+      applyBackgroundTexture(envConfig, getLibraryViewSettings(settings));
+      if (globalViewSettings.isEink) {
+        applyEinkMode(true);
+      }
+      // Initialize the app-lock gate from on-disk settings. Until
+      // this runs, the gate renders nothing — guarantees the
+      // library can't flash on screen before the lock screen does.
+      initializeAppLock({
+        enabled: !!settings.pinCodeEnabled,
+        hash: settings.pinCodeHash,
+        salt: settings.pinCodeSalt,
+        biometricUnlockEnabled: !!settings.biometricUnlockEnabled,
       });
-    }
+      // Subscribe the bundled-settings publisher to settingsStore
+      // changes, AFTER priming the publish snapshot from the just-
+      // loaded disk settings. Without this priming, the very first
+      // setSettings(disk_default) at boot (typically from library
+      // page's initLibrary) would diff every whitelisted field
+      // against `undefined`, treat them all as "new", and push the
+      // local defaults to the server with a fresh HLC — overwriting
+      // the cross-device authoritative values another device set.
+      // Idempotent — safe to call on remount.
+      initSettingsSync(settings);
+
+      clearTimeout(safetyTimer);
+      const painted = new Promise<void>((resolve) => {
+        requestAnimationFrame(() => requestAnimationFrame(() => resolve()));
+      });
+      Promise.race([painted, new Promise<void>((r) => setTimeout(r, 60))]).then(emitWindowThemed);
+    });
+
+    return () => {
+      cancelled = true;
+      clearTimeout(safetyTimer);
+      cleanupThemeListener?.();
+    };
   }, [
     envConfig,
     appService,

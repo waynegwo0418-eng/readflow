@@ -16,12 +16,32 @@ use crate::pdf::{open_pdf, render_pdf_page};
 
 /// Thumbnail cache directory (per-user)
 static CACHE_DIR: Lazy<Option<std::path::PathBuf>> = Lazy::new(|| {
-    ProjectDirs::from("app", "Readest", "").map(|pd| {
+    ProjectDirs::from("app", "ReadFlow", "").map(|pd| {
         let dir = pd.cache_dir().join("thumbnails");
         let _ = std::fs::create_dir_all(&dir);
         dir
     })
 });
+
+fn floor_char_boundary(s: &str, mut idx: usize) -> usize {
+    if idx >= s.len() {
+        return s.len();
+    }
+    while idx > 0 && !s.is_char_boundary(idx) {
+        idx -= 1;
+    }
+    idx
+}
+
+fn ceil_char_boundary(s: &str, mut idx: usize) -> usize {
+    if idx >= s.len() {
+        return s.len();
+    }
+    while idx < s.len() && !s.is_char_boundary(idx) {
+        idx += 1;
+    }
+    idx
+}
 
 // ─────────────────────────────────────────────────────────────────────────────
 // EPUB extraction
@@ -284,15 +304,20 @@ pub fn extract_fb2_cover_bytes<R: Read>(mut reader: R) -> Result<Vec<u8>> {
 
     let cover_id = if let Some(start) = content.find("<coverpage>") {
         let end = content[start..].find("</coverpage>").unwrap_or(500);
-        let coverpage = &content[start..start + end];
+        let slice_end = ceil_char_boundary(&content, start.saturating_add(end).min(content.len()));
+        let coverpage = &content[start..slice_end];
         if let Some(href_pos) = coverpage.find("href=\"#") {
             let id_start = href_pos + 7;
             let id_end = coverpage[id_start..].find('"').unwrap_or(50);
-            Some(coverpage[id_start..id_start + id_end].to_string())
+            let id_slice_end =
+                ceil_char_boundary(coverpage, id_start.saturating_add(id_end).min(coverpage.len()));
+            Some(coverpage[id_start..id_slice_end].to_string())
         } else if let Some(href_pos) = coverpage.find("l:href=\"#") {
             let id_start = href_pos + 9;
             let id_end = coverpage[id_start..].find('"').unwrap_or(50);
-            Some(coverpage[id_start..id_start + id_end].to_string())
+            let id_slice_end =
+                ceil_char_boundary(coverpage, id_start.saturating_add(id_end).min(coverpage.len()));
+            Some(coverpage[id_start..id_slice_end].to_string())
         } else {
             None
         }
@@ -564,7 +589,8 @@ fn read_zip_file_to_bytes<R: Read + Seek>(
 fn extract_attribute(xml: &str, tag: &str, attr: &str) -> Option<String> {
     let pattern = format!("<{}", tag);
     if let Some(tag_pos) = xml.find(&pattern) {
-        let tag_end = xml[tag_pos..].find('>').unwrap_or(500) + tag_pos;
+        let end_rel = xml[tag_pos..].find('>').unwrap_or(500);
+        let tag_end = ceil_char_boundary(xml, tag_pos.saturating_add(end_rel).min(xml.len()));
         let tag_content = &xml[tag_pos..tag_end];
 
         let attr_pattern = format!("{}=\"", attr);
@@ -580,8 +606,8 @@ fn extract_attribute(xml: &str, tag: &str, attr: &str) -> Option<String> {
 
 fn find_cover_id_in_opf(opf: &str) -> Option<String> {
     if let Some(pos) = opf.find("name=\"cover\"") {
-        let window_start = pos.saturating_sub(50);
-        let window_end = (pos + 100).min(opf.len());
+        let window_start = floor_char_boundary(opf, pos.saturating_sub(50));
+        let window_end = ceil_char_boundary(opf, pos.saturating_add(100).min(opf.len()));
         let window = &opf[window_start..window_end];
 
         if let Some(content_pos) = window.find("content=\"") {
@@ -593,7 +619,7 @@ fn find_cover_id_in_opf(opf: &str) -> Option<String> {
     }
 
     if let Some(pos) = opf.find("properties=\"cover-image\"") {
-        let window_start = pos.saturating_sub(200);
+        let window_start = floor_char_boundary(opf, pos.saturating_sub(200));
         let window_end = pos;
         let window = &opf[window_start..window_end];
 
@@ -611,8 +637,8 @@ fn find_cover_id_in_opf(opf: &str) -> Option<String> {
 fn find_href_by_id_in_opf(opf: &str, id: &str) -> Option<String> {
     let pattern = format!("id=\"{}\"", id);
     if let Some(pos) = opf.find(&pattern) {
-        let window_start = pos.saturating_sub(10);
-        let window_end = (pos + 200).min(opf.len());
+        let window_start = floor_char_boundary(opf, pos.saturating_sub(10));
+        let window_end = ceil_char_boundary(opf, pos.saturating_add(200).min(opf.len()));
         let window = &opf[window_start..window_end];
 
         if let Some(href_pos) = window.find("href=\"") {
@@ -635,7 +661,7 @@ fn find_first_image_in_manifest(opf: &str) -> Option<String> {
     for media_type in ["image/jpeg", "image/png", "image/gif", "image/webp"] {
         let pattern = format!("media-type=\"{}\"", media_type);
         if let Some(pos) = manifest.find(&pattern) {
-            let window_start = pos.saturating_sub(200);
+            let window_start = floor_char_boundary(manifest, pos.saturating_sub(200));
             let window = &manifest[window_start..pos];
 
             if let Some(href_pos) = window.rfind("href=\"") {
@@ -648,4 +674,23 @@ fn find_first_image_in_manifest(opf: &str) -> Option<String> {
     }
 
     None
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn cjk_utf8_boundaries_do_not_panic() {
+        let cjk_title = "三体".repeat(40);
+        let opf = format!(
+            "<package><metadata><meta content=\"cov-1\" name=\"cover\">{cjk_title}</metadata><manifest><item id=\"cov-1\" href=\"cover.jpg\" {cjk_title} media-type=\"image/jpeg\"/></manifest></package>"
+        );
+        assert_eq!(find_cover_id_in_opf(&opf).as_deref(), Some("cov-1"));
+        assert_eq!(find_href_by_id_in_opf(&opf, "cov-1").as_deref(), Some("cover.jpg"));
+        assert_eq!(find_first_image_in_manifest(&opf).as_deref(), Some("cover.jpg"));
+
+        let short_fb2 = format!("<coverpage>{}</coverpage>", "中文".repeat(5));
+        let _ = extract_fb2_cover_bytes(short_fb2.as_bytes());
+    }
 }

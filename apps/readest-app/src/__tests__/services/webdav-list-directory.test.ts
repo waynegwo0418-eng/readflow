@@ -157,3 +157,61 @@ describe('checkConnection with autoCreateRoot', () => {
     expect(res.code).toBe('AUTH_FAILED');
   });
 });
+
+describe('listDirectory percent-encoded serverUrl base path', () => {
+  test('strips percent-encoded UTF-8 server base path cleanly without duplication', async () => {
+    const encodedBaseConfig: WebDAVConfig = {
+      ...config,
+      serverUrl: 'https://dav.example.com/dav/%E6%88%91%E7%9A%84%E4%B9%A6',
+    };
+    const xml = `<?xml version="1.0" encoding="utf-8"?>
+<D:multistatus xmlns:D="DAV:">
+  <D:response>
+    <D:href>/dav/%E6%88%91%E7%9A%84%E4%B9%A6/ReadFlow/</D:href>
+    <D:propstat>
+      <D:prop><D:resourcetype><D:collection/></D:resourcetype></D:prop>
+      <D:status>HTTP/1.1 200 OK</D:status>
+    </D:propstat>
+  </D:response>
+  <D:response>
+    <D:href>/dav/%E6%88%91%E7%9A%84%E4%B9%A6/ReadFlow/book.epub</D:href>
+    <D:propstat>
+      <D:prop><D:resourcetype/></D:prop>
+      <D:status>HTTP/1.1 200 OK</D:status>
+    </D:propstat>
+  </D:response>
+</D:multistatus>`;
+    fetchMock.mockResolvedValueOnce(new Response(xml, { status: 207 }));
+
+    const entries = await listDirectory(encodedBaseConfig, '/ReadFlow');
+    expect(entries).toHaveLength(1);
+    expect(entries[0]!.path).toBe('/ReadFlow/book.epub');
+  });
+
+  test('normalizes Windows backslashes and decodes numeric XML entities with dashed prefixes', async () => {
+    const xml = `<?xml version="1.0" encoding="utf-8"?>
+<dav-1:multistatus xmlns:dav-1="DAV:">
+  <dav-1:response>
+    <dav-1:href>/Books/Novels/</dav-1:href>
+    <dav-1:propstat>
+      <dav-1:prop><dav-1:resourcetype><dav-1:collection/></dav-1:resourcetype></dav-1:prop>
+      <dav-1:status>HTTP/1.1 200 OK</dav-1:status>
+    </dav-1:propstat>
+  </dav-1:response>
+  <dav-1:response>
+    <dav-1:href>/Books/Novels/Tom&#32;&#38;&#32;Jerry&#x27;s.epub</dav-1:href>
+    <dav-1:propstat>
+      <dav-1:prop><dav-1:resourcetype/></dav-1:prop>
+      <dav-1:status>HTTP/1.1 200 OK</dav-1:status>
+    </dav-1:propstat>
+  </dav-1:response>
+</dav-1:multistatus>`;
+    fetchMock.mockResolvedValueOnce(new Response(xml, { status: 207 }));
+
+    const entries = await listDirectory(config, '\\Books\\Novels');
+    expect(fetchMock.mock.calls[0]?.[0]).toBe('https://dav.example.com/Books/Novels/');
+    expect(entries).toHaveLength(1);
+    expect(entries[0]!.name).toBe("Tom & Jerry's.epub");
+    expect(entries[0]!.path).toBe("/Books/Novels/Tom & Jerry's.epub");
+  });
+});

@@ -82,35 +82,48 @@ const WebDAVForm: React.FC = () => {
   }, [hasSavedConnection]);
 
   const handleConnect = async () => {
-    if (!url || !username) return;
+    const trimmedUrl = url.trim();
+    const trimmedUsername = username.trim();
+    if (!trimmedUrl || !trimmedUsername) return;
     setIsConnecting(true);
-    const normalizedRoot = normalizeRootPath(rootPath);
-    const result = await checkConnection({ serverUrl: url, username, password }, normalizedRoot, {
-      autoCreateRoot: true,
-    });
-    if (!result.success) {
+    try {
+      const normalizedRoot = normalizeRootPath(rootPath);
+      const result = await checkConnection(
+        { serverUrl: trimmedUrl, username: trimmedUsername, password },
+        normalizedRoot,
+        {
+          autoCreateRoot: true,
+        },
+      );
+      if (!result.success) {
+        eventDispatcher.dispatch('toast', {
+          type: 'error',
+          message: `${_('Failed to connect')}: ${formatConnectError(_, result)}`,
+        });
+        return;
+      }
+      // Build the WebDAV connect settings (preserves deviceId / sub-toggles), then
+      // switch WebDAV on. Every other provider is left untouched (#5062).
+      // persistCloudProviderEnabled owns activation, persistence, and the
+      // cross-window provider broadcast.
+      await persistCloudProviderEnabled(envConfig, 'webdav', true, (s) => ({
+        ...s,
+        webdav: buildWebDAVConnectSettings(s.webdav, {
+          serverUrl: trimmedUrl,
+          username: trimmedUsername,
+          password,
+          rootPath: normalizedRoot,
+        }),
+      }));
+      eventDispatcher.dispatch('toast', { type: 'info', message: _('Connected') });
+    } catch (e) {
       eventDispatcher.dispatch('toast', {
         type: 'error',
-        message: `${_('Failed to connect')}: ${formatConnectError(_, result)}`,
+        message: `${_('Failed to connect')}: ${e instanceof Error ? e.message : String(e)}`,
       });
+    } finally {
       setIsConnecting(false);
-      return;
     }
-    // Build the WebDAV connect settings (preserves deviceId / sub-toggles), then
-    // switch WebDAV on. Every other provider is left untouched (#5062).
-    // persistCloudProviderEnabled owns activation, persistence, and the
-    // cross-window provider broadcast.
-    await persistCloudProviderEnabled(envConfig, 'webdav', true, (s) => ({
-      ...s,
-      webdav: buildWebDAVConnectSettings(s.webdav, {
-        serverUrl: url,
-        username,
-        password,
-        rootPath: normalizedRoot,
-      }),
-    }));
-    setIsConnecting(false);
-    eventDispatcher.dispatch('toast', { type: 'info', message: _('Connected') });
   };
 
   const handleDisconnect = async () => {

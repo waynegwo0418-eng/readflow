@@ -136,12 +136,27 @@ export const tauriHandleOnCloseWindow = async (callback: () => void) => {
     if (currentWindow.label === 'main' && (await osType()) === 'macos') {
       return;
     }
-    await callback();
-    if (currentWindow.label.startsWith('reader')) {
-      await emitTo('main', 'close-reader-window', { label: currentWindow.label });
-      setTimeout(() => currentWindow.destroy(), 300);
-    } else if (currentWindow.label === 'main') {
-      await currentWindow.destroy();
+    const deadlineMs = 2500;
+    try {
+      await Promise.race([
+        Promise.resolve().then(async () => {
+          await callback();
+          const { StatisticsDb } = await import('@/services/statistics/statisticsDb');
+          await StatisticsDb.checkpointIfOpen();
+        }),
+        new Promise<void>((resolve) => setTimeout(resolve, deadlineMs)),
+      ]);
+    } catch (err) {
+      console.warn('Close callback failed:', err);
+    } finally {
+      if (currentWindow.label.startsWith('reader')) {
+        await emitTo('main', 'close-reader-window', { label: currentWindow.label }).catch(() => {});
+        setTimeout(() => {
+          void currentWindow.destroy().catch(() => {});
+        }, 300);
+      } else {
+        await currentWindow.destroy().catch(() => {});
+      }
     }
   });
 };

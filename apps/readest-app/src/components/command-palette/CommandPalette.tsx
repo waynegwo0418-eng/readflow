@@ -9,9 +9,11 @@ import { useCommandPalette } from './CommandPaletteProvider';
 import { CommandSearchResult, getCategoryLabel, CommandCategory } from '@/services/commandRegistry';
 import HighlightChars from './HighlightChars';
 
+const ORDERED_CATEGORIES: CommandCategory[] = ['settings', 'actions', 'navigation'];
+
 const CommandPalette: React.FC = () => {
   const _ = useTranslation();
-  const { isOpen, close, query, setQuery, results, groupedResults, recentItems, executeCommand } =
+  const { isOpen, close, query, setQuery, groupedResults, recentItems, executeCommand } =
     useCommandPalette();
 
   const inputRef = useRef<HTMLInputElement>(null);
@@ -19,10 +21,10 @@ const CommandPalette: React.FC = () => {
   const [selectedIndex, setSelectedIndex] = useState(0);
   const previousActiveElementRef = useRef<HTMLElement | null>(null);
 
-  // flatten results for keyboard navigation
+  // flatten results in exact category display order so visual index matches keyboard navigation
   const flattenedResults = useMemo(() => {
     if (query.trim()) {
-      return results;
+      return ORDERED_CATEGORIES.flatMap((category) => groupedResults[category]);
     }
     // show recent items when no query
     return recentItems.map((item) => ({
@@ -31,7 +33,7 @@ const CommandPalette: React.FC = () => {
       positions: new Set<number>(),
       highlightIndices: new Set<number>(),
     }));
-  }, [query, results, recentItems]);
+  }, [query, groupedResults, recentItems]);
 
   // reset selection when results change - legitimate derived state reset
   useEffect(() => {
@@ -114,14 +116,22 @@ const CommandPalette: React.FC = () => {
     [close],
   );
 
+  // group category offsets matching flattenedResults order
+  const categoryStartOffsets = useMemo(() => {
+    const offsets = new Map<CommandCategory, number>();
+    let offset = 0;
+    for (const category of ORDERED_CATEGORIES) {
+      offsets.set(category, offset);
+      offset += groupedResults[category].length;
+    }
+    return offsets;
+  }, [groupedResults]);
+
   if (!isOpen) return null;
 
   const showEmptyState = query.trim() && flattenedResults.length === 0;
   const showRecentState = !query.trim() && recentItems.length > 0;
   const showNoRecentState = !query.trim() && recentItems.length === 0;
-
-  // group results by category for display
-  const orderedCategories: CommandCategory[] = ['settings', 'actions', 'navigation'];
 
   return (
     // eslint-disable-next-line jsx-a11y/click-events-have-key-events, jsx-a11y/no-static-element-interactions
@@ -198,11 +208,11 @@ const CommandPalette: React.FC = () => {
 
           {query.trim() && flattenedResults.length > 0 && (
             <>
-              {orderedCategories.map((category) => {
+              {ORDERED_CATEGORIES.map((category) => {
                 const categoryResults = groupedResults[category];
                 if (categoryResults.length === 0) return null;
 
-                const startIndex = flattenedResults.findIndex((r) => r.item.category === category);
+                const startIndex = categoryStartOffsets.get(category) ?? 0;
 
                 return (
                   <div key={category} className='mb-1'>

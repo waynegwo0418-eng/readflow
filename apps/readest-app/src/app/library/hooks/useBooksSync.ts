@@ -87,7 +87,7 @@ export const useBooksSync = () => {
   }, [user, lastSyncedAtBooks]);
 
   const pullLibrary = useCallback(
-    async (fullRefresh = false, verbose = false) => {
+    async (fullRefresh = false, verbose = false): Promise<'synced' | 'failed' | 'skipped'> => {
       // Providers are independently selectable (#5062): an enabled file
       // backend and Readest Cloud both run their own pass here, every
       // library-refresh surface — pull to refresh, the SettingsMenu sync
@@ -100,8 +100,8 @@ export const useBooksSync = () => {
       const runFilePass = backends.length > 0;
       const runNativePull = readest && !!user;
 
-      if (!runFilePass && !runNativePull) return;
-      if (isPullingRef.current) return;
+      if (!runFilePass && !runNativePull) return 'skipped';
+      if (isPullingRef.current) return 'skipped';
 
       isPullingRef.current = true;
       try {
@@ -139,12 +139,12 @@ export const useBooksSync = () => {
           }
         }
 
+        const succeeded = (runFilePass && fileSucceeded) || runNativePull;
         if (verbose) {
           // The native pull swallows its own errors (returns a count, never
           // throws), so it never contributes a "failed" leg here — matching
           // its pre-existing standalone behaviour. Only report failure when
           // every leg that ran actually failed.
-          const succeeded = (runFilePass && fileSucceeded) || runNativePull;
           eventDispatcher.dispatch('toast', {
             type: succeeded ? 'info' : 'error',
             message: succeeded
@@ -152,6 +152,7 @@ export const useBooksSync = () => {
               : _('Sync failed'),
           });
         }
+        return succeeded ? 'synced' : 'failed';
       } finally {
         releaseSyncLock();
       }

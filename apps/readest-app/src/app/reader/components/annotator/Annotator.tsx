@@ -1141,7 +1141,6 @@ const Annotator: React.FC<{ bookKey: string; contentInsets: Insets; gridInsets?:
 
     const currentViewSettings = getViewSettings(bookKey);
     const shouldDeferForDoubleTap =
-      !!(appService?.isMobileApp || appService?.isMobile) &&
       !isNote &&
       !currentViewSettings?.disableDoubleClick &&
       currentViewSettings?.doubleClickSaveQuote !== false;
@@ -1339,7 +1338,9 @@ const Annotator: React.FC<{ bookKey: string; contentInsets: Insets; gridInsets?:
             handleDismissPopup();
             setEditingAnnotation(null);
             const updatedConfig = updateBooknotes(bookKey, annotations);
-            if (updatedConfig) saveConfig(envConfig, bookKey, updatedConfig, settings);
+            if (updatedConfig) {
+              saveConfig(envConfig, bookKey, updatedConfig, useSettingsStore.getState().settings);
+            }
             return;
           }
 
@@ -2533,6 +2534,7 @@ const Annotator: React.FC<{ bookKey: string; contentInsets: Insets; gridInsets?:
   // into "start the book from this paragraph" (#5011).
   const handleSpeakText = async (oneTime: boolean) => {
     if (!selection || !selection.text) return;
+    if (!useSettingsStore.getState().settings.showTTSButton) return;
     // TTS walks the main view's documents; a popup-window range can't seed it
     // (the toolbar button is disabled, this guards the keyboard shortcut).
     if (selection.popup) return;
@@ -3230,6 +3232,7 @@ const Annotator: React.FC<{ bookKey: string; contentInsets: Insets; gridInsets?:
       case 'translate':
         return { tooltipText: _(label), Icon, onClick: handleTranslation };
       case 'tts':
+        if (!settings.showTTSButton) return null;
         return {
           tooltipText: _(label),
           Icon,

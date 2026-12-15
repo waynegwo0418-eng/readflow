@@ -182,19 +182,26 @@ describe('Page Flip', () => {
 });
 
 describe('Wave (Lumi_Books)', () => {
-  it('runs the captured wave sweep pipeline on Tauri', () => {
+  it('routes desktop reflowable wave through native View Transitions when supported and captures otherwise', () => {
     vi.stubEnv('NEXT_PUBLIC_APP_PLATFORM', 'tauri');
     stubEngine({ startViewTransition: true, nestedGroups: true });
-    expect(getCapturedTurnStyle(settings('wave'), false, false)).toBe('wave');
+    expect(getCapturedTurnStyle(settings('wave'), false, false)).toBeNull();
     expect(getCapturedTurnStyle(settings('wave'), true, false)).toBe('wave');
+
+    stubEngine({ startViewTransition: true, nestedGroups: false });
+    expect(getCapturedTurnStyle(settings('wave'), false, false)).toBe('wave');
   });
 
-  it('falls back to View Transition slide on web engines', () => {
+  it('uses View Transition wave on web engines with nested View Transitions support', () => {
     vi.stubEnv('NEXT_PUBLIC_APP_PLATFORM', 'web');
     stubEngine({ startViewTransition: true, nestedGroups: true });
     const { view, renderer } = makeView();
     applyPageTurnAttributes(view, settings('wave'), false, false);
-    expect(renderer.getAttribute('turn-style')).toBe('slide');
+    expect(renderer.getAttribute('turn-style')).toBe('wave');
+
+    stubEngine({ startViewTransition: true, nestedGroups: false });
+    applyPageTurnAttributes(view, settings('wave'), false, false);
+    expect(renderer.hasAttribute('turn-style')).toBe(false);
   });
 
   it('uses native Blink View Transition wave without PixelCopy capture on Android reflowable books', () => {

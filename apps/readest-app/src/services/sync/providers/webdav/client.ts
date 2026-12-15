@@ -93,7 +93,7 @@ const trimTrailingSlash = (s: string) => s.replace(/\/+$/, '');
  */
 export const normalizeRootPath = (path: string): string => {
   if (!path) return '/';
-  let p = path.trim();
+  let p = path.trim().replace(/\\/g, '/');
   if (!p.startsWith('/')) p = `/${p}`;
   if (p.length > 1) p = p.replace(/\/+$/, '');
   return p;
@@ -169,7 +169,7 @@ const getFetch = () => (isTauriAppPlatform() ? tauriFetch : window.fetch.bind(wi
  * on a dead LAN host. GET / PUT carry book-sized bodies over possibly slow
  * links, so they keep a generous ceiling instead.
  */
-const METADATA_TIMEOUT_MS = 5_000;
+const METADATA_TIMEOUT_MS = 20_000;
 const TRANSFER_TIMEOUT_MS = 300_000;
 const METADATA_METHODS = new Set(['PROPFIND', 'HEAD', 'MKCOL', 'DELETE']);
 const timeoutForMethod = (method: string): number =>
@@ -206,7 +206,7 @@ const fetchWithTimeout = async (
  */
 const extractTagText = (xml: string, localName: string): string | undefined => {
   const re = new RegExp(
-    `<(?:[a-zA-Z0-9]+:)?${localName}[^>]*>([\\s\\S]*?)<\\/(?:[a-zA-Z0-9]+:)?${localName}>`,
+    `<(?:[a-zA-Z0-9_.-]+:)?${localName}[^>]*>([\\s\\S]*?)<\\/(?:[a-zA-Z0-9_.-]+:)?${localName}>`,
     'i',
   );
   const match = re.exec(xml);
@@ -220,12 +220,12 @@ const extractTagText = (xml: string, localName: string): string | undefined => {
  */
 const isCollection = (resourceTypeXml: string | undefined): boolean => {
   if (!resourceTypeXml) return false;
-  return /<(?:[a-zA-Z0-9]+:)?collection\b/i.test(resourceTypeXml);
+  return /<(?:[a-zA-Z0-9_.-]+:)?collection\b/i.test(resourceTypeXml);
 };
 
 const splitResponses = (xml: string): string[] => {
   const responses: string[] = [];
-  const re = /<(?:[a-zA-Z0-9]+:)?response\b[^>]*>([\s\S]*?)<\/(?:[a-zA-Z0-9]+:)?response>/gi;
+  const re = /<(?:[a-zA-Z0-9_.-]+:)?response\b[^>]*>([\s\S]*?)<\/(?:[a-zA-Z0-9_.-]+:)?response>/gi;
   let match: RegExpExecArray | null;
   while ((match = re.exec(xml)) !== null) {
     responses.push(match[1]!);
@@ -235,6 +235,22 @@ const splitResponses = (xml: string): string[] => {
 
 const XML_ENTITIES: Record<string, string> = { amp: '&', lt: '<', gt: '>', quot: '"', apos: "'" };
 
+const decodeXmlEntities = (s: string): string =>
+  s
+    .replace(/&(amp|lt|gt|quot|apos);/g, (_, name: string) => XML_ENTITIES[name]!)
+    .replace(/&#(\d+);/g, (_, dec: string) => {
+      const code = Number(dec);
+      return Number.isInteger(code) && code > 0 && code <= 0x10ffff
+        ? String.fromCodePoint(code)
+        : _;
+    })
+    .replace(/&#x([0-9a-fA-F]+);/g, (_, hex: string) => {
+      const code = Number.parseInt(hex, 16);
+      return Number.isInteger(code) && code > 0 && code <= 0x10ffff
+        ? String.fromCodePoint(code)
+        : _;
+    });
+
 /**
  * Decode the path returned in `<href>`. WebDAV servers may return a fully
  * qualified URL or a server-absolute path; both branches resolve to a path
@@ -242,9 +258,7 @@ const XML_ENTITIES: Record<string, string> = { amp: '&', lt: '<', gt: '>', quot:
  */
 const decodeHref = (href: string, serverOrigin: string): string => {
   // Servers such as rclone XML-escape the href, e.g. `&` arrives as `&amp;`.
-  let raw = href
-    .trim()
-    .replace(/&(amp|lt|gt|quot|apos);/g, (_, name: string) => XML_ENTITIES[name]!);
+  let raw = decodeXmlEntities(href.trim());
   if (/^https?:\/\//i.test(raw)) {
     try {
       raw = new URL(raw).pathname;
@@ -280,7 +294,12 @@ const decodeHref = (href: string, serverOrigin: string): string => {
 const stripServerBasePath = (absolutePath: string, serverUrl: string): string => {
   let basePath = '';
   try {
-    basePath = new URL(serverUrl).pathname.replace(/\/+$/, '');
+    const rawPathname = new URL(serverUrl).pathname.replace(/\/+$/, '');
+    try {
+      basePath = decodeURIComponent(rawPathname);
+    } catch {
+      basePath = rawPathname;
+    }
   } catch {
     return absolutePath;
   }
@@ -392,30 +411,47 @@ export const listDirectory = async (
   rootPath: string,
 ): Promise<WebDAVEntry[]> => {
   const root = normalizeRootPath(rootPath);
-  const url = buildUrl(config.serverUrl, root);
+  const baseUrl = buildUrl(config.serverUrl, root);
+  const url = baseUrl.endsWith('/') ? baseUrl : `${baseUrl}/`;
   const fetchFn = getFetch();
   // Throw the same WebDAVRequestError taxonomy as the file-level helpers so the
   // provider layer can map list() failures to FileSyncError codes (auth /
   // not-found / network) instead of flattening every failure to UNKNOWN.
-  let response: Response;
-  try {
-    response = await fetchWithTimeout(
-      fetchFn,
-      url,
-      {
-        method: 'PROPFIND',
-        headers: {
-          Authorization: buildAuthHeader(config.username, config.password),
-          Depth: '1',
-          'Content-Type': 'application/xml; charset=utf-8',
+  let response!: Response;
+  let lastNetworkErr: unknown;
+  for (let attempt = 0; attempt < 2; attempt++) {
+    try {
+      response = await fetchWithTimeout(
+        fetchFn,
+        url,
+        {
+          method: 'PROPFIND',
+          headers: {
+            Authorization: buildAuthHeader(config.username, config.password),
+            Depth: '1',
+            'Content-Type': 'application/xml; charset=utf-8',
+          },
+          body: PROPFIND_BODY,
         },
-        body: PROPFIND_BODY,
-      },
-      METADATA_TIMEOUT_MS,
-    );
-  } catch (e) {
+        METADATA_TIMEOUT_MS,
+      );
+      if (response.status >= 500 && attempt === 0) {
+        await response.body?.cancel().catch(() => {});
+        continue;
+      }
+      lastNetworkErr = undefined;
+      break;
+    } catch (e) {
+      lastNetworkErr = e;
+      const msg = e instanceof Error ? e.message : String(e);
+      if (attempt === 0 && !/timed out/i.test(msg)) continue;
+      break;
+    }
+  }
+  if (lastNetworkErr !== undefined) {
     throw new WebDAVRequestError(
-      (e instanceof Error ? e.message : String(e)) || 'Network error',
+      (lastNetworkErr instanceof Error ? lastNetworkErr.message : String(lastNetworkErr)) ||
+        'Network error',
       undefined,
       'NETWORK',
     );
@@ -660,9 +696,43 @@ export const headFile = async (
  */
 export const mkdir = async (config: WebDAVConfig, path: string): Promise<void> => {
   const response = await requestWithMethod(config, path, 'MKCOL');
-  if (response.status === 201 || response.status === 405) return;
-  if (response.status === 401 || response.status === 403) {
+  if (
+    response.status === 200 ||
+    response.status === 201 ||
+    response.status === 204 ||
+    response.status === 405
+  ) {
+    return;
+  }
+  if (response.status === 401) {
     throw new WebDAVRequestError('Authentication failed', response.status, 'AUTH_FAILED');
+  }
+  // Some WebDAV servers (Nutstore/Alist/Nextcloud mount roots) answer 403 or 301/302
+  // on MKCOL for an already-existing read-only parent collection. Probe Depth: 0
+  // before treating 403 as terminal AUTH_FAILED.
+  if (response.status === 403 || response.status === 301 || response.status === 302) {
+    await response.body?.cancel().catch(() => {});
+    try {
+      const probe = await requestWithMethod(config, path, 'PROPFIND', {
+        headers: {
+          Depth: '0',
+          'Content-Type': 'application/xml; charset=utf-8',
+        },
+        body: PROPFIND_BODY,
+      });
+      await probe.body?.cancel().catch(() => {});
+      if (probe.status === 200 || probe.status === 207) {
+        return;
+      }
+      if (probe.status === 401 || probe.status === 403) {
+        throw new WebDAVRequestError('Authentication failed', probe.status, 'AUTH_FAILED');
+      }
+    } catch (e) {
+      if (e instanceof WebDAVRequestError && e.code === 'AUTH_FAILED') throw e;
+    }
+    if (response.status === 403) {
+      throw new WebDAVRequestError('Authentication failed', response.status, 'AUTH_FAILED');
+    }
   }
   if (response.status === 409) {
     // Conflict — usually means a parent directory is missing. Surface as

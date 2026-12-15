@@ -90,8 +90,8 @@ export function useAppUrlIngress() {
     const unlistenSingleInstance = getCurrentWindow().listen<SingleInstancePayload>(
       'single-instance',
       ({ payload }) => {
-        const url = payload.args?.[1];
-        if (url) dispatch([url]);
+        const urls = (payload.args ?? []).slice(1).filter((arg) => !!arg && !arg.startsWith('-'));
+        if (urls.length > 0) dispatch(urls);
       },
     );
 

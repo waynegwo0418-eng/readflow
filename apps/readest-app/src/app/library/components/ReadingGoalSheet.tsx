@@ -61,6 +61,9 @@ export const ReadingGoalSheet: React.FC<ReadingGoalSheetProps> = ({
       <div
         onClick={(e) => e.stopPropagation()}
         className='bg-base-100 eink:border-base-content w-full max-w-md rounded-t-3xl p-5 shadow-2xl eink:border sm:rounded-3xl'
+        style={{
+          paddingBottom: 'max(1.25rem, calc(env(safe-area-inset-bottom, 0px) + 1rem))',
+        }}
       >
         <div className='flex items-center justify-between'>
           <div className='flex items-center gap-2'>

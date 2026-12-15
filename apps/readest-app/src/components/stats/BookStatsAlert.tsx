@@ -5,6 +5,8 @@ import { useAuth } from '@/context/AuthContext';
 import { useTranslation } from '@/hooks/useTranslation';
 import { isSyncCategoryEnabled } from '@/services/sync/syncCategories';
 import type { StatisticsDb } from '@/services/statistics/statisticsDb';
+import { useEnv } from '@/context/EnvContext';
+import { runFileStatsSyncPass } from '@/services/sync/file/runLibrarySync';
 import type { StatBook } from '@/types/statistics';
 import { eventDispatcher } from '@/utils/event';
 
@@ -26,6 +28,7 @@ interface BookStatsAlertProps {
  */
 const BookStatsAlert: React.FC<BookStatsAlertProps> = ({ db, action, onClose, onDone }) => {
   const _ = useTranslation();
+  const { envConfig } = useEnv();
   const { user } = useAuth();
   const synced = !!user && isSyncCategoryEnabled('stats');
   const merge = action.type === 'merge';
@@ -43,6 +46,9 @@ const BookStatsAlert: React.FC<BookStatsAlertProps> = ({ db, action, onClose, on
         await sync.mergeBookStats(db, client, action.sources, action.target);
       } else {
         await sync.deleteBookStats(db, client, action.books);
+      }
+      if (isSyncCategoryEnabled('stats')) {
+        void runFileStatsSyncPass(envConfig, { force: true });
       }
       onDone();
     } catch (err) {

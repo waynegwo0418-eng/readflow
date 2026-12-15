@@ -336,6 +336,12 @@ const SettingsDialog: React.FC<{ bookKey: string }> = ({ bookKey }) => {
     handleClose();
   };
 
+  useEffect(() => {
+    if (activePanel === 'TTS' && !settings?.showTTSButton) {
+      setActivePanel('Control');
+    }
+  }, [activePanel, settings?.showTTSButton]);
+
   // handle activeSettingsItemId: switch to correct panel and scroll to item
   useEffect(() => {
     if (!activeSettingsItemId) return;
@@ -347,6 +353,7 @@ const SettingsDialog: React.FC<{ bookKey: string }> = ({ bookKey }) => {
         font: 'Font',
         layout: 'Layout',
         theme: 'Theme',
+        color: 'Theme',
         control: 'Control',
         tts: 'TTS',
         language: 'Language',
@@ -356,7 +363,8 @@ const SettingsDialog: React.FC<{ bookKey: string }> = ({ bookKey }) => {
       };
       const panelKey = parts[1]?.toLowerCase();
       const targetPanel = panelMap[panelKey || ''];
-      if (targetPanel && targetPanel !== activePanel) {
+      const isDisabled = tabConfig.find((t) => t.tab === targetPanel)?.disabled;
+      if (targetPanel && !isDisabled && targetPanel !== activePanel) {
         // eslint-disable-next-line react-hooks/set-state-in-effect -- panel switch based on external navigation is intended
         setActivePanel(targetPanel);
       }
@@ -435,7 +443,7 @@ const SettingsDialog: React.FC<{ bookKey: string }> = ({ bookKey }) => {
       mutationObserver.disconnect();
       container.removeEventListener('scroll', updateScrollState);
     };
-  }, [setFontPanelView]);
+  }, [setFontPanelView, settings?.showTTSButton]);
 
   const handleScrollTabsForward = () => {
     const container = tabsRef.current;
@@ -550,8 +558,8 @@ const SettingsDialog: React.FC<{ bookKey: string }> = ({ bookKey }) => {
                     <Icon className='me-0' />
                     <span
                       className={clsx(
-                        window.innerWidth < 640 && 'hidden',
-                        !(showAllTabLabels || activePanel === tab) && 'hidden',
+                        'hidden sm:inline',
+                        !(showAllTabLabels || activePanel === tab) && 'hidden!',
                       )}
                     >
                       {label}
