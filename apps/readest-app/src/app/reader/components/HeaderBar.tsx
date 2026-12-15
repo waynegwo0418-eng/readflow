@@ -84,8 +84,8 @@ const HeaderBar: React.FC<HeaderBarProps> = ({
   const isTopLeftPanelVisible = uiRtl ? isNotebookVisible : isSideBarVisible;
   const { getView, getViewSettings, getViewState, setViewSettings, setHoveredBookKey } =
     useReaderStore();
-  const viewSettings = getViewSettings(bookKey);
-  const viewState = getViewState(bookKey);
+  const viewSettings = getViewSettings?.(bookKey);
+  const viewState = getViewState?.(bookKey);
   const bookData = useBookData(bookKey);
   const autoScrollEnabled = !!viewState?.autoScrollEnabled;
   const isScrolledMode = !!viewSettings?.scrolled;
@@ -148,21 +148,7 @@ const HeaderBar: React.FC<HeaderBarProps> = ({
 
   const handleToggleAutoScroll = () => {
     if (bookData?.isFixedLayout && !isScrolledMode) return;
-    if (!autoScrollEnabled && !isScrolledMode && viewSettings && !bookData?.isFixedLayout) {
-      applyScrolledModeChange({
-        envConfig,
-        bookKey,
-        nextScrolled: true,
-        viewSettings,
-        view: getView(bookKey),
-        isFixedLayout: !!bookData?.isFixedLayout,
-        setViewSettings,
-      });
-      setTimeout(() => {
-        eventDispatcher.dispatch('autoscroll-toggle', { bookKey });
-      }, 50);
-      return;
-    }
+    if (!autoScrollEnabled) setHoveredBookKey(null);
     eventDispatcher.dispatch('autoscroll-toggle', { bookKey });
   };
 

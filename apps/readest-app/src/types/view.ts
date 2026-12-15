@@ -43,6 +43,14 @@ export interface Renderer extends HTMLElement {
   subpixelOffset: number;
   autoScrolling?: boolean;
   autoScrollTouchYielding?: boolean;
+  startAutoScrollEngine?: (
+    velocity: number,
+    callbacks?: { onEnd?: () => void; onNextSection?: () => void },
+  ) => boolean;
+  setAutoScrollVelocity?: (velocity: number) => void;
+  pauseAutoScrollEngine?: () => void;
+  resumeAutoScrollEngine?: (velocity?: number) => boolean;
+  stopAutoScrollEngine?: () => void;
   scrollProp: 'scrollLeft' | 'scrollTop';
   sideProp: 'width' | 'height';
   pageColors?: {

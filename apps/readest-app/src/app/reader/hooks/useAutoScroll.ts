@@ -76,7 +76,8 @@ export const useAutoScroll = (
   const _ = useTranslation();
   const { envConfig, appService } = useEnv();
   const isMobile = !!(appService?.isMobileApp || appService?.isMobile);
-  const { getViewSettings, getViewState, setAutoScrollEnabled } = useReaderStore();
+  const { getViewSettings, getViewState, setAutoScrollEnabled, setHoveredBookKey } =
+    useReaderStore();
   const inited = useReaderStore((state) => state.viewStates[bookKey]?.inited);
   const viewSettings = getViewSettings(bookKey);
   const [active, setActive] = useState(false);
@@ -90,6 +91,11 @@ export const useAutoScroll = (
   const [wipe, setWipe] = useState(false);
   // The session's mode, for the scroller callbacks created once below.
   const wipeRef = useRef(false);
+  const isMobileRef = useRef(isMobile);
+  isMobileRef.current = isMobile;
+  const gpuEngineActiveRef = useRef(false);
+  const sessionActiveRef = useRef(false);
+  const sessionPausedRef = useRef(false);
   const exactPosRef = useRef<number | null>(null);
   const lastWholePosRef = useRef<number | null>(null);
   const wipeResidualRef = useRef(0);
@@ -116,115 +122,183 @@ export const useAutoScroll = (
   const scrollCheckAtRef = useRef(0);
   const lastPosRef = useRef<number | null>(null);
 
+  const cleanupSessionState = () => {
+    void wiperRef.current?.stop();
+    gpuEngineActiveRef.current = false;
+    sessionActiveRef.current = false;
+    sessionPausedRef.current = false;
+    exactPosRef.current = null;
+    lastWholePosRef.current = null;
+    wipeResidualRef.current = 0;
+    wasYieldingRef.current = false;
+    resumeRampStartRef.current = null;
+    setActive(false);
+    setPaused(false);
+    sleepDeadlineRef.current = null;
+    setSleepTimerMinutes(null);
+    setSleepDeadline(null);
+    setAutoScrollEnabled(bookKey, false);
+    if (!closingRef.current) {
+      saveViewSettings(envConfig, bookKey, 'autoScrollRunning', false, true, false);
+    }
+    sessionCleanupRef.current?.();
+    sessionCleanupRef.current = null;
+    const view = viewRef.current;
+    const settings = getViewSettings(bookKey);
+    if (view?.renderer) {
+      view.renderer.autoScrolling = false;
+    }
+    if (view && settings) {
+      view.renderer.toggleAttribute('animated', !!settings.animated && !settings.isEink);
+      applyPageTurnAttributes(view, settings, !!view.isFixedLayout);
+    }
+  };
+  const cleanupSessionStateRef = useRef(cleanupSessionState);
+  cleanupSessionStateRef.current = cleanupSessionState;
+
   const scrollerRef = useRef<PacedScroller | null>(null);
   if (!scrollerRef.current) {
     scrollerRef.current = new PacedScroller({
       smoothDt: isMobile,
-      onFrameDelta: isMobile
-        ? (floatDelta) => {
-            if (wipeRef.current) {
-              wipeResidualRef.current += floatDelta;
-              const whole = Math.trunc(wipeResidualRef.current);
-              if (whole !== 0) {
-                wipeResidualRef.current -= whole;
-                wiperRef.current?.advance(whole);
-              }
-              if (scrollerRef.current?.active && !scrollerRef.current?.paused) {
-                wiperRef.current?.render(wipeResidualRef.current);
-              }
-              return;
-            }
-            const view = viewRef.current;
-            const renderer = view?.renderer;
-            if (!renderer) return;
+      onFrameDelta: (floatDelta) => {
+        if (wipeRef.current) {
+          wipeResidualRef.current += floatDelta;
+          const whole = Math.trunc(wipeResidualRef.current);
+          if (whole !== 0) {
+            wipeResidualRef.current -= whole;
+            wiperRef.current?.advance(whole);
+          }
+          if (scrollerRef.current?.active && !scrollerRef.current?.paused) {
+            wiperRef.current?.render(wipeResidualRef.current);
+          }
+          return;
+        }
+        const view = viewRef.current;
+        const renderer = view?.renderer;
+        if (!renderer) return;
 
-            // Yield unconditionally during manual touch drag & native inertial fling.
-            if (renderer.autoScrollTouchYielding) {
-              wasYieldingRef.current = true;
-              exactPosRef.current = null;
-              lastWholePosRef.current = null;
-              stallStartRef.current = null;
-              return;
-            }
-
-            const nowMs = Date.now();
-            if (exactPosRef.current === null) {
-              const livePos = renderer.containerPosition;
-              exactPosRef.current = livePos;
-              lastWholePosRef.current = Math.trunc(livePos);
-              lastPosRef.current = livePos;
-              scrollCheckAtRef.current = nowMs;
-              if (wasYieldingRef.current) {
-                resumeRampStartRef.current = performance.now();
-                wasYieldingRef.current = false;
-              }
-            }
-
-            let ramp = 1;
-            if (resumeRampStartRef.current !== null) {
-              const elapsed = performance.now() - resumeRampStartRef.current;
-              if (elapsed >= 180) {
-                resumeRampStartRef.current = null;
-              } else {
-                ramp = Math.max(0.08, elapsed / 180);
-              }
-            }
-
-            if (nowMs - scrollCheckAtRef.current >= 400 && lastWholePosRef.current !== null) {
-              const actual = renderer.containerPosition;
-              const expectedWhole = lastWholePosRef.current;
-              scrollCheckAtRef.current = nowMs;
-              if (Math.abs(actual - expectedWhole) > 2) {
-                // External scroll shift (prepended chapter or jump): preserve sub-pixel phase.
-                const frac = exactPosRef.current - expectedWhole;
-                lastWholePosRef.current = Math.trunc(actual);
-                exactPosRef.current = lastWholePosRef.current + frac;
-                lastPosRef.current = actual;
-                stallStartRef.current = null;
-              } else {
-                const prevChecked = lastPosRef.current ?? actual;
-                lastPosRef.current = actual;
-                if (Math.abs(actual - prevChecked) < 0.5 && Math.abs(floatDelta * ramp) > 0.01) {
-                  if (stallStartRef.current === null) {
-                    stallStartRef.current = nowMs;
-                  } else if (nowMs - stallStartRef.current >= AUTO_SCROLL_STALL_MS) {
-                    stallStartRef.current = nowMs;
-                    if (renderer.atEnd) {
-                      scrollerRef.current?.stop();
-                      eventDispatcher.dispatch('toast', {
-                        message: _('End of book'),
-                        type: 'info',
-                      });
-                      return;
-                    } else {
-                      view.next();
-                      exactPosRef.current = null;
-                      lastWholePosRef.current = null;
-                      return;
-                    }
+        if (!isMobileRef.current) {
+          const sign = renderer.scrollProp === 'scrollLeft' ? -1 : 1;
+          wipeResidualRef.current += floatDelta;
+          const delta = Math.trunc(wipeResidualRef.current);
+          if (delta !== 0) {
+            wipeResidualRef.current -= delta;
+            const before = renderer.containerPosition;
+            renderer.containerPosition = before + sign * delta;
+            const now = Date.now();
+            const moved = lastPosRef.current !== null && before !== lastPosRef.current;
+            lastPosRef.current = before;
+            if (stallStartRef.current !== null || now - scrollCheckAtRef.current >= 200) {
+              scrollCheckAtRef.current = now;
+              if (renderer.containerPosition === before) {
+                if (stallStartRef.current === null) {
+                  stallStartRef.current = now;
+                } else if (now - stallStartRef.current >= AUTO_SCROLL_STALL_MS) {
+                  stallStartRef.current = now;
+                  if (renderer.atEnd) {
+                    scrollerRef.current?.stop();
+                    eventDispatcher.dispatch('toast', { message: _('End of book'), type: 'info' });
+                    return;
+                  } else {
+                    view.next();
+                    return;
                   }
+                }
+              } else {
+                stallStartRef.current = null;
+              }
+            } else if (moved) {
+              stallStartRef.current = null;
+            }
+          }
+          renderer.subpixelOffset = sign * wipeResidualRef.current;
+          return;
+        }
+
+        // Mobile fallback when GPU WAAPI engine is unavailable (e.g. vertical writing
+        // scrolled mode or test environment). Yield unconditionally during touch drag & fling.
+        if (renderer.autoScrollTouchYielding) {
+          wasYieldingRef.current = true;
+          exactPosRef.current = null;
+          lastWholePosRef.current = null;
+          stallStartRef.current = null;
+          return;
+        }
+
+        const nowMs = Date.now();
+        if (exactPosRef.current === null) {
+          const livePos = renderer.containerPosition;
+          exactPosRef.current = livePos;
+          lastWholePosRef.current = Math.trunc(livePos);
+          lastPosRef.current = livePos;
+          scrollCheckAtRef.current = nowMs;
+          if (wasYieldingRef.current) {
+            resumeRampStartRef.current = performance.now();
+            wasYieldingRef.current = false;
+          }
+        }
+
+        let ramp = 1;
+        if (resumeRampStartRef.current !== null) {
+          const elapsed = performance.now() - resumeRampStartRef.current;
+          if (elapsed >= 180) {
+            resumeRampStartRef.current = null;
+          } else {
+            ramp = Math.max(0.08, elapsed / 180);
+          }
+        }
+
+        if (nowMs - scrollCheckAtRef.current >= 400 && lastWholePosRef.current !== null) {
+          const actual = renderer.containerPosition;
+          const expectedWhole = lastWholePosRef.current;
+          scrollCheckAtRef.current = nowMs;
+          if (Math.abs(actual - expectedWhole) > 2) {
+            const frac = exactPosRef.current - expectedWhole;
+            lastWholePosRef.current = Math.trunc(actual);
+            exactPosRef.current = lastWholePosRef.current + frac;
+            lastPosRef.current = actual;
+            stallStartRef.current = null;
+          } else {
+            const prevChecked = lastPosRef.current ?? actual;
+            lastPosRef.current = actual;
+            if (Math.abs(actual - prevChecked) < 0.5 && Math.abs(floatDelta * ramp) > 0.01) {
+              if (stallStartRef.current === null) {
+                stallStartRef.current = nowMs;
+              } else if (nowMs - stallStartRef.current >= AUTO_SCROLL_STALL_MS) {
+                stallStartRef.current = nowMs;
+                if (renderer.atEnd) {
+                  scrollerRef.current?.stop();
+                  eventDispatcher.dispatch('toast', {
+                    message: _('End of book'),
+                    type: 'info',
+                  });
+                  return;
                 } else {
-                  stallStartRef.current = null;
+                  view.next();
+                  exactPosRef.current = null;
+                  lastWholePosRef.current = null;
+                  return;
                 }
               }
+            } else {
+              stallStartRef.current = null;
             }
-
-            const sign = renderer.scrollProp === 'scrollLeft' ? -1 : 1;
-            const nextPos = exactPosRef.current + sign * floatDelta * ramp;
-            exactPosRef.current = nextPos;
-            const wholeCss = Math.trunc(nextPos);
-            if (wholeCss !== lastWholePosRef.current) {
-              renderer.containerPosition = wholeCss;
-              lastWholePosRef.current = wholeCss;
-            }
-            // Fractional-DPR exact physical-pixel compensation: absorb Blink's
-            // Math.round(wholeCss * dpr) rounding error into compositor translate3d.
-            const dpr = (typeof window !== 'undefined' && window.devicePixelRatio) || 1;
-            const snappedDevicePx = Math.sign(wholeCss) * Math.round(Math.abs(wholeCss) * dpr);
-            const targetDevicePx = nextPos * dpr;
-            renderer.subpixelOffset = (targetDevicePx - snappedDevicePx) / dpr;
           }
-        : undefined,
+        }
+
+        const sign = renderer.scrollProp === 'scrollLeft' ? -1 : 1;
+        const nextPos = exactPosRef.current + sign * floatDelta * ramp;
+        exactPosRef.current = nextPos;
+        const wholeCss = Math.trunc(nextPos);
+        if (wholeCss !== lastWholePosRef.current) {
+          renderer.containerPosition = wholeCss;
+          lastWholePosRef.current = wholeCss;
+        }
+        const dpr = (typeof window !== 'undefined' && window.devicePixelRatio) || 1;
+        const snappedDevicePx = Math.sign(wholeCss) * Math.round(Math.abs(wholeCss) * dpr);
+        const targetDevicePx = nextPos * dpr;
+        renderer.subpixelOffset = (targetDevicePx - snappedDevicePx) / dpr;
+      },
       scrollBy: (delta) => {
         if (wipeRef.current) {
           wiperRef.current?.advance(delta);
@@ -233,17 +307,12 @@ export const useAutoScroll = (
         const view = viewRef.current;
         const renderer = view?.renderer;
         if (!renderer) return;
-        // Vertical-writing books scroll along the horizontal axis in scrolled
-        // mode, where reading forward means going more negative (foliate
-        // paginator negates scrolled-mode offsets for vertical writing).
         const sign = renderer.scrollProp === 'scrollLeft' ? -1 : 1;
         const before = renderer.containerPosition;
         renderer.containerPosition = before + sign * delta;
         const now = Date.now();
         const moved = lastPosRef.current !== null && before !== lastPosRef.current;
         lastPosRef.current = before;
-        // Defer synchronous read-after-write checks outside stall bursts so scrolled
-        // frames stay compositor-bound instead of triggering forced layout every tick.
         if (stallStartRef.current !== null || now - scrollCheckAtRef.current >= 200) {
           scrollCheckAtRef.current = now;
           if (renderer.containerPosition === before) {
@@ -255,8 +324,6 @@ export const useAutoScroll = (
                 scrollerRef.current?.stop();
                 eventDispatcher.dispatch('toast', { message: _('End of book'), type: 'info' });
               } else {
-                // Single-section scroll mode parks at the section end; hop to
-                // the next section and keep going.
                 view?.next();
               }
             }
@@ -267,10 +334,6 @@ export const useAutoScroll = (
           stallStartRef.current = null;
         }
       },
-      // Whole pixels are all a scroll offset can express, so the remainder is
-      // rendered as a sub-pixel transform on the scrollport. Without it a slow
-      // session visibly steps: at the minimum speed of 5px/s the page jumps a
-      // whole pixel every 200ms instead of gliding.
       onSubpixel: (offset) => {
         if (wipeRef.current) {
           wiperRef.current?.render(offset);
@@ -282,37 +345,7 @@ export const useAutoScroll = (
         renderer.subpixelOffset = sign * offset;
       },
       onStop: () => {
-        // The wiper is kept: until its turn back lands, isWipeAhead holds the
-        // page it brought in back from the reading position, also on close.
-        void wiperRef.current?.stop();
-        exactPosRef.current = null;
-        lastWholePosRef.current = null;
-        wipeResidualRef.current = 0;
-        wasYieldingRef.current = false;
-        resumeRampStartRef.current = null;
-        setActive(false);
-        setPaused(false);
-        sleepDeadlineRef.current = null;
-        setSleepTimerMinutes(null);
-        setSleepDeadline(null);
-        setAutoScrollEnabled(bookKey, false);
-        if (!closingRef.current) {
-          saveViewSettings(envConfig, bookKey, 'autoScrollRunning', false, true, false);
-        }
-        sessionCleanupRef.current?.();
-        sessionCleanupRef.current = null;
-        // The session is over (the store says so): page turns animate as set
-        // again. Also after a scrolled session, which held them off when the
-        // View menu switched to paginated mode before it stopped.
-        const view = viewRef.current;
-        const settings = getViewSettings(bookKey);
-        if (view?.renderer) {
-          view.renderer.autoScrolling = false;
-        }
-        if (view && settings) {
-          view.renderer.toggleAttribute('animated', !!settings.animated && !settings.isEink);
-          applyPageTurnAttributes(view, settings, !!view.isFixedLayout);
-        }
+        cleanupSessionStateRef.current();
       },
     });
   }
@@ -381,7 +414,42 @@ export const useAutoScroll = (
 
   const isWipeAhead = useCallback(() => !!wiperRef.current?.ahead, []);
 
+  const stopSession = () => {
+    if (gpuEngineActiveRef.current) {
+      viewRef.current?.renderer.stopAutoScrollEngine?.();
+      cleanupSessionState();
+      return;
+    }
+    if (scrollerRef.current?.active) {
+      scrollerRef.current.stop();
+    } else if (sessionActiveRef.current) {
+      cleanupSessionState();
+    }
+  };
+  const stopSessionRef = useRef(stopSession);
+  stopSessionRef.current = stopSession;
+
   const togglePause = () => {
+    if (!sessionActiveRef.current) return;
+    if (gpuEngineActiveRef.current) {
+      const renderer = viewRef.current?.renderer;
+      if (sessionPausedRef.current) {
+        const velocity = (AUTO_SCROLL_BASE_PX_PER_SEC * speedRef.current) / 100;
+        const resumed = renderer?.resumeAutoScrollEngine?.(velocity);
+        if (resumed === false) {
+          gpuEngineActiveRef.current = false;
+          if (renderer && !wipeRef.current) renderer.autoScrolling = true;
+          scrollerRef.current?.start(velocity);
+        }
+        sessionPausedRef.current = false;
+        setPaused(false);
+      } else {
+        renderer?.pauseAutoScrollEngine?.();
+        sessionPausedRef.current = true;
+        setPaused(true);
+      }
+      return;
+    }
     const scroller = scrollerRef.current!;
     if (!scroller.active) return;
     // A paused wipe shows the page being read, live, so any word on it can be
@@ -408,6 +476,7 @@ export const useAutoScroll = (
       scroller.pause();
       void wiperRef.current?.suspend();
     }
+    sessionPausedRef.current = scroller.paused;
     setPaused(scroller.paused);
   };
 
@@ -420,7 +489,12 @@ export const useAutoScroll = (
     );
     speedRef.current = next;
     setSpeedState(next);
-    scrollerRef.current!.setVelocity((AUTO_SCROLL_BASE_PX_PER_SEC * next) / 100);
+    const velocity = (AUTO_SCROLL_BASE_PX_PER_SEC * next) / 100;
+    if (gpuEngineActiveRef.current) {
+      viewRef.current?.renderer.setAutoScrollVelocity?.(velocity);
+    } else {
+      scrollerRef.current!.setVelocity(velocity);
+    }
     if (persist) saveViewSettings(envConfig, bookKey, 'autoScrollSpeed', next, false, false);
   };
 
@@ -482,11 +556,11 @@ export const useAutoScroll = (
     // Fixed-layout books keep Auto Scroll scrolled-only.
     const wipeMode = !renderer.scrolled;
     if (wipeMode && view.isFixedLayout) return;
+    if (useReaderStore.getState().hoveredBookKey === bookKey) {
+      setHoveredBookKey?.(null);
+    }
     wipeRef.current = wipeMode;
     setWipe(wipeMode);
-    if (!wipeMode) {
-      renderer.autoScrolling = true;
-    }
     scrollCheckAtRef.current = 0;
     lastPosRef.current = null;
     exactPosRef.current = null;
@@ -498,7 +572,29 @@ export const useAutoScroll = (
     speedRef.current = speedNow;
     setSpeedState(speedNow);
     stallStartRef.current = null;
-    scroller.start((AUTO_SCROLL_BASE_PX_PER_SEC * speedNow) / 100);
+    const velocity = (AUTO_SCROLL_BASE_PX_PER_SEC * speedNow) / 100;
+    const startedGpu =
+      !wipeMode &&
+      isMobileRef.current &&
+      typeof renderer.startAutoScrollEngine === 'function' &&
+      renderer.startAutoScrollEngine(velocity, {
+        onEnd: () => {
+          stopSessionRef.current();
+          eventDispatcher.dispatch('toast', { message: _('End of book'), type: 'info' });
+        },
+        onNextSection: () => {
+          void view.next();
+        },
+      });
+    gpuEngineActiveRef.current = !!startedGpu;
+    if (!startedGpu) {
+      if (!wipeMode) {
+        renderer.autoScrolling = true;
+      }
+      scroller.start(velocity);
+    }
+    sessionActiveRef.current = true;
+    sessionPausedRef.current = false;
     setActive(true);
     setPaused(false);
     setAutoScrollEnabled(bookKey, true);
@@ -506,7 +602,7 @@ export const useAutoScroll = (
 
     const onKeydown = (event: KeyboardEvent) => {
       if (event.key === 'Escape') {
-        scroller.stop();
+        stopSessionRef.current();
         return;
       }
       if (event.ctrlKey || event.altKey || event.metaKey || isEditableKeyTarget(event.target)) {
@@ -530,7 +626,7 @@ export const useAutoScroll = (
       }
     };
     const onWheel = (event: WheelEvent) => {
-      if (!scroller.active || event.deltaY === 0) return;
+      if (!sessionActiveRef.current || event.deltaY === 0) return;
       const inPill =
         event.target instanceof Element && !!event.target.closest('[data-autoscroll-pill="true"]');
       if (!event.shiftKey && !inPill) return;
@@ -603,18 +699,17 @@ export const useAutoScroll = (
   };
 
   useEffect(() => {
-    const scroller = scrollerRef.current!;
     const onToggle = (event: CustomEvent) => {
       if (event.detail?.bookKey !== bookKey) return;
-      if (scroller.active) scroller.stop();
+      if (sessionActiveRef.current) stopSessionRef.current();
       else startSession();
     };
     // Escape, Space, +/- typed inside the book iframe arrive as forwarded messages.
     const onMessage = (msg: MessageEvent) => {
-      if (msg.data?.type !== 'iframe-keydown' || !scroller.active) return;
+      if (msg.data?.type !== 'iframe-keydown' || !sessionActiveRef.current) return;
       const key = msg.data.key as string | undefined;
       if (key === 'Escape') {
-        scroller.stop();
+        stopSessionRef.current();
       } else if (!msg.data.ctrlKey && !msg.data.altKey && !msg.data.metaKey) {
         if (key === ' ') togglePauseRef.current();
         else if (key === '+' || key === '=' || key === ']') adjustSpeedRef.current(1);
@@ -623,11 +718,15 @@ export const useAutoScroll = (
         else if (key === 'ArrowDown') adjustSpeedRef.current(-1, AUTO_SCROLL_FINE_STEP);
       }
     };
-    // A tap on the page pauses/resumes the session; consuming the click keeps
-    // it from also turning the page or toggling the header/footer bars.
+    // A tap on the page pauses/resumes the session (or closes the bars first if
+    // they are open); consuming the click keeps it from turning the page.
     const onSingleClick = () => {
-      if (!scroller.active) return false;
-      togglePause();
+      if (!sessionActiveRef.current) return false;
+      if (useReaderStore.getState().hoveredBookKey === bookKey) {
+        setHoveredBookKey?.(null);
+        return true;
+      }
+      togglePauseRef.current();
       return true;
     };
     eventDispatcher.on('autoscroll-toggle', onToggle);
@@ -644,8 +743,7 @@ export const useAutoScroll = (
   // Scrolled and paginated mode run different sessions; switching ends it.
   const scrolled = !!viewSettings?.scrolled;
   useEffect(() => {
-    const scroller = scrollerRef.current;
-    if (scroller?.active && wipeRef.current === scrolled) scroller.stop();
+    if (sessionActiveRef.current && wipeRef.current === scrolled) stopSessionRef.current();
   }, [scrolled]);
 
   // Resume the session the book was closed in (#5631). Waits for the view to
@@ -668,7 +766,7 @@ export const useAutoScroll = (
       sleepDeadlineRef.current = null;
       setSleepTimerMinutes(null);
       setSleepDeadline(null);
-      scrollerRef.current?.stop();
+      stopSessionRef.current();
       eventDispatcher.dispatch('toast', {
         type: 'info',
         message: _('Sleep timer ended — Auto Scroll stopped'),
@@ -684,7 +782,7 @@ export const useAutoScroll = (
     closingRef.current = false;
     return () => {
       closingRef.current = true;
-      scrollerRef.current?.stop();
+      stopSessionRef.current();
     };
   }, []);
 
@@ -704,6 +802,6 @@ export const useAutoScroll = (
     setSpeed,
     cycleSleepTimer,
     setSleepTimer,
-    stop: () => scrollerRef.current?.stop(),
+    stop: () => stopSessionRef.current(),
   };
 };

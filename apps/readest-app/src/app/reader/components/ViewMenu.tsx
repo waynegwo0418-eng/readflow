@@ -61,8 +61,15 @@ const ViewMenu: React.FC<ViewMenuProps> = ({
   const { user } = useAuth();
   const { envConfig, appService } = useEnv();
   const { setSettingsDialogOpen, setSettingsDialogBookKey } = useSettingsStore();
-  const { getView, getViewSettings, getViewState, getProgress, setViewSettings, recreateViewer } =
-    useReaderStore();
+  const {
+    getView,
+    getViewSettings,
+    getViewState,
+    getProgress,
+    setViewSettings,
+    setHoveredBookKey,
+    recreateViewer,
+  } = useReaderStore();
   const config = useBookConfig(bookKey)!;
   const bookData = useBookData(bookKey)!;
   const viewSettings = getViewSettings(bookKey)!;
@@ -204,6 +211,7 @@ const ViewMenu: React.FC<ViewMenuProps> = ({
 
   const toggleAutoScroll = () => {
     setIsDropdownOpen?.(false);
+    if (!viewState?.autoScrollEnabled) setHoveredBookKey?.(null);
     eventDispatcher.dispatch('autoscroll-toggle', { bookKey });
   };
 

@@ -985,6 +985,18 @@ const handleTouchEv = (bookKey: string, event: TouchEvent, type: string) => {
       endLayeredTurnTouch(bookKey);
     }
   }
+  if (type === 'iframe-touchmove' && event.touches.length === 1) {
+    const gesture = touchGestures.get(bookKey);
+    if (!gesture?.turnHost) {
+      const currentTarget = event.currentTarget as Document | null;
+      const frame = currentTarget?.defaultView?.frameElement;
+      const root = frame?.getRootNode?.();
+      const host = root && 'host' in root ? (root.host as HTMLElement) : null;
+      if (host?.localName === 'foliate-paginator' && host.hasAttribute('data-gpu-autoscroll')) {
+        return;
+      }
+    }
+  }
   window.postMessage(
     {
       type: type,
@@ -1005,7 +1017,15 @@ export const handleTouchStart = (bookKey: string, event: TouchEvent) => {
   // targeting the detached span, so its later events never reach the
   // document. Forward them from the span, only once it is detached.
   const target = event.target as Node | null;
-  if (!target?.addEventListener || target === event.currentTarget) return;
+  const currentDoc = event.currentTarget as Document | null;
+  const frame = currentDoc?.defaultView?.frameElement;
+  const root = frame?.getRootNode?.();
+  const host = root && 'host' in root ? (root.host as HTMLElement) : null;
+  const isScrolledReflowDoc =
+    host?.localName === 'foliate-paginator' &&
+    host.getAttribute('flow') === 'scrolled' &&
+    !getNativeTurnHost(event);
+  if (isScrolledReflowDoc || !target?.addEventListener || target === event.currentTarget) return;
   const forward = (type: string) => (e: Event) => {
     if (!target.isConnected) handleTouchEv(bookKey, e as TouchEvent, type);
   };

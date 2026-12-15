@@ -37,7 +37,7 @@ index f25535f..22541a6 100644
  }
  
 diff --git a/paginator.js b/paginator.js
-index b1d286c..99a2652 100644
+index b1d286c..c582377 100644
 --- a/paginator.js
 +++ b/paginator.js
 @@ -288,7 +288,7 @@ const slideTurnAnimation = (element, scrollProp, endValue, exitSign, width, dura
@@ -57,52 +57,86 @@ index b1d286c..99a2652 100644
  }
  
  const layeredSettlePlaybackRate = (style, speed) => {
-@@ -463,6 +464,33 @@ const injectViewTransitionStyles = () => {
+@@ -463,6 +464,28 @@ const injectViewTransitionStyles = () => {
          from { --foliate-fold: 0%; }
          to { --foliate-fold: 118%; }
      }
-+    /* Wave ("扫过"): an arc-feathered reveal front sweeps across the outgoing
-+       snapshot over the live stationary incoming page underneath, keeping native
-+       display color space and pixel clarity. */
-+    @property --foliate-wave {
-+        syntax: '<percentage>';
-+        inherits: false;
-+        initial-value: 0%;
-+    }
++    /* Wave ("扫过"): hardware-composited clip-path sweep peels the outgoing
++       snapshot across the live stationary incoming page underneath with zero
++       per-frame gradient rasterization and zero display brightness shift. */
 +    .foliate-vt-wave.foliate-vt-eat-right::view-transition-old(foliate-turn) {
 +        z-index: 1;
-+        -webkit-mask-image: radial-gradient(108% 180% at 100% 50%, transparent calc(var(--foliate-wave) - 8%), black var(--foliate-wave));
-+        mask-image: radial-gradient(108% 180% at 100% 50%, transparent calc(var(--foliate-wave) - 8%), black var(--foliate-wave));
-+        animation: foliate-turn-wave-sweep 300ms cubic-bezier(0.25, 0.46, 0.45, 0.94) both;
++        animation: foliate-turn-wave-sweep-left 280ms cubic-bezier(0.25, 0.46, 0.45, 0.94) both;
 +    }
 +    .foliate-vt-wave.foliate-vt-eat-left::view-transition-old(foliate-turn) {
 +        z-index: 1;
-+        -webkit-mask-image: radial-gradient(108% 180% at 0% 50%, transparent calc(var(--foliate-wave) - 8%), black var(--foliate-wave));
-+        mask-image: radial-gradient(108% 180% at 0% 50%, transparent calc(var(--foliate-wave) - 8%), black var(--foliate-wave));
-+        animation: foliate-turn-wave-sweep 300ms cubic-bezier(0.25, 0.46, 0.45, 0.94) both;
++        animation: foliate-turn-wave-sweep-right 280ms cubic-bezier(0.25, 0.46, 0.45, 0.94) both;
 +    }
 +    .foliate-vt-wave::view-transition-new(foliate-turn) {
 +        animation: none;
 +    }
-+    @keyframes foliate-turn-wave-sweep {
-+        from { --foliate-wave: 0%; }
-+        to { --foliate-wave: 108%; }
++    @keyframes foliate-turn-wave-sweep-left {
++        from { clip-path: inset(0 0 0 0); }
++        to { clip-path: inset(0 100% 0 0); }
++    }
++    @keyframes foliate-turn-wave-sweep-right {
++        from { clip-path: inset(0 0 0 0); }
++        to { clip-path: inset(0 0 0 100%); }
 +    }
      `
      document.head.append(style)
  }
-@@ -2115,6 +2143,21 @@ export class Paginator extends HTMLElement {
+@@ -2054,6 +2077,8 @@ export const getColumnGapHostTracks = ({ columnGap, marginLeft, marginRight, hos
+     }
+ }
+ 
++const GPU_AUTOSCROLL_CHUNK_PX = 192
++
+ // NOTE: everything here assumes the so-called "negative scroll type" for RTL
+ export class Paginator extends HTMLElement {
+     static observedAttributes = [
+@@ -2062,7 +2087,20 @@ export class Paginator extends HTMLElement {
+         'no-preload', 'no-background', 'no-continuous-scroll',
+     ]
+     #root = this.attachShadow({ mode: 'open' })
+-    #observer = new ResizeObserver(() => this.render())
++    #lastObservedWidth = 0
++    #gpuSuppressResize = false
++    #observer = new ResizeObserver(entries => {
++        const rect = entries[0]?.contentRect
++        if (rect) {
++            const w = Math.round(rect.width)
++            if (this.scrolled && !this.#vertical && this.#gpuSuppressResize
++                && Math.abs(w - this.#lastObservedWidth) < 1) {
++                return
++            }
++            this.#lastObservedWidth = w
++        }
++        this.render()
++    })
+     #top
+     #background
+     #container
+@@ -2115,6 +2153,29 @@ export class Paginator extends HTMLElement {
      #pendingRelocate = null
      #scrollLocked = false
      #subpixelOffset = 0
 +    #autoScrolling = false
-+    #autoScrollTouchDown = false
-+    #autoScrollTouchMoved = false
-+    #autoScrollTouchYielding = false
-+    #autoScrollTouchStartX = 0
-+    #autoScrollTouchStartY = 0
-+    #autoScrollTouchStartPos = 0
-+    #autoScrollSettleTimer = null
++    #gpuActive = false
++    #gpuVelocity = 20
++    #gpuBaseVelocity = 20
++    #gpuChunkPx = 0
++    #gpuAnimDuration = 0
++    #gpuAnim = null
++    #gpuOverscanPx = 0
++    #gpuCallbacks = null
++    #gpuTouchYielding = false
++    #gpuTouchDown = false
++    #gpuTouchStartX = 0
++    #gpuTouchStartY = 0
++    #gpuResumeTimer = null
++    #gpuResizeTimer = null
++    #gpuLastRelocateAt = 0
 +    #autoScrollRelocateIdleId = null
 +    #autoScrollCommitPending = null
 +    #autoScrollScheduleIdleRelocate = null
@@ -113,7 +147,31 @@ index b1d286c..99a2652 100644
      #isAnimating = false
      // Generation counter for slideTurnAnimation and the push turn: a newer
      // turn bumps it so an in-flight animation stops touching the DOM.
-@@ -2346,9 +2389,55 @@ export class Paginator extends HTMLElement {
+@@ -2268,6 +2329,23 @@ export class Paginator extends HTMLElement {
+         :host([flow="scrolled"]) #container.vertical {
+             flex-direction: row;
+         }
++        :host([flow="scrolled"][data-gpu-autoscroll]) #container {
++            align-self: start;
++            height: calc(100% + var(--_autoscroll-overscan, 0px));
++            overflow-anchor: none;
++            scrollbar-width: none;
++        }
++        :host([flow="scrolled"][data-gpu-autoscroll]) #container > * {
++            flex-shrink: 0;
++        }
++        :host([flow="scrolled"][data-gpu-autoscroll]) #container::-webkit-scrollbar {
++            display: none;
++        }
++        :host([flow="scrolled"][data-gpu-autoscroll]) #container::after {
++            content: '';
++            display: block;
++            flex: 0 0 var(--_autoscroll-overscan, 0px);
++        }
+         #header {
+             grid-column: 3 / 4;
+             grid-row: 1;
+@@ -2346,9 +2424,44 @@ export class Paginator extends HTMLElement {
                  this.#afterScroll('container-scroll')
              }
          }, 250)
@@ -136,32 +194,21 @@ index b1d286c..99a2652 100644
 +            }
 +        }
 +        this.#container.addEventListener('scrollend', () => {
-+            if (this.#autoScrolling && this.#autoScrollTouchYielding && !this.#autoScrollTouchDown) {
-+                this.#armAutoScrollSettle(32)
++            if (this.#gpuActive && this.#gpuTouchYielding && !this.#gpuTouchDown) {
++                this.#armGpuResume(80)
 +            }
 +        })
          this.#container.addEventListener('scroll', () => {
              if (this.#pagePreview) return
 -            if (!this.#isAnimating) this.dispatchEvent(new Event('scroll'))
-+            if (this.#autoScrolling && this.scrolled) {
-+                if (this.#autoScrollTouchDown
-+                    && Math.abs(this.containerPosition - this.#autoScrollTouchStartPos) > 1) {
-+                    this.#autoScrollTouchMoved = true
-+                    if (!this.#autoScrollTouchYielding) {
-+                        this.#autoScrollTouchYielding = true
-+                        this.#subpixelOffset = 0
-+                        this.#container.style.transform = ''
-+                    }
-+                } else if (this.#autoScrollTouchYielding && !this.#autoScrollTouchDown) {
-+                    const hasScrollEnd = 'onscrollend' in this.#container
-+                    this.#armAutoScrollSettle(hasScrollEnd ? 2500 : 180)
-+                }
++            if (this.#gpuActive && this.#gpuTouchYielding && !this.#gpuTouchDown) {
++                this.#armGpuResume(220)
 +            }
 +            const now = this.#autoScrolling ? Date.now() : 0
 +            if (!this.#isAnimating) {
-+                if (!this.#autoScrolling || this.#autoScrollTouchYielding
++                if (!this.#autoScrolling || this.#gpuTouchYielding
 +                    || now - this.#lastAutoScrollEmitAt >= 1000) {
-+                    if (this.#autoScrolling && !this.#autoScrollTouchYielding) {
++                    if (this.#autoScrolling && !this.#gpuTouchYielding) {
 +                        this.#lastAutoScrollEmitAt = now
 +                    }
 +                    this.dispatchEvent(new Event('scroll'))
@@ -170,12 +217,12 @@ index b1d286c..99a2652 100644
              // Keep the per-view backgrounds glued to the content while a swipe
              // drag scrolls the container (no animation runs then). During the
              // snap animation #isAnimating is set and the destination background
-@@ -2360,7 +2449,16 @@ export class Paginator extends HTMLElement {
+@@ -2360,7 +2473,16 @@ export class Paginator extends HTMLElement {
              // is still 4+ pages deep during a one-page drag, and the scroll that
              // settles the gesture re-fires this with the finger already up, so the
              // top-up just moves off the active drag instead of being skipped.
 -            if (!this.noPreload && !this.noContinuousScroll && !this.#filling
-+            const checkPreload = !this.#autoScrolling || this.#autoScrollTouchYielding || (() => {
++            const checkPreload = !this.#autoScrolling || this.#gpuTouchYielding || (() => {
 +                const pos = this.#renderedStart
 +                if (now - this.#lastPreloadCheckAt < 800
 +                    && Math.abs(pos - this.#lastPreloadCheckPos) < Math.max(160, this.size * 0.5))
@@ -188,7 +235,7 @@ index b1d286c..99a2652 100644
                  && !this.#stabilizing && !this.#touchScrolled) {
                  const minPages = 5
                  const pagesAhead = this.size > 0
-@@ -2387,7 +2485,7 @@ export class Paginator extends HTMLElement {
+@@ -2387,7 +2509,7 @@ export class Paginator extends HTMLElement {
              // previous section unloaded (readest/readest#4112). The
              // #loadAdjacentSection scroll compensation keeps the viewport
              // anchored as the section is inserted above.
@@ -197,7 +244,7 @@ index b1d286c..99a2652 100644
                  && !this.#filling && !this.#stabilizing) {
                  const minPages = 5
                  const pagesBehind = this.size > 0
-@@ -2418,15 +2516,18 @@ export class Paginator extends HTMLElement {
+@@ -2418,15 +2540,18 @@ export class Paginator extends HTMLElement {
              // ends the run. Skipped during a finger drag for the same reason
              // preloading is: the measurement drops frames mid-swipe, and the
              // release settles through the debounce anyway (readest#4785).
@@ -208,7 +255,7 @@ index b1d286c..99a2652 100644
 -                    scrollBurstStart = now
 -                    scrolledScrollRelocate()
 +            if (this.scrolled && !this.#isAnimating && !this.#touchScrolled
-+                && !this.#autoScrollTouchYielding) {
++                && !this.#gpuTouchYielding) {
 +                const burstNow = this.#autoScrolling ? now : Date.now()
 +                const relocateInterval = this.#autoScrolling ? 10000 : SCROLL_RELOCATE_MAX_WAIT
 +                if (scrollBurstStart == null) scrollBurstStart = burstNow
@@ -223,7 +270,7 @@ index b1d286c..99a2652 100644
          })
  
          const opts = { passive: false }
-@@ -2700,6 +2801,7 @@ export class Paginator extends HTMLElement {
+@@ -2700,6 +2825,7 @@ export class Paginator extends HTMLElement {
              existing.destroy()
              this.#container.removeChild(existing.element)
              this.#views.delete(index)
@@ -231,7 +278,7 @@ index b1d286c..99a2652 100644
          }
          let offsetBeforeExpand = null
          const view = new View({
-@@ -2710,6 +2812,7 @@ export class Paginator extends HTMLElement {
+@@ -2710,6 +2836,7 @@ export class Paginator extends HTMLElement {
                      ? this.containerPosition : null
              },
              onExpand: () => {
@@ -239,7 +286,7 @@ index b1d286c..99a2652 100644
                  this.#layOutViewsAfter(index)
                  this.#padLastPage()
                  // The primary view, or one before it, reflowed: what the
-@@ -2733,6 +2836,7 @@ export class Paginator extends HTMLElement {
+@@ -2733,6 +2860,7 @@ export class Paginator extends HTMLElement {
              },
          })
          this.#views.set(index, view)
@@ -247,7 +294,7 @@ index b1d286c..99a2652 100644
          const sorted = this.#sortedViews
          const myPos = sorted.findIndex(([i]) => i === index)
          const nextEntry = sorted[myPos + 1]
-@@ -2802,6 +2906,7 @@ export class Paginator extends HTMLElement {
+@@ -2802,6 +2930,7 @@ export class Paginator extends HTMLElement {
          this.#views.delete(index)
          this.#viewSizes.delete(index)
          this.#viewColumns.delete(index)
@@ -255,7 +302,29 @@ index b1d286c..99a2652 100644
          this.#layOutViewsAfter(index)
          if (shift) this.containerPosition = position + shift
          this.#padLastPage()
-@@ -3172,7 +3277,7 @@ export class Paginator extends HTMLElement {
+@@ -3110,6 +3239,11 @@ export class Paginator extends HTMLElement {
+         if (this.#views.size === 0) return
+         const primaryView = this.#primaryView
+         if (!primaryView) return
++        const resumeGpu = this.#gpuActive
++        if (resumeGpu) {
++            this.#clearGpuResumeTimer()
++            this.#commitGpuAnim(false)
++        }
+         // a resize can land while a navigation is still stabilizing
+         const stabilizing = this.#stabilizing
+         this.#stabilizing = true
+@@ -3147,6 +3281,9 @@ export class Paginator extends HTMLElement {
+         if (kept) frame.addEventListener('resize', forgetOnWidth, { once: true })
+         this.#stabilizing = stabilizing
+         this.dispatchEvent(new Event('stabilized'))
++        if (resumeGpu && this.#gpuActive && this.scrolled && !this.#vertical) {
++            this.#armGpuResume(32)
++        }
+     }
+     // Whether a view's iframe still has the reader's width from before a resize
+     #frameWidthStale(view) {
+@@ -3172,7 +3309,7 @@ export class Paginator extends HTMLElement {
      // working page turns.
      get #layeredTurn() {
          const style = this.getAttribute('turn-style')
@@ -264,7 +333,19 @@ index b1d286c..99a2652 100644
              && typeof document.startViewTransition === 'function'
              ? style : null
      }
-@@ -3218,11 +3323,17 @@ export class Paginator extends HTMLElement {
+@@ -3187,7 +3324,10 @@ export class Paginator extends HTMLElement {
+             : scrolled ? 'height' : 'width'
+     }
+     get size() {
+-        return this.#container.getBoundingClientRect()[this.sideProp]
++        const raw = this.#container.getBoundingClientRect()[this.sideProp]
++        return this.scrolled && !this.#vertical && this.#gpuOverscanPx > 0
++            ? Math.max(0, raw - this.#gpuOverscanPx)
++            : raw
+     }
+     get viewSize() {
+         const primaryView = this.#primaryView
+@@ -3218,11 +3358,17 @@ export class Paginator extends HTMLElement {
      get isOverflowY() {
          return false
      }
@@ -282,7 +363,7 @@ index b1d286c..99a2652 100644
          return total
      }
      get #renderedStart() {
-@@ -3263,18 +3374,83 @@ export class Paginator extends HTMLElement {
+@@ -3263,18 +3409,250 @@ export class Paginator extends HTMLElement {
      // container's scrollable overflow, which desynchronizes the scroll math
      // (readest#5663). Transforming the scrollport moves it as a whole and
      // leaves its scrollable overflow untouched.
@@ -300,10 +381,9 @@ index b1d286c..99a2652 100644
 +        if (next) {
 +            this.#container.style.willChange = 'transform'
 +        } else {
-+            this.#clearAutoScrollSettleTimer()
-+            this.#autoScrollTouchDown = false
-+            this.#autoScrollTouchMoved = false
-+            this.#autoScrollTouchYielding = false
++            this.#clearGpuResumeTimer()
++            this.#gpuTouchDown = false
++            this.#gpuTouchYielding = false
 +            if (this.#autoScrollRelocateIdleId != null) {
 +                if (typeof cancelIdleCallback === 'function') {
 +                    cancelIdleCallback(this.#autoScrollRelocateIdleId)
@@ -319,35 +399,203 @@ index b1d286c..99a2652 100644
 +        }
 +    }
 +    get autoScrollTouchYielding() {
-+        return this.#autoScrollTouchYielding
++        return this.#gpuTouchYielding
 +    }
-+    #clearAutoScrollSettleTimer() {
-+        if (this.#autoScrollSettleTimer != null) {
-+            clearTimeout(this.#autoScrollSettleTimer)
-+            this.#autoScrollSettleTimer = null
++    startAutoScrollEngine(velocity, callbacks) {
++        if (!this.scrolled || this.#vertical || typeof this.#container?.animate !== 'function') {
++            return false
++        }
++        this.#clearGpuResumeTimer()
++        this.#commitGpuAnim(true)
++        this.#gpuActive = true
++        this.#gpuVelocity = Math.max(1, Number(velocity) || 1)
++        this.#gpuCallbacks = callbacks ?? null
++        this.#gpuTouchYielding = false
++        this.#gpuTouchDown = false
++        this.#gpuLastRelocateAt = Date.now()
++        this.autoScrolling = true
++        this.#launchGpuChunk(false)
++        return true
++    }
++    setAutoScrollVelocity(velocity) {
++        this.#gpuVelocity = Math.max(1, Number(velocity) || 1)
++        const anim = this.#gpuAnim
++        if (anim && this.#gpuBaseVelocity > 0) {
++            const rate = this.#gpuVelocity / this.#gpuBaseVelocity
++            try {
++                anim.updatePlaybackRate(rate)
++            } catch {
++                try { anim.playbackRate = rate } catch { /* unsupported */ }
++            }
 +        }
 +    }
-+    #armAutoScrollSettle(delayMs) {
-+        this.#clearAutoScrollSettleTimer()
-+        this.#autoScrollSettleTimer = setTimeout(() => {
-+            this.#autoScrollSettleTimer = null
-+            if (!this.#autoScrollTouchDown) {
-+                this.#autoScrollTouchYielding = false
-+                if (this.#autoScrolling) this.#autoScrollScheduleIdleRelocate?.()
++    pauseAutoScrollEngine() {
++        if (!this.#gpuActive) return
++        this.#clearGpuResumeTimer()
++        this.#gpuActive = false
++        this.#gpuTouchYielding = false
++        this.#gpuTouchDown = false
++        this.#commitGpuAnim(false)
++        this.autoScrolling = false
++    }
++    resumeAutoScrollEngine(velocity) {
++        return this.startAutoScrollEngine(velocity ?? this.#gpuVelocity, this.#gpuCallbacks)
++    }
++    stopAutoScrollEngine() {
++        this.#clearGpuResumeTimer()
++        this.#gpuActive = false
++        this.#gpuCallbacks = null
++        this.#gpuTouchYielding = false
++        this.#gpuTouchDown = false
++        this.#commitGpuAnim(false)
++        this.autoScrolling = false
++    }
++    #setGpuOverscan(px) {
++        if (px === this.#gpuOverscanPx) return
++        this.#gpuSuppressResize = true
++        if (this.#gpuResizeTimer != null) {
++            clearTimeout(this.#gpuResizeTimer)
++            this.#gpuResizeTimer = null
++        }
++        this.#gpuOverscanPx = px
++        if (px > 0) {
++            this.#container.style.setProperty('--_autoscroll-overscan', `${px}px`)
++            this.setAttribute('data-gpu-autoscroll', '')
++        } else {
++            this.removeAttribute('data-gpu-autoscroll')
++            this.#container.style.removeProperty('--_autoscroll-overscan')
++        }
++        this.#gpuResizeTimer = setTimeout(() => {
++            this.#gpuResizeTimer = null
++            if (this.#gpuOverscanPx === 0) this.#gpuSuppressResize = false
++        }, 120)
++    }
++    #readCurrentTraveled() {
++        const anim = this.#gpuAnim
++        if (!anim || this.#gpuChunkPx <= 0) return 0
++        try {
++            const progress = anim.effect?.getComputedTiming?.()?.progress
++            if (typeof progress === 'number' && Number.isFinite(progress)) {
++                return Math.max(0, Math.min(1, progress)) * this.#gpuChunkPx
++            }
++        } catch { /* fallback below */ }
++        const t = Number(anim.currentTime)
++        const d = this.#gpuAnimDuration
++        if (Number.isFinite(t) && d > 0) {
++            return Math.max(0, Math.min(1, t / d)) * this.#gpuChunkPx
++        }
++        return 0
++    }
++    #commitGpuAnim(keepOverscan) {
++        const traveled = this.#readCurrentTraveled()
++        const anim = this.#gpuAnim
++        if (anim) {
++            anim.onfinish = null
++            anim.oncancel = null
++            this.#gpuAnim = null
++            this.#gpuChunkPx = 0
++            this.#gpuAnimDuration = 0
++            if (traveled > 0) {
++                this.#container.scrollTop += Math.round(traveled)
++            }
++            try { anim.cancel() } catch { /* ignore */ }
++        }
++        if (!keepOverscan) this.#setGpuOverscan(0)
++    }
++    #clearGpuResumeTimer() {
++        if (this.#gpuResumeTimer != null) {
++            clearTimeout(this.#gpuResumeTimer)
++            this.#gpuResumeTimer = null
++        }
++    }
++    #armGpuResume(delayMs) {
++        this.#clearGpuResumeTimer()
++        this.#gpuResumeTimer = setTimeout(() => {
++            this.#gpuResumeTimer = null
++            if (this.#gpuActive && !this.#gpuTouchDown) {
++                this.#gpuTouchYielding = false
++                this.#autoScrollScheduleIdleRelocate?.()
++                this.#launchGpuChunk(true)
 +            }
 +        }, delayMs)
++    }
++    #maybePreloadForwardForGpu() {
++        if (this.noPreload || this.noContinuousScroll || this.#filling || this.#stabilizing) return
++        const pagesAhead = this.size > 0
++            ? Math.floor((this.#renderedViewSize - this.#renderedEnd) / this.size)
++            : 0
++        if (pagesAhead >= 5) return
++        const sorted = this.#sortedViews
++        const lastIndex = sorted[sorted.length - 1]?.[0]
++        if (lastIndex == null) return
++        const nextIdx = this.#adjacentIndex(1, lastIndex)
++        if (nextIdx != null && !this.#views.has(nextIdx) && this.#isSameDirection(nextIdx)) {
++            this.#filling = true
++            this.#loadAdjacentSection(nextIdx).finally(() => {
++                this.#filling = false
++                this.dispatchEvent(new Event('stabilized'))
++            })
++        }
++    }
++    #launchGpuChunk(easeIn = false) {
++        if (!this.#gpuActive || this.#gpuTouchYielding || !this.scrolled || this.#vertical) return
++        this.#setGpuOverscan(GPU_AUTOSCROLL_CHUNK_PX)
++        const maxScroll = Math.max(0, this.#container.scrollHeight - this.#container.clientHeight)
++        const remaining = maxScroll - this.#container.scrollTop
++        if (remaining <= 1) {
++            if (this.atEnd) {
++                const callbacks = this.#gpuCallbacks
++                this.stopAutoScrollEngine()
++                callbacks?.onEnd?.()
++            } else if (this.#filling) {
++                this.#armGpuResume(200)
++            } else {
++                this.#gpuCallbacks?.onNextSection?.()
++                this.#armGpuResume(260)
++            }
++            return
++        }
++        const chunk = remaining >= GPU_AUTOSCROLL_CHUNK_PX
++            ? GPU_AUTOSCROLL_CHUNK_PX
++            : Math.max(1, Math.floor(remaining))
++        const velocity = Math.max(1, this.#gpuVelocity)
++        const duration = Math.max(16, (chunk / velocity) * 1000)
++        this.#gpuBaseVelocity = velocity
++        this.#gpuChunkPx = chunk
++        this.#gpuAnimDuration = duration
++        const anim = this.#container.animate(
++            [
++                { transform: 'translate3d(0px, 0px, 0px)' },
++                { transform: `translate3d(0px, ${-chunk}px, 0px)` },
++            ],
++            {
++                duration,
++                easing: easeIn ? 'cubic-bezier(0.22, 0.08, 0.35, 1)' : 'linear',
++                fill: 'forwards',
++            },
++        )
++        this.#gpuAnim = anim
++        anim.onfinish = () => {
++            if (this.#gpuAnim !== anim || !this.#gpuActive || this.#gpuTouchYielding) return
++            this.#gpuAnim = null
++            this.#gpuChunkPx = 0
++            this.#gpuAnimDuration = 0
++            this.#container.scrollTop += chunk
++            try { anim.cancel() } catch { /* ignore */ }
++            this.#maybePreloadForwardForGpu()
++            const now = Date.now()
++            if (now - this.#gpuLastRelocateAt >= 8000) {
++                this.#gpuLastRelocateAt = now
++                this.#autoScrollScheduleIdleRelocate?.()
++            }
++            this.#launchGpuChunk(false)
++        }
 +    }
      get subpixelOffset() {
          return this.#subpixelOffset
      }
      set subpixelOffset(offset) {
-+        if (this.#autoScrollTouchYielding) {
-+            if (this.#subpixelOffset !== 0) {
-+                this.#subpixelOffset = 0
-+                this.#container.style.transform = ''
-+            }
-+            return
-+        }
++        if (this.#gpuActive) return
          const value = Number.isFinite(offset) ? offset : 0
 -        if (value === this.#subpixelOffset) return
 +        if (Math.abs(value - this.#subpixelOffset) < 1e-4 && (value !== 0 || this.#subpixelOffset === 0)) return
@@ -370,41 +618,36 @@ index b1d286c..99a2652 100644
      }
      get scrollLocked() {
          return this.#scrollLocked
-@@ -3577,6 +3753,14 @@ export class Paginator extends HTMLElement {
+@@ -3577,6 +3955,12 @@ export class Paginator extends HTMLElement {
                  : localX >= bounds.width * (1 - LAYERED_EDGE_REGION) ? 1 : 0
              : 0
          const blocked = Boolean(multiTouch || this.#vtFinishing || this.#vtProgrammatic)
-+        if (this.scrolled && this.#autoScrolling && !blocked && touch) {
-+            this.#autoScrollTouchDown = true
-+            this.#autoScrollTouchMoved = false
-+            this.#autoScrollTouchStartX = touch.screenX ?? 0
-+            this.#autoScrollTouchStartY = touch.screenY ?? 0
-+            this.#autoScrollTouchStartPos = this.containerPosition
-+            this.#clearAutoScrollSettleTimer()
++        if (this.scrolled && this.#gpuActive && !blocked && touch) {
++            this.#gpuTouchDown = true
++            this.#gpuTouchStartX = touch.screenX ?? 0
++            this.#gpuTouchStartY = touch.screenY ?? 0
++            if (this.#gpuTouchYielding) this.#clearGpuResumeTimer()
 +        }
          this.#touchState = {
              x: touch?.screenX, y: touch?.screenY,
              t: e.timeStamp,
-@@ -3669,6 +3853,18 @@ export class Paginator extends HTMLElement {
+@@ -3669,6 +4053,15 @@ export class Paginator extends HTMLElement {
              return
          }
          if (this.scrolled) {
-+            if (this.#autoScrolling && this.#autoScrollTouchDown && !e.defaultPrevented) {
++            if (this.#gpuActive && this.#gpuTouchDown && !e.defaultPrevented) {
 +                const t = e.changedTouches?.[0]
-+                if (t && (Math.hypot(t.screenX - this.#autoScrollTouchStartX, t.screenY - this.#autoScrollTouchStartY) > 3
-+                    || Math.abs(this.containerPosition - this.#autoScrollTouchStartPos) > 1)) {
-+                    this.#autoScrollTouchMoved = true
-+                    if (!this.#autoScrollTouchYielding) {
-+                        this.#autoScrollTouchYielding = true
-+                        this.#subpixelOffset = 0
-+                        this.#container.style.transform = ''
++                if (t && Math.hypot(t.screenX - this.#gpuTouchStartX, t.screenY - this.#gpuTouchStartY) > 5) {
++                    if (!this.#gpuTouchYielding) {
++                        this.#gpuTouchYielding = true
++                        this.#commitGpuAnim(false)
 +                    }
 +                }
 +            }
              // A swipe that began at a single-section boundary takes over the
              // scroll once it heads past that boundary (readest#6792).
              if (state.pull) {
-@@ -3736,7 +3932,7 @@ export class Paginator extends HTMLElement {
+@@ -3736,7 +4129,7 @@ export class Paginator extends HTMLElement {
                  // still contributes to release intent below, but no longer
                  // appears as a first-frame jump. Curl preserves its existing
                  // touchstart-relative fold.
@@ -413,7 +656,7 @@ index b1d286c..99a2652 100644
                      ? totalDistance - drag.visualOriginDistance
                      : totalDistance
                  drag.progress = Math.max(0, Math.min(1,
-@@ -3788,7 +3984,15 @@ export class Paginator extends HTMLElement {
+@@ -3788,7 +4181,15 @@ export class Paginator extends HTMLElement {
              ? doc.defaultView.getComputedStyle(doc.documentElement)
                  .getPropertyValue('--theme-bg-color').trim()
              : ''
@@ -430,7 +673,7 @@ index b1d286c..99a2652 100644
          html.classList.remove(...VIEW_TRANSITION_CLASSES)
          html.classList.add(...classes)
          return namedHost
-@@ -3930,7 +4134,7 @@ export class Paginator extends HTMLElement {
+@@ -3930,7 +4331,7 @@ export class Paginator extends HTMLElement {
          const drag = {
              transition, offset, startPosition, forward,
              style, progress: 0, anims: null,
@@ -439,28 +682,20 @@ index b1d286c..99a2652 100644
                  ? Math.max(0, forward ? along : -along) : 0,
              // Progress must use the width of the actual named snapshot. The
              // inner content container can be narrower because of page margins;
-@@ -4087,6 +4291,20 @@ export class Paginator extends HTMLElement {
+@@ -4087,6 +4488,12 @@ export class Paginator extends HTMLElement {
          this.#bgAnimContext = null
          const state = this.#touchState
          if (state) state.active = false
 +        if (this.scrolled) {
-+            this.#autoScrollTouchDown = false
-+            if (this.#autoScrolling) {
-+                if (this.#autoScrollTouchMoved
-+                    || Math.abs(this.containerPosition - this.#autoScrollTouchStartPos) > 1) {
-+                    this.#autoScrollTouchYielding = true
-+                    const hasScrollEnd = 'onscrollend' in this.#container
-+                    this.#armAutoScrollSettle(hasScrollEnd ? 600 : 180)
-+                } else {
-+                    this.#clearAutoScrollSettleTimer()
-+                    this.#autoScrollTouchYielding = false
-+                }
++            this.#gpuTouchDown = false
++            if (this.#gpuActive && this.#gpuTouchYielding) {
++                this.#armGpuResume(220)
 +            }
 +        }
          if (state?.blocked) {
              this.#touchScrolled = false
              // A second finger may have joined a touch that took over a turn.
-@@ -4154,10 +4372,11 @@ export class Paginator extends HTMLElement {
+@@ -4154,10 +4561,11 @@ export class Paginator extends HTMLElement {
          const drag = this.#vtDrag
          if (drag) {
              this.#vtDrag = null
@@ -475,7 +710,7 @@ index b1d286c..99a2652 100644
              const gestureAligned = state
                  ? Math.abs(gestureDx) > Math.abs(gestureDy) : true
              const alongV = this.#rtl ? -(state?.vx ?? 0) : (state?.vx ?? 0)
-@@ -4174,14 +4393,14 @@ export class Paginator extends HTMLElement {
+@@ -4174,14 +4582,14 @@ export class Paginator extends HTMLElement {
                  + progressVelocity * SLIDE_RELEASE_PROJECTION_MS / drag.width
              const curlFlick = Math.abs(alongV) > 0.3
                  ? Math.sign(alongV) * (drag.forward ? 1 : -1) : 0
@@ -493,22 +728,51 @@ index b1d286c..99a2652 100644
                  drag.progress = releaseVisualProgress
                  this.#vtDragScrub(drag)
              }
-@@ -4217,6 +4436,18 @@ export class Paginator extends HTMLElement {
+@@ -4217,6 +4625,14 @@ export class Paginator extends HTMLElement {
      }
      #onTouchCancel() {
          this.#bgAnimContext = null
-+        if (this.scrolled && this.#autoScrolling) {
-+            this.#autoScrollTouchDown = false
-+            this.#autoScrollTouchYielding = true
-+            if (this.#subpixelOffset !== 0) {
-+                this.#subpixelOffset = 0
-+                this.#container.style.transform = ''
++        if (this.scrolled && this.#gpuActive) {
++            this.#gpuTouchDown = false
++            if (!this.#gpuTouchYielding) {
++                this.#gpuTouchYielding = true
++                this.#commitGpuAnim(false)
 +            }
-+            const moved = this.#autoScrollTouchMoved
-+                || Math.abs(this.containerPosition - this.#autoScrollTouchStartPos) > 1
-+            const hasScrollEnd = 'onscrollend' in this.#container
-+            this.#armAutoScrollSettle(moved ? (hasScrollEnd ? 2500 : 220) : 180)
++            this.#armGpuResume(260)
 +        }
          const state = this.#touchState
          if (state) {
              state.active = false
+@@ -4354,6 +4770,11 @@ export class Paginator extends HTMLElement {
+         })
+     }
+     async #scrollTo(offset, reason, smooth) {
++        if (this.#gpuActive && this.scrolled && reason !== 'anchor') {
++            this.#gpuTouchYielding = true
++            this.#commitGpuAnim(false)
++            this.#armGpuResume(220)
++        }
+         const { size } = this
+         const animate = (reason === 'snap' || smooth)
+             && this.hasAttribute('animated') && !this.hasAttribute('eink')
+@@ -4503,11 +4924,15 @@ export class Paginator extends HTMLElement {
+     // classes on the document root, where the ::view-transition pseudo tree
+     // lives.
+     async #viewTransitionTurn(offset, reason, style) {
+-        // A layered transition has exclusive ownership of the document-level
+-        // pseudo tree. Ignore overlapping navigation until its lifecycle has
+-        // reached cleanup; otherwise the newer generation strands the older
+-        // turn before it can dispatch `finished`.
+-        if (this.#vtDrag || this.#vtFinishing || this.#vtProgrammatic) return
++        // A layered drag/finish owns the document-level pseudo tree; only allow
++        // rapid sequential taps to replace an in-flight programmatic turn.
++        if (this.#vtDrag || this.#vtFinishing) return
++        if (this.#vtProgrammatic) {
++            try { this.#vtProgrammatic.transition.skipTransition?.() } catch { /* ignore */ }
++            this.#vtProgrammatic = null
++            this.#vtCleanup()
++            this.#isAnimating = false
++        }
+         // An accepted keyboard/tap turn owns navigation for the remainder of
+         // any finger that is still down. Permanently reject a pending arena
+         // candidate so its later move cannot reuse the pre-turn start point

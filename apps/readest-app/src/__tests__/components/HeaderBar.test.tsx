@@ -49,6 +49,8 @@ vi.mock('@/store/readerStore', () => ({
     hoveredBookKey: 'book-1',
     getView: () => null,
     getViewSettings: () => ({ enableAnnotationQuickActions }),
+    getViewState: () => null,
+    setViewSettings: vi.fn(),
     setHoveredBookKey,
   }),
 }));
@@ -324,5 +326,20 @@ describe('HeaderBar focus reveal (#6940)', () => {
     });
     focusHeaderButton();
     expect(setHoveredBookKey).not.toHaveBeenCalledWith('book-1');
+  });
+});
+
+describe('HeaderBar Auto Scroll button parity', () => {
+  it('starts paginated Auto Scroll without forcing Scrolled Mode and hides bars', () => {
+    const dispatch = vi.spyOn(eventDispatcher, 'dispatch');
+    try {
+      setViewport(390, 844);
+      renderHeader();
+      fireEvent.click(screen.getByRole('button', { name: 'Auto Scroll' }));
+      expect(setHoveredBookKey).toHaveBeenCalledWith(null);
+      expect(dispatch).toHaveBeenCalledWith('autoscroll-toggle', { bookKey: 'book-1' });
+    } finally {
+      dispatch.mockRestore();
+    }
   });
 });

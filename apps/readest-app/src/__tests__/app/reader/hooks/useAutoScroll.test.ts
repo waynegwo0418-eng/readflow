@@ -16,6 +16,7 @@ const h = vi.hoisted(() => ({
   inited: false,
   previewMode: false,
   setAutoScrollEnabled: vi.fn(),
+  setHoveredBookKey: vi.fn(),
   saveViewSettings: vi.fn(),
   applyPageTurnAttributes: vi.fn(),
   hoveredBookKey: null as string | null,
@@ -32,6 +33,7 @@ vi.mock('@/store/readerStore', () => {
     getViewSettings: () => h.viewSettings,
     getViewState: () => ({ inited: h.inited, previewMode: h.previewMode }),
     setAutoScrollEnabled: h.setAutoScrollEnabled,
+    setHoveredBookKey: h.setHoveredBookKey,
   };
   const useReaderStore = (selector?: (s: typeof state) => unknown) =>
     selector ? selector(state) : state;
@@ -899,5 +901,68 @@ describe('useAutoScroll — mobile fractional-DPR compensation and ManualTouchYi
       await vi.advanceTimersByTimeAsync(220);
     });
     expect(renderer.containerPosition).toBeGreaterThan(450);
+  });
+
+  test('engages GPU WAAPI autoscroll engine on mobile scrolled mode, manages lifecycle, and hides open bars', async () => {
+    const startAutoScrollEngine = vi.fn(() => true);
+    const setAutoScrollVelocity = vi.fn();
+    const pauseAutoScrollEngine = vi.fn();
+    const resumeAutoScrollEngine = vi.fn(() => true);
+    const stopAutoScrollEngine = vi.fn();
+    const gpuViewRef = {
+      current: {
+        next: vi.fn(),
+        renderer: {
+          scrolled: true,
+          scrollProp: 'scrollTop',
+          containerPosition: 0,
+          atEnd: false,
+          subpixelOffset: 0,
+          toggleAttribute: vi.fn(),
+          startAutoScrollEngine,
+          setAutoScrollVelocity,
+          pauseAutoScrollEngine,
+          resumeAutoScrollEngine,
+          stopAutoScrollEngine,
+        },
+      },
+    } as unknown as React.RefObject<FoliateView | null>;
+
+    h.hoveredBookKey = BOOK_KEY;
+    const { result } = renderHook(() => useAutoScroll(BOOK_KEY, gpuViewRef));
+    await toggle();
+
+    expect(startAutoScrollEngine).toHaveBeenCalledOnce();
+    expect(h.setHoveredBookKey).toHaveBeenCalledWith(null);
+    expect(result.current.active).toBe(true);
+    expect(result.current.paused).toBe(false);
+
+    // Speed change forwards to GPU playbackRate controller without stopping.
+    act(() => result.current.adjustSpeed(1));
+    expect(setAutoScrollVelocity).toHaveBeenCalledWith((20 * 105) / 100);
+
+    // Pause/resume delegate cleanly to GPU engine.
+    act(() => result.current.togglePause());
+    expect(pauseAutoScrollEngine).toHaveBeenCalledOnce();
+    expect(result.current.paused).toBe(true);
+
+    act(() => result.current.togglePause());
+    expect(resumeAutoScrollEngine).toHaveBeenCalledWith((20 * 105) / 100);
+    expect(result.current.paused).toBe(false);
+
+    // When bars are open during GPU autoscroll, a single tap dismisses bars first without pausing.
+    h.setHoveredBookKey.mockClear();
+    h.hoveredBookKey = BOOK_KEY;
+    pauseAutoScrollEngine.mockClear();
+    const consumed = eventDispatcher.dispatchSync('iframe-single-click', {});
+    expect(consumed).toBe(true);
+    expect(h.setHoveredBookKey).toHaveBeenCalledWith(null);
+    expect(pauseAutoScrollEngine).not.toHaveBeenCalled();
+
+    // Explicit stop tears down GPU engine cleanly.
+    act(() => result.current.stop());
+    expect(stopAutoScrollEngine).toHaveBeenCalledOnce();
+    expect(result.current.active).toBe(false);
+    h.hoveredBookKey = null;
   });
 });
