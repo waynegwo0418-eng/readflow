@@ -1,17 +1,19 @@
 import clsx from 'clsx';
 import React, { useState } from 'react';
 import {
-  MdClose,
-  MdRefresh,
-  MdPause,
-  MdPlayArrow,
-  MdCloudUpload,
-  MdCloudDownload,
-  MdCheckCircle,
-  MdError,
-  MdCancel,
-  MdDeleteSweep,
-} from 'react-icons/md';
+  ArrowsClockwise,
+  CheckCircle,
+  CloudArrowDown,
+  CloudArrowUp,
+  CloudCheck,
+  Pause,
+  Play,
+  Prohibit,
+  Trash,
+  WarningCircle,
+  X,
+} from '@/components/icons';
+import EmptyState from '@/components/EmptyState';
 import { useTransferQueue } from '@/hooks/useTransferQueue';
 import { useTranslation } from '@/hooks/useTranslation';
 import { useResponsiveSize } from '@/hooks/useResponsiveSize';
@@ -72,20 +74,20 @@ const StatusIcon: React.FC<{
 }> = ({ status, type, size }) => {
   switch (status) {
     case 'completed':
-      return <MdCheckCircle className='text-success' size={size} />;
+      return <CheckCircle className='text-success' size={size} weight='duotone' />;
     case 'failed':
-      return <MdError className='text-error' size={size} />;
+      return <WarningCircle className='text-error' size={size} weight='duotone' />;
     case 'cancelled':
-      return <MdCancel className='text-warning' size={size} />;
+      return <Prohibit className='text-warning' size={size} />;
     case 'in_progress':
     case 'pending':
     default:
       return type === 'upload' ? (
-        <MdCloudUpload className='text-primary' size={size} />
+        <CloudArrowUp className='text-primary' size={size} weight='duotone' />
       ) : type === 'delete' ? (
-        <MdDeleteSweep className='text-primary' size={size} />
+        <Trash className='text-primary' size={size} />
       ) : (
-        <MdCloudDownload className='text-primary' size={size} />
+        <CloudArrowDown className='text-primary' size={size} weight='duotone' />
       );
   }
 };
@@ -163,7 +165,7 @@ const TransferItemRow: React.FC<{
             className='btn btn-ghost btn-sm btn-circle'
             aria-label={_('Retry')}
           >
-            <MdRefresh size={iconSize} />
+            <ArrowsClockwise size={iconSize} />
           </button>
         )}
         {transfer.kind !== 'file' && ['pending', 'in_progress'].includes(transfer.status) && (
@@ -172,7 +174,7 @@ const TransferItemRow: React.FC<{
             className='btn btn-ghost btn-sm btn-circle'
             aria-label={_('Cancel')}
           >
-            <MdClose size={iconSize} />
+            <X size={iconSize} />
           </button>
         )}
       </div>
@@ -297,7 +299,7 @@ const TransferQueuePanel: React.FC = () => {
                 title={_('Upload All')}
                 aria-label={_('Upload All')}
               >
-                <MdCloudUpload size={iconSize} />
+                <CloudArrowUp size={iconSize} />
                 <span className='text-xs'>{booksToUpload.length}</span>
               </button>
             )}
@@ -308,7 +310,7 @@ const TransferQueuePanel: React.FC = () => {
                 title={_('Download All')}
                 aria-label={_('Download All')}
               >
-                <MdCloudDownload size={iconSize} />
+                <CloudArrowDown size={iconSize} />
                 <span className='text-xs'>{booksToDownload.length}</span>
               </button>
             )}
@@ -318,7 +320,7 @@ const TransferQueuePanel: React.FC = () => {
               title={isQueuePaused ? _('Resume Transfers') : _('Pause Transfers')}
               aria-label={isQueuePaused ? _('Resume Transfers') : _('Pause Transfers')}
             >
-              {isQueuePaused ? <MdPlayArrow size={iconSize} /> : <MdPause size={iconSize} />}
+              {isQueuePaused ? <Play size={iconSize} /> : <Pause size={iconSize} />}
             </button>
             <button
               onClick={onClose}
@@ -326,7 +328,7 @@ const TransferQueuePanel: React.FC = () => {
               title={_('Close')}
               aria-label={_('Close')}
             >
-              <MdClose size={iconSize} />
+              <X size={iconSize} />
             </button>
           </div>
         </div>
@@ -366,7 +368,12 @@ const TransferQueuePanel: React.FC = () => {
         {/* Transfer list */}
         <div className='flex-1 overflow-y-auto p-2'>
           {filteredTransfers.length === 0 ? (
-            <div className='text-base-content/60 py-8 text-center'>{_('No transfers')}</div>
+            <EmptyState
+              compact
+              icon={<CloudCheck size={24} weight='duotone' />}
+              title={_('No transfers')}
+              description={_('Uploads and downloads will appear here.')}
+            />
           ) : (
             filteredTransfers.map((transfer) => (
               <TransferItemRow
@@ -386,25 +393,25 @@ const TransferQueuePanel: React.FC = () => {
             (transfer) => transfer.kind !== 'file' && isFailedLikeTransfer(transfer),
           ) && (
             <button onClick={retryAllFailed} className='btn btn-ghost btn-sm gap-1'>
-              <MdRefresh size={iconSize - 2} />
+              <ArrowsClockwise size={iconSize - 2} />
               {_('Retry All')}
             </button>
           )}
           {stats.pending > 0 && (
             <button onClick={clearPending} className='btn btn-ghost btn-sm gap-1'>
-              <MdDeleteSweep size={iconSize - 2} />
+              <Trash size={iconSize - 2} />
               {_('Clear Pending')}
             </button>
           )}
           {stats.completed > 0 && (
             <button onClick={clearCompleted} className='btn btn-ghost btn-sm gap-1'>
-              <MdDeleteSweep size={iconSize - 2} />
+              <Trash size={iconSize - 2} />
               {_('Clear Completed')}
             </button>
           )}
           {stats.failed > 0 && (
             <button onClick={clearFailed} className='btn btn-ghost btn-sm gap-1'>
-              <MdDeleteSweep size={iconSize - 2} />
+              <Trash size={iconSize - 2} />
               {_('Clear Failed')}
             </button>
           )}

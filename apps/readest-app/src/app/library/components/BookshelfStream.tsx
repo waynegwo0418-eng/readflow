@@ -17,6 +17,8 @@ import {
   type StateSnapshot,
   type VirtuosoHandle,
 } from 'react-virtuoso';
+import { Books } from '@/components/icons';
+import EmptyState from '@/components/EmptyState';
 import { MdChevronLeft, MdChevronRight } from 'react-icons/md';
 import type { Book, BooksGroup } from '@/types/book';
 import type { BookshelfDefinition } from '@/types/bookshelf';
@@ -490,9 +492,12 @@ export default function BookshelfStream({
       );
     if (row.type === 'empty')
       return (
-        <p className='text-base-content/60 transform-wrapper px-4 py-8 text-sm sm:px-6'>
-          {row.section.hideHeading ? _('No books') : _('No books in {{name}}', { name })}
-        </p>
+        <EmptyState
+          compact
+          icon={<Books size={24} weight='duotone' />}
+          title={row.section.hideHeading ? _('No books') : _('No books in {{name}}', { name })}
+          className='transform-wrapper'
+        />
       );
     if (row.type === 'carousel')
       return (

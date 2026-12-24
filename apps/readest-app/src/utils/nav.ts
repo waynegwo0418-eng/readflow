@@ -31,11 +31,11 @@ const createReaderWindow = async (appService: AppService, url: string) => {
   const newLabel = await reserveWindowLabel(newLabelPrefix);
   const win = new WebviewWindow(newLabel, {
     url,
-    width: 800,
-    height: 600,
+    width: 1200,
+    height: 800,
     center: true,
     resizable: true,
-    title: 'Readest',
+    title: 'ReadFlow',
     decorations: !!appService.isMacOSApp,
     // Linux stays opaque: a transparent WebKitGTK window turns invisible when
     // its web process is busy (#3682). macOS uses native decorations instead.
@@ -90,11 +90,11 @@ export const ensureMainLibraryWindow = async (appService: AppService) => {
   }
   const win = new WebviewWindow('main', {
     url: '/library',
-    width: 800,
-    height: 600,
+    width: 1200,
+    height: 800,
     center: true,
     resizable: true,
-    title: 'Readest',
+    title: 'ReadFlow',
     decorations: !!appService.isMacOSApp,
     // Linux stays opaque: a transparent WebKitGTK window turns invisible when
     // its web process is busy (#3682). macOS uses native decorations instead.

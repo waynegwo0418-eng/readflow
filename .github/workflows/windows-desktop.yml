@@ -96,7 +96,7 @@ jobs:
           NODE_OPTIONS: --max-old-space-size=8192
         run: |
           $ErrorActionPreference = 'Stop'
-          pnpm tauri icon ../../data/icons/readest-book.png
+          pnpm tauri icon ../../data/icons/readflow-manifest.json
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           pnpm tauri build --target x86_64-pc-windows-msvc --bundles nsis
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }

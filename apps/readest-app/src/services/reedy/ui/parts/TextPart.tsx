@@ -16,7 +16,7 @@ import remarkGfm from 'remark-gfm';
  */
 export const UserTextPart = memo(function UserTextPart({ text }: { text: string }) {
   return (
-    <div className='prose prose-sm dark:prose-invert max-w-none break-words whitespace-pre-wrap'>
+    <div className='prose prose-sm theme-dark:prose-invert max-w-none break-words whitespace-pre-wrap'>
       <ReactMarkdown
         remarkPlugins={[remarkGfm]}
         components={{
@@ -57,7 +57,7 @@ export const UserTextPart = memo(function UserTextPart({ text }: { text: string 
  */
 export const AssistantTextPart = memo(function AssistantTextPart({ text }: { text: string }) {
   return (
-    <div className='prose prose-sm dark:prose-invert max-w-none break-words'>
+    <div className='prose prose-sm theme-dark:prose-invert max-w-none break-words'>
       <ReactMarkdown
         remarkPlugins={[remarkGfm]}
         components={{

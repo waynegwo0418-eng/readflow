@@ -1,6 +1,7 @@
 import clsx from 'clsx';
 import React, { useDeferredValue, useEffect, useLayoutEffect, useMemo, useState } from 'react';
-import { LuChevronDown, LuSearch, LuTrash2 } from 'react-icons/lu';
+import { CaretDown, ClockCounterClockwise, MagnifyingGlass, Trash } from '@/components/icons';
+import EmptyState from '@/components/EmptyState';
 import { Virtuoso } from 'react-virtuoso';
 
 import { Toggle } from '@/components/primitives/toggle';
@@ -49,7 +50,7 @@ const EntityCard: React.FC<{
           <span className='font-semibold'>{entity.name}</span>
           {entity.description && <span className='mt-0.5 block text-xs'>{entity.description}</span>}
         </span>
-        <LuChevronDown
+        <CaretDown
           aria-hidden='true'
           className='mt-1 size-4 shrink-0 group-open:rotate-180 motion-safe:transition-transform'
         />
@@ -224,7 +225,7 @@ const XRayView: React.FC<{ bookKey: string }> = ({ bookKey }) => {
         <div ref={setFilters} className='shrink-0 space-y-2 px-3 py-2'>
           <SpoilerFreeSwitch bookKey={bookKey} />
           <label className='input input-sm eink-bordered border-base-content/20 flex w-full items-center gap-2'>
-            <LuSearch aria-hidden='true' className='size-4 shrink-0' />
+            <MagnifyingGlass aria-hidden='true' className='size-4 shrink-0' />
             <input
               type='search'
               value={query}
@@ -260,6 +261,15 @@ const XRayView: React.FC<{ bookKey: string }> = ({ bookKey }) => {
         {filter && matches.length === 0 ? (
           <div className='min-h-0 flex-1 overflow-y-auto overscroll-contain px-3 pb-3'>
             <XRayMentionList bookKey={bookKey} names={[query.trim()]} />
+          </div>
+        ) : !filter && shown === 'timeline' && xray.events.length === 0 ? (
+          <div className='min-h-0 flex-1 overflow-y-auto overscroll-contain px-3 pb-3'>
+            <EmptyState
+              compact
+              icon={<ClockCounterClockwise size={24} weight='duotone' />}
+              title={_('No timeline events yet')}
+              description={_('Key story moments will appear here as you read.')}
+            />
           </div>
         ) : (
           <Virtuoso
@@ -306,7 +316,7 @@ const XRayView: React.FC<{ bookKey: string }> = ({ bookKey }) => {
           onClick={() => void clearBookXRay(bookKey, _('Clear the X-Ray of this book?'))}
           className='btn btn-ghost btn-sm btn-square absolute end-3'
         >
-          <LuTrash2 className='size-4' />
+          <Trash className='size-4' />
         </button>
       </div>
     </div>

@@ -1,0 +1,8 @@
+{
+  "default": "readflow-icon.png",
+  "bg_color": "#FAF7F0",
+  "android_bg": "readflow-android-bg.png",
+  "android_fg": "readflow-android-fg.png",
+  "android_fg_scale": 100,
+  "android_monochrome": "readflow-monochrome.png"
+}

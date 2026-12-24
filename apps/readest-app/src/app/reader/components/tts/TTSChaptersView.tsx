@@ -1,6 +1,7 @@
 import React, { useEffect, useRef } from 'react';
 import clsx from 'clsx';
-import { MdGraphicEq } from 'react-icons/md';
+import { SpeakerHigh, Waveform } from '@/components/icons';
+import EmptyState from '@/components/EmptyState';
 import { useTranslation } from '@/hooks/useTranslation';
 import { formatBytes } from '@/utils/book';
 import { DAILY_QUOTA_EXCEEDED } from '@/services/tts/providers/types';
@@ -53,6 +54,17 @@ const TTSChaptersView: React.FC<TTSChaptersViewProps> = ({
   useEffect(() => {
     activeRowRef.current?.scrollIntoView?.({ behavior: 'instant', block: 'start' });
   }, []);
+
+  if (chapters.length === 0) {
+    return (
+      <EmptyState
+        compact
+        icon={<SpeakerHigh size={24} weight='duotone' />}
+        title={_('No chapters available')}
+        description={_('Audio chapters will appear here once the book loads.')}
+      />
+    );
+  }
 
   return (
     <div className='flex w-full flex-col pb-4'>
@@ -133,7 +145,9 @@ const TTSChaptersView: React.FC<TTSChaptersViewProps> = ({
               <div className='flex min-w-0 flex-1 flex-col'>
                 <div className='flex items-center gap-1.5'>
                   {isPlaying && (
-                    <MdGraphicEq
+                    <Waveform
+                      size={16}
+                      weight='duotone'
                       className={isEink ? 'text-base-content' : 'text-primary'}
                       aria-label={_('Now playing')}
                     />

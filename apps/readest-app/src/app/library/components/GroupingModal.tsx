@@ -1,8 +1,15 @@
 import clsx from 'clsx';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { MdCheck, MdChevronRight, MdEdit } from 'react-icons/md';
-import { HiOutlineFolder, HiOutlineFolderAdd, HiOutlineFolderRemove } from 'react-icons/hi';
-import { IoMdArrowBack } from 'react-icons/io';
+import {
+  ArrowLeft,
+  CaretRight,
+  Check,
+  FolderSimple,
+  FolderSimpleMinus,
+  FolderSimplePlus,
+  PencilSimple,
+} from '@/components/icons';
+import EmptyState from '@/components/EmptyState';
 
 import { Book, BookGroupType } from '@/types/book';
 import { isMd5 } from '@/utils/md5';
@@ -307,22 +314,22 @@ const GroupingModal: React.FC<GroupingModalProps> = ({
             className='flex items-center space-x-2 p-2 text-blue-500 disabled:text-gray-400'
             disabled={!isSelectedBooksHasGroup}
           >
-            <HiOutlineFolderRemove size={iconSize} />
+            <FolderSimpleMinus size={iconSize} />
             <span className='truncate'>{_('Remove From Group')}</span>
           </button>
           <button
             onClick={handleCreateGroup}
-            className='flex items-center space-x-2 p-2 text-blue-500 disabled:text-gray-400'
+            className='text-primary flex items-center space-x-2 p-2 disabled:text-gray-400'
           >
-            <HiOutlineFolderAdd size={iconSize} />
+            <FolderSimplePlus size={iconSize} />
             <span className='truncate'>{_('Create New Group')}</span>
           </button>
           <button
             onClick={handleRenameGroup}
-            className='flex items-center space-x-2 p-2 text-blue-500 disabled:text-gray-400'
+            className='text-primary flex items-center space-x-2 p-2 disabled:text-gray-400'
             disabled={!canRenameGroup}
           >
-            <MdEdit size={iconSize} />
+            <PencilSimple size={iconSize} />
             <span className='truncate'>{_('Rename Group')}</span>
           </button>
         </div>
@@ -371,7 +378,7 @@ const GroupingModal: React.FC<GroupingModalProps> = ({
               onClick={handleNavigateBack}
               className='hover:bg-base-300 flex items-center gap-1 rounded-sm px-2 py-1'
             >
-              <IoMdArrowBack size={iconSize} className='rtl:-scale-x-100' />
+              <ArrowLeft size={iconSize} className='rtl:-scale-x-100' />
             </button>
             <button
               onClick={() => handleNavigateToPath(undefined)}
@@ -383,10 +390,7 @@ const GroupingModal: React.FC<GroupingModalProps> = ({
               const isLast = index === array.length - 1;
               return (
                 <React.Fragment key={index}>
-                  <MdChevronRight
-                    size={iconSize}
-                    className='text-neutral-content rtl:-scale-x-100'
-                  />
+                  <CaretRight size={iconSize} className='text-neutral-content rtl:-scale-x-100' />
                   {isLast ? (
                     <span className='truncate rounded-sm px-2 py-1'>{crumb.name}</span>
                   ) : (
@@ -404,43 +408,52 @@ const GroupingModal: React.FC<GroupingModalProps> = ({
         )}
 
         {/* Groups list */}
-        <ul className='groups-list mt-4 grid grid-cols-2 gap-2 overflow-x-hidden'>
-          {currentGroupsList.map((group, index) => {
-            const displayName = getDisplayName(group.name);
-            const hasChildren = allGroups.some((g) => g.name.startsWith(group.name + '/'));
-            return (
-              <div key={index} className='flex min-w-0 gap-1'>
-                <button
-                  className={clsx(
-                    'hover:bg-base-300 text-base-content flex min-w-0 max-w-[90%] flex-1',
-                    'items-center justify-between gap-2 rounded-md px-2 py-2',
-                  )}
-                  onClick={() => handleToggleSelectGroup(group)}
-                >
-                  <div className='flex min-w-0 flex-1 items-center gap-2'>
-                    <span className='shrink-0'>
-                      <HiOutlineFolder size={iconSize} />
-                    </span>
-                    <span className='min-w-0 truncate text-base sm:text-sm'>{displayName}</span>
-                  </div>
-                  <span className='text-neutral-content flex shrink-0 text-sm'>
-                    {selectedGroup && selectedGroup.id === group.id && (
-                      <MdCheck className='fill-blue-500' size={iconSize} />
-                    )}
-                  </span>
-                </button>
-                {hasChildren && (
+        {currentGroupsList.length === 0 && !showInput ? (
+          <EmptyState
+            compact
+            icon={<FolderSimplePlus size={24} weight='duotone' />}
+            title={_('No groups yet')}
+            description={_('Create a group to organize your books.')}
+          />
+        ) : (
+          <ul className='groups-list mt-4 grid grid-cols-2 gap-2 overflow-x-hidden'>
+            {currentGroupsList.map((group, index) => {
+              const displayName = getDisplayName(group.name);
+              const hasChildren = allGroups.some((g) => g.name.startsWith(group.name + '/'));
+              return (
+                <div key={index} className='flex min-w-0 gap-1'>
                   <button
-                    onClick={() => handleNavigateToGroup(group)}
-                    className='hover:bg-base-300 flex shrink-0 items-center rounded-md px-1'
+                    className={clsx(
+                      'hover:bg-base-300 text-base-content flex min-w-0 max-w-[90%] flex-1',
+                      'items-center justify-between gap-2 rounded-md px-2 py-2',
+                    )}
+                    onClick={() => handleToggleSelectGroup(group)}
                   >
-                    <MdChevronRight size={iconSize} className='rtl:-scale-x-100' />
+                    <div className='flex min-w-0 flex-1 items-center gap-2'>
+                      <span className='shrink-0'>
+                        <FolderSimple size={iconSize} />
+                      </span>
+                      <span className='min-w-0 truncate text-base sm:text-sm'>{displayName}</span>
+                    </div>
+                    <span className='text-neutral-content flex shrink-0 text-sm'>
+                      {selectedGroup && selectedGroup.id === group.id && (
+                        <Check className='text-primary' weight='bold' size={iconSize} />
+                      )}
+                    </span>
                   </button>
-                )}
-              </div>
-            );
-          })}
-        </ul>
+                  {hasChildren && (
+                    <button
+                      onClick={() => handleNavigateToGroup(group)}
+                      className='hover:bg-base-300 flex shrink-0 items-center rounded-md px-1'
+                    >
+                      <CaretRight size={iconSize} className='rtl:-scale-x-100' />
+                    </button>
+                  )}
+                </div>
+              );
+            })}
+          </ul>
+        )}
 
         {/* Footer actions */}
         <div className='mt-6 flex justify-end gap-x-8 p-2'>

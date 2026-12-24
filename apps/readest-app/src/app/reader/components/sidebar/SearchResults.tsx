@@ -1,3 +1,5 @@
+import { MagnifyingGlass } from '@/components/icons';
+import EmptyState from '@/components/EmptyState';
 import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { BookSearchMatch, BookSearchResult, SearchExcerpt } from '@/types/book';
 import { FoliateView } from '@/types/view';
@@ -355,8 +357,13 @@ const SearchResults: React.FC<SearchResultsProps> = ({ bookKey, results, onSelec
   if (results.length === 0) {
     if (searchError || searchProgress < 1) return null;
     return (
-      <div className='search-results text-base-content/60 p-4 text-center text-sm'>
-        {_('No results found')}
+      <div className='search-results p-3'>
+        <EmptyState
+          compact
+          icon={<MagnifyingGlass size={24} weight='duotone' />}
+          title={_('No results found')}
+          description={_('Try a different keyword or spelling.')}
+        />
       </div>
     );
   }

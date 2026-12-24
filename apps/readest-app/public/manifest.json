@@ -3,8 +3,8 @@
   "short_name": "ReadFlow",
   "start_url": "/",
   "display": "standalone",
-  "background_color": "#ffffff",
-  "description": "ReadFlow ebook reader built on Readest, supporting sense-group reflow, sentence-per-paragraph, offline Chinese fonts, and WebDAV/WeRead integration.",
+  "background_color": "#FAF7F0",
+  "description": "ReadFlow personal ebook reader supporting sense-group reflow, sentence-per-paragraph mode, offline Chinese fonts, and WebDAV/WeRead integration.",
   "icons": [
     {
       "src": "/icon.png",

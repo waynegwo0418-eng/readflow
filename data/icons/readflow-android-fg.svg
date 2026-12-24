@@ -1,0 +1,55 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024" width="1024" height="1024">
+  <defs>
+    <linearGradient id="fgCover" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#41322A"/>
+      <stop offset="100%" stop-color="#271E19"/>
+    </linearGradient>
+    <linearGradient id="fgPageL" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0%" stop-color="#FBF7EE"/>
+      <stop offset="82%" stop-color="#F3ECDE"/>
+      <stop offset="100%" stop-color="#E2D5C0"/>
+    </linearGradient>
+    <linearGradient id="fgPageR" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0%" stop-color="#E2D5C0"/>
+      <stop offset="18%" stop-color="#F3ECDE"/>
+      <stop offset="100%" stop-color="#FDF9F2"/>
+    </linearGradient>
+    <linearGradient id="fgRibbon" x1="0" y1="0" x2="0.2" y2="1">
+      <stop offset="0%" stop-color="#D4663A"/>
+      <stop offset="55%" stop-color="#BC522B"/>
+      <stop offset="100%" stop-color="#9A3C1C"/>
+    </linearGradient>
+    <linearGradient id="fgGold" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0%" stop-color="#DFAA64"/>
+      <stop offset="100%" stop-color="#C4863F"/>
+    </linearGradient>
+    <filter id="fgShadow" x="-15%" y="-15%" width="130%" height="140%">
+      <feDropShadow dx="0" dy="14" stdDeviation="16" flood-color="#3B2B1F" flood-opacity="0.22"/>
+    </filter>
+  </defs>
+
+  <!-- Scaled to sit comfortably inside Android adaptive icon 66% safe zone -->
+  <g transform="translate(512 512) scale(0.76) translate(-512 -514)">
+    <g filter="url(#fgShadow)">
+      <path d="M180 318 C180 282 206 258 242 260 L452 272 C484 274 504 290 512 310 C520 290 540 274 572 272 L782 260 C818 258 844 282 844 318 L844 714 C844 748 818 772 782 768 L566 746 C538 743 522 754 512 770 C502 754 486 743 458 746 L242 768 C206 772 180 748 180 714 Z" fill="url(#fgCover)"/>
+      <path d="M214 714 L462 694 C488 692 504 702 512 718 C520 702 536 692 562 694 L810 714 L810 732 C810 744 798 750 784 748 L562 726 C538 724 520 734 512 750 C504 734 486 724 462 726 L240 748 C226 750 214 744 214 732 Z" fill="#E3D7C3"/>
+      <path d="M214 316 C214 294 232 278 256 280 L460 294 C488 296 504 312 512 332 L512 718 C504 698 486 686 456 688 L244 704 C226 706 214 694 214 676 Z" fill="url(#fgPageL)"/>
+      <path d="M810 316 C810 294 792 278 768 280 L564 294 C536 296 520 312 512 332 L512 718 C520 698 538 686 568 688 L780 704 C798 706 810 694 810 676 Z" fill="url(#fgPageR)"/>
+      <g fill="#5C4C3F" fill-opacity="0.22">
+        <rect x="272" y="366" width="176" height="14" rx="7"/>
+        <rect x="272" y="408" width="146" height="14" rx="7"/>
+        <rect x="292" y="450" width="154" height="14" rx="7"/>
+        <rect x="272" y="492" width="166" height="14" rx="7"/>
+        <rect x="292" y="534" width="130" height="14" rx="7"/>
+        <rect x="272" y="576" width="158" height="14" rx="7"/>
+        <rect x="568" y="366" width="84" height="14" rx="7"/>
+        <rect x="568" y="408" width="84" height="14" rx="7"/>
+        <rect x="568" y="450" width="76" height="14" rx="7"/>
+        <rect x="568" y="492" width="84" height="14" rx="7"/>
+      </g>
+      <path d="M276 632 C348 594 424 648 512 602 C598 556 668 608 748 564" fill="none" stroke="url(#fgGold)" stroke-width="14" stroke-linecap="round"/>
+      <line x1="512" y1="330" x2="512" y2="720" stroke="#C8B69B" stroke-width="3" opacity="0.75"/>
+    </g>
+    <path d="M676 266 L746 262 L746 544 L711 510 L676 548 Z" fill="url(#fgRibbon)"/>
+  </g>
+</svg>

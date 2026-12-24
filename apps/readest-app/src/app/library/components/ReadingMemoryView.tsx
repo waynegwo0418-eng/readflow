@@ -1,14 +1,15 @@
 import clsx from 'clsx';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
-  MdCheck,
-  MdClose,
-  MdContentCopy,
-  MdFormatQuote,
-  MdMenuBook,
-  MdRefresh,
-  MdSearch,
-} from 'react-icons/md';
+  ArrowsClockwise,
+  BookOpen,
+  Check,
+  Copy,
+  MagnifyingGlass,
+  Quotes,
+  X,
+} from '@/components/icons';
+import EmptyState, { LoadingSkeleton } from '@/components/EmptyState';
 import type { Book, BookNoteType } from '@/types/book';
 import BookCover from '@/components/BookCover';
 import { useTranslation } from '@/hooks/useTranslation';
@@ -22,6 +23,7 @@ import { getLocale } from '@/utils/misc';
 interface ReadingMemoryViewProps {
   memories: ReadingMemoryItem[];
   onOpenBook: (book: Book, cfi?: string) => void;
+  loading?: boolean;
 }
 
 const HIGHLIGHT_BORDER_MAP: Record<string, string> = {
@@ -32,7 +34,11 @@ const HIGHLIGHT_BORDER_MAP: Record<string, string> = {
   violet: 'border-violet-500',
 };
 
-export const ReadingMemoryView: React.FC<ReadingMemoryViewProps> = ({ memories, onOpenBook }) => {
+export const ReadingMemoryView: React.FC<ReadingMemoryViewProps> = ({
+  memories,
+  onOpenBook,
+  loading = false,
+}) => {
   const _ = useTranslation();
   const locale = getLocale();
   const [query, setQuery] = useState('');
@@ -98,14 +104,24 @@ export const ReadingMemoryView: React.FC<ReadingMemoryViewProps> = ({ memories, 
     }
   };
 
+  if (loading && memories.length === 0) {
+    return (
+      <div data-testid='reading-memory-view' className='flex flex-col gap-4 pb-6'>
+        <LoadingSkeleton variant='cards' rows={3} />
+      </div>
+    );
+  }
+
+  const hasFilters = Boolean(query.trim() || bookFilter !== 'all' || typeFilter !== 'all');
+
   return (
     <div data-testid='reading-memory-view' className='flex flex-col gap-4 pb-6'>
       {/* Spotlight Random Review Card */}
       {spotlightItem && (
-        <div className='bg-base-100 border-base-content/10 relative overflow-hidden rounded-3xl border p-4 shadow-xs'>
+        <div className='rf-card relative overflow-hidden rounded-3xl p-4'>
           <div className='flex items-center justify-between gap-2'>
             <span className='text-primary inline-flex items-center gap-1.5 text-xs font-bold'>
-              <MdFormatQuote className='h-4 w-4' />
+              <Quotes size={16} weight='duotone' />
               {_('Memory Flashback')}
             </span>
             {memories.length > 1 && (
@@ -114,14 +130,14 @@ export const ReadingMemoryView: React.FC<ReadingMemoryViewProps> = ({ memories, 
                 onClick={() => setSpotlightItem(pickRandomMemory(memories, spotlightItem.id))}
                 className='btn btn-ghost btn-xs gap-1 rounded-full'
               >
-                <MdRefresh className='h-3.5 w-3.5' />
+                <ArrowsClockwise size={14} />
                 <span>{_('Shuffle')}</span>
               </button>
             )}
           </div>
           <div
             className={clsx(
-              'mt-2.5 border-l-3 pl-3',
+              'mt-2.5 border-s-3 ps-3',
               HIGHLIGHT_BORDER_MAP[spotlightItem.note.color || ''] || 'border-amber-400',
             )}
           >
@@ -145,7 +161,7 @@ export const ReadingMemoryView: React.FC<ReadingMemoryViewProps> = ({ memories, 
               onClick={() => onOpenBook(spotlightItem.book, spotlightItem.note.cfi)}
               className='btn btn-primary btn-xs rounded-full px-3'
             >
-              <MdMenuBook className='h-3.5 w-3.5' />
+              <BookOpen size={14} weight='duotone' />
               <span>{_('Jump to passage')}</span>
             </button>
           </div>
@@ -155,22 +171,25 @@ export const ReadingMemoryView: React.FC<ReadingMemoryViewProps> = ({ memories, 
       {/* Search & Filters */}
       <div className='flex flex-col gap-2.5'>
         <div className='relative flex items-center'>
-          <MdSearch className='text-base-content/50 pointer-events-none absolute left-3.5 h-4 w-4' />
+          <MagnifyingGlass
+            size={16}
+            className='text-base-content/50 pointer-events-none absolute start-3.5'
+          />
           <input
             type='text'
             value={query}
             onChange={(e) => setQuery(e.target.value)}
             placeholder={_('Search highlights, notes, or books...')}
-            className='input input-sm bg-base-100 border-base-content/10 w-full rounded-full pr-9 pl-9 text-xs'
+            className='input input-sm bg-base-100 border-base-content/10 w-full rounded-full pe-9 ps-9 text-xs'
           />
           {query && (
             <button
               type='button'
               onClick={() => setQuery('')}
               aria-label={_('Clear Search')}
-              className='text-base-content/50 hover:text-base-content absolute right-3'
+              className='text-base-content/50 hover:text-base-content absolute end-3'
             >
-              <MdClose className='h-4 w-4' />
+              <X size={16} />
             </button>
           )}
         </div>
@@ -221,14 +240,36 @@ export const ReadingMemoryView: React.FC<ReadingMemoryViewProps> = ({ memories, 
 
       {/* Memory Cards List */}
       {filtered.length === 0 ? (
-        <div className='bg-base-100/70 border-base-content/10 flex flex-col items-center rounded-2xl border px-4 py-10 text-center'>
-          <MdFormatQuote className='text-base-content/35 h-8 w-8' />
-          <p className='text-base-content/60 mt-2 text-xs'>
-            {memories.length === 0
+        <EmptyState
+          compact
+          icon={<Quotes size={24} weight='duotone' />}
+          title={
+            memories.length === 0
               ? _('No highlights or reading notes saved yet.')
-              : _('No matching reading memories found.')}
-          </p>
-        </div>
+              : _('No matching reading memories found.')
+          }
+          description={
+            memories.length === 0
+              ? _('Select text while reading to save quotes and thoughts.')
+              : _('Try adjusting your search or filter pills.')
+          }
+          action={
+            hasFilters && memories.length > 0 ? (
+              <button
+                type='button'
+                onClick={() => {
+                  setQuery('');
+                  setBookFilter('all');
+                  setTypeFilter('all');
+                }}
+                className='btn btn-ghost btn-xs text-primary rounded-full px-3'
+              >
+                {_('Clear filters')}
+              </button>
+            ) : undefined
+          }
+          className='rf-card rounded-2xl'
+        />
       ) : (
         <div className='flex flex-col gap-3'>
           {filtered.map((item) => {
@@ -239,7 +280,7 @@ export const ReadingMemoryView: React.FC<ReadingMemoryViewProps> = ({ memories, 
                 key={item.id}
                 className='bg-base-100 border-base-content/8 rounded-2xl border p-4 shadow-2xs'
               >
-                <div className={clsx('border-l-3 pl-3', borderClass)}>
+                <div className={clsx('border-s-3 ps-3', borderClass)}>
                   {item.note.text?.trim() && (
                     <p className='text-base-content text-sm leading-relaxed' dir='auto'>
                       {item.note.text.trim()}
@@ -283,9 +324,9 @@ export const ReadingMemoryView: React.FC<ReadingMemoryViewProps> = ({ memories, 
                       className='btn btn-ghost btn-xs btn-circle'
                     >
                       {copied ? (
-                        <MdCheck className='h-4 w-4 text-emerald-500' />
+                        <Check size={16} weight='bold' className='text-emerald-500' />
                       ) : (
-                        <MdContentCopy className='h-3.5 w-3.5' />
+                        <Copy size={14} />
                       )}
                     </button>
                     <button

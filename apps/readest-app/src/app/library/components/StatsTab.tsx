@@ -1,19 +1,20 @@
 import clsx from 'clsx';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
-  MdAutoStories,
-  MdCalendarMonth,
-  MdChecklist,
-  MdChevronLeft,
-  MdChevronRight,
-  MdFormatQuote,
-  MdHistory,
-  MdLocalFireDepartment,
-  MdMenuBook,
-  MdOutlineSettings,
-  MdRefresh,
-  MdSchedule,
-} from 'react-icons/md';
+  ArrowsClockwise,
+  BookOpen,
+  BookOpenText,
+  CalendarBlank,
+  CaretLeft,
+  CaretRight,
+  CheckSquare,
+  Clock,
+  ClockCounterClockwise,
+  Flame,
+  GearSix,
+  Quotes,
+} from '@/components/icons';
+import EmptyState, { LoadingSkeleton } from '@/components/EmptyState';
 import type { Book } from '@/types/book';
 import BookCover from '@/components/BookCover';
 import WindowButtons from '@/components/WindowButtons';
@@ -267,7 +268,11 @@ export const StatsTab: React.FC<StatsTabProps> = ({
                   description={_('Revisit your saved highlights, annotations, and book notes')}
                   onBack={() => setSubView('overview')}
                 />
-                <ReadingMemoryView memories={memories} onOpenBook={onOpenBook} />
+                <ReadingMemoryView
+                  memories={memories}
+                  onOpenBook={onOpenBook}
+                  loading={loadingStats && memories.length === 0}
+                />
               </>
             )}
 
@@ -283,9 +288,17 @@ export const StatsTab: React.FC<StatsTabProps> = ({
                   <BoxedList innerClassName='px-2! py-3'>
                     <ReadingCalendar db={stats.db} daily={stats.daily} />
                   </BoxedList>
+                ) : loadingStats ? (
+                  <BoxedList innerClassName='px-4 py-4'>
+                    <LoadingSkeleton variant='panel' />
+                  </BoxedList>
                 ) : (
-                  <BoxedList innerClassName='py-8 text-center text-sm opacity-60'>
-                    {loadingStats ? _('Loading...') : _('No reading statistics available yet')}
+                  <BoxedList>
+                    <EmptyState
+                      compact
+                      icon={<CalendarBlank size={24} weight='duotone' />}
+                      title={_('No reading statistics available yet')}
+                    />
                   </BoxedList>
                 )}
               </>
@@ -309,9 +322,17 @@ export const StatsTab: React.FC<StatsTabProps> = ({
                     selected={speedKey}
                     onSelect={setSpeedKey}
                   />
+                ) : loadingStats ? (
+                  <BoxedList innerClassName='px-4 py-4'>
+                    <LoadingSkeleton variant='panel' />
+                  </BoxedList>
                 ) : (
-                  <BoxedList innerClassName='py-8 text-center text-sm opacity-60'>
-                    {loadingStats ? _('Loading...') : _('No reading statistics available yet')}
+                  <BoxedList>
+                    <EmptyState
+                      compact
+                      icon={<CalendarBlank size={24} weight='duotone' />}
+                      title={_('No reading statistics available yet')}
+                    />
                   </BoxedList>
                 )}
               </>
@@ -339,7 +360,7 @@ export const StatsTab: React.FC<StatsTabProps> = ({
                           _('Cancel')
                         ) : (
                           <>
-                            <MdChecklist className='h-4 w-4' />
+                            <CheckSquare size={16} />
                             <span>{_('Select')}</span>
                           </>
                         )}
@@ -355,9 +376,17 @@ export const StatsTab: React.FC<StatsTabProps> = ({
                     reloadKey={stats}
                     onChange={onRefreshStats}
                   />
+                ) : loadingStats ? (
+                  <BoxedList innerClassName='px-4 py-4'>
+                    <LoadingSkeleton variant='panel' />
+                  </BoxedList>
                 ) : (
-                  <BoxedList innerClassName='py-8 text-center text-sm opacity-60'>
-                    {loadingStats ? _('Loading...') : _('No reading statistics available yet')}
+                  <BoxedList>
+                    <EmptyState
+                      compact
+                      icon={<CalendarBlank size={24} weight='duotone' />}
+                      title={_('No reading statistics available yet')}
+                    />
                   </BoxedList>
                 )}
               </>
@@ -379,7 +408,7 @@ export const StatsTab: React.FC<StatsTabProps> = ({
           ref={titlebarRef}
           className={clsx(
             'titlebar z-20 flex h-10 w-full shrink-0 items-center justify-end pe-3 ps-4 sm:h-[44px] sm:pe-4',
-            isTrafficLightVisible && 'pl-16!',
+            isTrafficLightVisible && 'ps-16!',
           )}
         >
           <WindowButtons
@@ -425,14 +454,14 @@ export const StatsTab: React.FC<StatsTabProps> = ({
                 title={_('Refresh')}
                 className='btn btn-ghost btn-sm btn-circle bg-base-100/80 border-base-content/10 border'
               >
-                <MdRefresh className={clsx('h-4 w-4', loadingStats && 'animate-spin')} />
+                <ArrowsClockwise size={16} className={clsx(loadingStats && 'animate-spin')} />
               </button>
               <button
                 type='button'
                 onClick={() => setSubView('journal')}
                 className='btn btn-ghost btn-sm bg-base-100/80 border-base-content/10 gap-1.5 rounded-full border px-3'
               >
-                <MdHistory className='h-4 w-4' />
+                <ClockCounterClockwise size={16} />
                 <span className='text-xs'>{_('Reading Journal')}</span>
               </button>
               <button
@@ -442,7 +471,7 @@ export const StatsTab: React.FC<StatsTabProps> = ({
                 title={_('Settings')}
                 className='btn btn-ghost btn-sm btn-circle bg-base-100/80 border-base-content/10 border'
               >
-                <MdOutlineSettings className='h-4 w-4' />
+                <GearSix size={16} />
               </button>
             </div>
           </header>
@@ -481,7 +510,7 @@ export const StatsTab: React.FC<StatsTabProps> = ({
                   aria-label={_('Previous')}
                   className='btn btn-ghost btn-xs btn-circle'
                 >
-                  <MdChevronLeft className='h-5 w-5' />
+                  <CaretLeft size={18} className='rtl:-scale-x-100' />
                 </button>
                 <span className='text-base-content text-xs font-semibold'>{periodLabel}</span>
                 <button
@@ -491,25 +520,35 @@ export const StatsTab: React.FC<StatsTabProps> = ({
                   aria-label={_('Next')}
                   className='btn btn-ghost btn-xs btn-circle disabled:opacity-30'
                 >
-                  <MdChevronRight className='h-5 w-5' />
+                  <CaretRight size={18} className='rtl:-scale-x-100' />
                 </button>
               </div>
             )}
           </div>
 
           {statsFailed && (
-            <p className='text-base-content/65 py-6 text-center text-sm'>
-              {_('Failed to load reading statistics')}
-            </p>
+            <EmptyState
+              compact
+              icon={<ArrowsClockwise size={24} weight='duotone' />}
+              title={_('Failed to load reading statistics')}
+              action={
+                <button
+                  type='button'
+                  onClick={onRefreshStats}
+                  className='btn btn-ghost btn-xs text-primary rounded-full px-3'
+                >
+                  {_('Retry')}
+                </button>
+              }
+              className='rf-card rounded-3xl'
+            />
           )}
 
           {/* Summary & Trend Chart Card */}
           <section
             className={clsx(
               'rounded-3xl p-4 sm:p-5',
-              isEink
-                ? 'bg-base-100 border-base-content border'
-                : 'bg-base-100 border-base-content/8 border shadow-xs',
+              isEink ? 'bg-base-100 border-base-content border' : 'rf-card',
             )}
           >
             <div className='flex items-baseline justify-between gap-3'>
@@ -519,7 +558,7 @@ export const StatsTab: React.FC<StatsTabProps> = ({
                   {loadingStats && !stats ? '…' : formatTime(insights.totalSeconds)}
                 </p>
               </div>
-              <div className='text-right'>
+              <div className='text-end'>
                 <p className='text-base-content/55 text-[11px]'>{_('Active days')}</p>
                 <p className='text-base-content text-sm font-semibold tabular-nums'>
                   {_('{{count}} days', { count: insights.readingDays })}
@@ -538,9 +577,9 @@ export const StatsTab: React.FC<StatsTabProps> = ({
 
           {/* 4-Tile KPI Metrics Grid */}
           <section className='grid grid-cols-2 gap-3 sm:grid-cols-4'>
-            <div className='bg-base-100 border-base-content/8 rounded-2xl border p-3.5 shadow-2xs'>
+            <div className='rf-card rounded-2xl p-3.5'>
               <div className='text-base-content/55 flex items-center gap-1.5 text-[11px] font-medium'>
-                <MdSchedule className='text-primary h-3.5 w-3.5' />
+                <Clock size={14} weight='duotone' className='text-primary' />
                 <span>{_('Daily Avg')}</span>
               </div>
               <p className='mt-1.5 text-base font-bold tabular-nums'>
@@ -548,9 +587,9 @@ export const StatsTab: React.FC<StatsTabProps> = ({
               </p>
             </div>
 
-            <div className='bg-base-100 border-base-content/8 rounded-2xl border p-3.5 shadow-2xs'>
+            <div className='rf-card rounded-2xl p-3.5'>
               <div className='text-base-content/55 flex items-center gap-1.5 text-[11px] font-medium'>
-                <MdLocalFireDepartment className='h-3.5 w-3.5 text-amber-500' />
+                <Flame size={14} weight='duotone' className='text-amber-500' />
                 <span>{_('Current Streak')}</span>
               </div>
               <p className='mt-1.5 text-base font-bold tabular-nums'>
@@ -558,9 +597,9 @@ export const StatsTab: React.FC<StatsTabProps> = ({
               </p>
             </div>
 
-            <div className='bg-base-100 border-base-content/8 rounded-2xl border p-3.5 shadow-2xs'>
+            <div className='rf-card rounded-2xl p-3.5'>
               <div className='text-base-content/55 flex items-center gap-1.5 text-[11px] font-medium'>
-                <MdAutoStories className='h-3.5 w-3.5 text-emerald-500' />
+                <BookOpenText size={14} weight='duotone' className='text-emerald-500' />
                 <span>{_('Books Read')}</span>
               </div>
               <p className='mt-1.5 text-base font-bold tabular-nums'>
@@ -568,9 +607,9 @@ export const StatsTab: React.FC<StatsTabProps> = ({
               </p>
             </div>
 
-            <div className='bg-base-100 border-base-content/8 rounded-2xl border p-3.5 shadow-2xs'>
+            <div className='rf-card rounded-2xl p-3.5'>
               <div className='text-base-content/55 flex items-center gap-1.5 text-[11px] font-medium'>
-                <MdFormatQuote className='h-3.5 w-3.5 text-violet-500' />
+                <Quotes size={14} weight='duotone' className='text-violet-500' />
                 <span>{_('Reading Memory')}</span>
               </div>
               <p className='mt-1.5 text-base font-bold tabular-nums'>
@@ -580,7 +619,7 @@ export const StatsTab: React.FC<StatsTabProps> = ({
           </section>
 
           {/* Weekday vs Weekend Reading Habit Bar */}
-          <section className='bg-base-100 border-base-content/8 rounded-3xl border p-4 shadow-2xs sm:p-5'>
+          <section className='rf-card rounded-3xl p-4 sm:p-5'>
             <h3 className='text-sm font-bold'>{_('Reading Rhythm')}</h3>
             <div className='mt-3 flex flex-col gap-2.5 text-xs'>
               <div className='flex items-center gap-3'>
@@ -593,7 +632,7 @@ export const StatsTab: React.FC<StatsTabProps> = ({
                     }}
                   />
                 </div>
-                <span className='w-16 shrink-0 text-right font-semibold tabular-nums'>
+                <span className='w-16 shrink-0 text-end font-semibold tabular-nums'>
                   {formatTime(insights.weekdayAverageSeconds)}
                 </span>
               </div>
@@ -607,7 +646,7 @@ export const StatsTab: React.FC<StatsTabProps> = ({
                     }}
                   />
                 </div>
-                <span className='w-16 shrink-0 text-right font-semibold tabular-nums'>
+                <span className='w-16 shrink-0 text-end font-semibold tabular-nums'>
                   {formatTime(insights.weekendAverageSeconds)}
                 </span>
               </div>
@@ -617,10 +656,10 @@ export const StatsTab: React.FC<StatsTabProps> = ({
           {/* Reading Journal & Reading Memory Previews (2-col on wide desktop) */}
           <div className='grid grid-cols-1 gap-5 lg:grid-cols-2 lg:items-start'>
             {/* Reading Journal Preview Card */}
-            <section className='bg-base-100 border-base-content/8 rounded-3xl border p-4 shadow-2xs sm:p-5'>
+            <section className='rf-card rounded-3xl p-4 sm:p-5'>
               <div className='mb-3 flex items-center justify-between'>
                 <div className='flex items-center gap-2'>
-                  <MdHistory className='text-primary h-5 w-5' />
+                  <ClockCounterClockwise size={20} weight='duotone' className='text-primary' />
                   <h3 className='text-sm font-bold'>{_('Reading Journal')}</h3>
                 </div>
                 <button
@@ -629,7 +668,7 @@ export const StatsTab: React.FC<StatsTabProps> = ({
                   className='text-base-content/65 hover:text-base-content inline-flex items-center text-xs font-medium'
                 >
                   <span>{_('More')}</span>
-                  <MdChevronRight className='h-4 w-4' />
+                  <CaretRight size={16} className='rtl:-scale-x-100' />
                 </button>
               </div>
               <ReadingJournalView
@@ -643,10 +682,10 @@ export const StatsTab: React.FC<StatsTabProps> = ({
             </section>
 
             {/* Reading Memory Preview Card */}
-            <section className='bg-base-100 border-base-content/8 rounded-3xl border p-4 shadow-2xs sm:p-5'>
+            <section className='rf-card rounded-3xl p-4 sm:p-5'>
               <div className='flex items-center justify-between'>
                 <div className='flex items-center gap-2'>
-                  <MdFormatQuote className='h-5 w-5 text-amber-500' />
+                  <Quotes size={20} weight='duotone' className='text-amber-500' />
                   <h3 className='text-sm font-bold'>{_('Reading Memory')}</h3>
                 </div>
                 <button
@@ -655,14 +694,14 @@ export const StatsTab: React.FC<StatsTabProps> = ({
                   className='text-base-content/65 hover:text-base-content inline-flex items-center text-xs font-medium'
                 >
                   <span>{_('Browse all ({{count}})', { count: memories.length })}</span>
-                  <MdChevronRight className='h-4 w-4' />
+                  <CaretRight size={16} className='rtl:-scale-x-100' />
                 </button>
               </div>
               {memories[0] ? (
                 <button
                   type='button'
                   onClick={() => setSubView('memory')}
-                  className='bg-base-200/60 hover:bg-base-200 mt-3 flex w-full flex-col rounded-2xl p-3 text-left transition-colors'
+                  className='bg-base-200/60 hover:bg-base-200 mt-3 flex w-full flex-col rounded-2xl p-3 text-start transition-colors'
                 >
                   <p
                     className='text-base-content/90 line-clamp-2 text-xs leading-relaxed'
@@ -693,7 +732,7 @@ export const StatsTab: React.FC<StatsTabProps> = ({
             {stats && (
               <NavigationRow
                 title={_('Reading Calendar')}
-                icon={MdCalendarMonth}
+                icon={CalendarBlank}
                 onClick={() => setSubView('calendar')}
                 className='pe-0 text-start'
               />
@@ -713,10 +752,10 @@ export const StatsTab: React.FC<StatsTabProps> = ({
           )}
 
           {/* Top Books in Period */}
-          <section className='bg-base-100 border-base-content/8 rounded-3xl border p-4 shadow-2xs sm:p-5'>
+          <section className='rf-card rounded-3xl p-4 sm:p-5'>
             <div className='mb-3 flex items-center justify-between'>
               <div className='flex items-center gap-2'>
-                <MdMenuBook className='text-primary h-5 w-5' />
+                <BookOpen size={20} weight='duotone' className='text-primary' />
                 <h3 className='text-sm font-bold'>{_('Top Books')}</h3>
               </div>
               {stats && (
@@ -726,15 +765,17 @@ export const StatsTab: React.FC<StatsTabProps> = ({
                   className='text-base-content/65 hover:text-base-content inline-flex items-center text-xs font-medium'
                 >
                   <span>{_('Statistics by Book')}</span>
-                  <MdChevronRight className='h-4 w-4' />
+                  <CaretRight size={16} className='rtl:-scale-x-100' />
                 </button>
               )}
             </div>
 
             {topBooksSlice.length === 0 ? (
-              <p className='text-base-content/55 py-4 text-center text-xs'>
-                {_('No reading statistics yet')}
-              </p>
+              <EmptyState
+                compact
+                icon={<BookOpen size={22} weight='duotone' />}
+                title={_('No reading statistics yet')}
+              />
             ) : (
               <div className='flex flex-col gap-2.5'>
                 {topBooksSlice.map((entry) => {

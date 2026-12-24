@@ -1,12 +1,7 @@
 import clsx from 'clsx';
 import React, { useMemo, useState } from 'react';
-import {
-  MdAutoStories,
-  MdEmojiEvents,
-  MdFormatQuote,
-  MdLibraryAdd,
-  MdMenuBook,
-} from 'react-icons/md';
+import { BookOpen, BookOpenText, Books, Quotes, Trophy } from '@/components/icons';
+import EmptyState from '@/components/EmptyState';
 import type { Book } from '@/types/book';
 import BookCover from '@/components/BookCover';
 import { useTranslation } from '@/hooks/useTranslation';
@@ -115,14 +110,14 @@ export const ReadingJournalView: React.FC<ReadingJournalViewProps> = ({
           type='button'
           disabled={!book}
           onClick={() => book && onOpenBook(book)}
-          className='hover:bg-base-200/70 flex w-full items-center gap-3 rounded-2xl p-2.5 text-left transition-colors disabled:opacity-60'
+          className='hover:bg-base-200/70 flex w-full items-center gap-3 rounded-2xl p-2.5 text-start transition-colors disabled:opacity-60'
         >
           <div className='aspect-28/41 w-9 shrink-0 overflow-hidden rounded-md shadow-xs'>
             {book ? (
               <BookCover mode='grid' book={book} coverFit='crop' imageClassName='rounded-md' />
             ) : (
               <div className='bg-base-300 flex h-full w-full items-center justify-center'>
-                <MdMenuBook className='text-base-content/40 h-4 w-4' />
+                <BookOpen size={16} className='text-base-content/40' />
               </div>
             )}
           </div>
@@ -150,7 +145,7 @@ export const ReadingJournalView: React.FC<ReadingJournalViewProps> = ({
           type='button'
           disabled={!book}
           onClick={() => book && onOpenBook(book)}
-          className='hover:bg-base-200/70 flex w-full items-center gap-3 rounded-2xl p-2.5 text-left transition-colors'
+          className='hover:bg-base-200/70 flex w-full items-center gap-3 rounded-2xl p-2.5 text-start transition-colors'
         >
           <span
             className={clsx(
@@ -161,9 +156,9 @@ export const ReadingJournalView: React.FC<ReadingJournalViewProps> = ({
             )}
           >
             {isFinished ? (
-              <MdEmojiEvents className='h-5 w-5' />
+              <Trophy size={20} weight='duotone' />
             ) : (
-              <MdLibraryAdd className='h-5 w-5' />
+              <Books size={20} weight='duotone' />
             )}
           </span>
           <div className='min-w-0 flex-1'>
@@ -188,10 +183,10 @@ export const ReadingJournalView: React.FC<ReadingJournalViewProps> = ({
         type='button'
         disabled={!book}
         onClick={() => book && onOpenBook(book, entry.cfi)}
-        className='hover:bg-base-200/70 flex w-full items-start gap-3 rounded-2xl p-2.5 text-left transition-colors'
+        className='hover:bg-base-200/70 flex w-full items-start gap-3 rounded-2xl p-2.5 text-start transition-colors'
       >
         <span className='mt-0.5 flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-amber-500/15 text-amber-600 theme-dark:text-amber-400'>
-          <MdFormatQuote className='h-5 w-5' />
+          <Quotes size={20} weight='duotone' />
         </span>
         <div className='min-w-0 flex-1'>
           {entry.text?.trim() && (
@@ -242,12 +237,27 @@ export const ReadingJournalView: React.FC<ReadingJournalViewProps> = ({
       )}
 
       {visibleGroups.length === 0 ? (
-        <div className='bg-base-100/70 border-base-content/10 flex flex-col items-center rounded-2xl border px-4 py-8 text-center'>
-          <MdAutoStories className='text-base-content/35 h-8 w-8' />
-          <p className='text-base-content/60 mt-2 text-xs'>
-            {_('No reading journal entries yet. Start reading to record your journey.')}
-          </p>
-        </div>
+        <EmptyState
+          compact
+          icon={<BookOpenText size={24} weight='duotone' />}
+          title={
+            !compact && filterKind !== 'all'
+              ? _('No entries in this category')
+              : _('No reading journal entries yet. Start reading to record your journey.')
+          }
+          action={
+            !compact && filterKind !== 'all' ? (
+              <button
+                type='button'
+                onClick={() => setFilterKind('all')}
+                className='btn btn-ghost btn-xs text-primary rounded-full px-3'
+              >
+                {_('Show All')}
+              </button>
+            ) : undefined
+          }
+          className='rf-card rounded-2xl'
+        />
       ) : (
         <div className='flex flex-col gap-4'>
           {visibleGroups.map((group) => (

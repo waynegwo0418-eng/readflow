@@ -102,7 +102,7 @@ jobs:
           rm -rf src-tauri/gen/android
           pnpm tauri android init
           git checkout -- src-tauri
-          pnpm tauri icon ../../data/icons/readest-book.png
+          pnpm tauri icon ../../data/icons/readflow-manifest.json
 
           KS_PATH="$RUNNER_TEMP/readflow.jks"
           if [ -n "$ANDROID_KEY_BASE64" ]; then

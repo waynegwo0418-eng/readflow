@@ -1,20 +1,20 @@
 import clsx from 'clsx';
 import React, { useMemo, useRef, useState } from 'react';
 import {
-  MdAutoStories,
-  MdChevronLeft,
-  MdChevronRight,
-  MdCloudSync,
-  MdFlag,
-  MdFormatQuote,
-  MdInfoOutline,
-  MdLocalFireDepartment,
-  MdMenuBook,
-  MdOutlineSettings,
-  MdRefresh,
-  MdSearch,
-} from 'react-icons/md';
-import { PiPlus } from 'react-icons/pi';
+  ArrowsClockwise,
+  BookOpen,
+  BookOpenText,
+  CaretLeft,
+  CaretRight,
+  CloudArrowUp,
+  Flag,
+  Flame,
+  GearSix,
+  Info,
+  MagnifyingGlass,
+  Plus,
+  Quotes,
+} from '@/components/icons';
 import type { Book } from '@/types/book';
 import BookCover from '@/components/BookCover';
 import WindowButtons from '@/components/WindowButtons';
@@ -213,7 +213,7 @@ export const HomeTab: React.FC<HomeTabProps> = ({
           ref={titlebarRef}
           className={clsx(
             'titlebar z-20 flex h-10 w-full shrink-0 items-center justify-end pe-3 ps-4 sm:h-[44px] sm:pe-4',
-            isTrafficLightVisible && 'pl-16!',
+            isTrafficLightVisible && 'ps-16!',
           )}
         >
           <WindowButtons
@@ -259,7 +259,7 @@ export const HomeTab: React.FC<HomeTabProps> = ({
                   : 'bg-base-100/90 text-base-content/80 border-base-content/10 border backdrop-blur-md',
               )}
             >
-              <MdMenuBook className='h-3.5 w-3.5 shrink-0' />
+              <BookOpen size={14} weight='duotone' className='shrink-0' />
               <span className='max-w-[60vw] truncate'>
                 {pullProgress >= 1
                   ? _('Release to resume {{title}}', { title: lastReadBook.title })
@@ -299,7 +299,7 @@ export const HomeTab: React.FC<HomeTabProps> = ({
                   title={_('Search Books')}
                   className='btn btn-ghost btn-sm btn-circle bg-base-100/80 border-base-content/10 border'
                 >
-                  <MdSearch className='h-4 w-4' />
+                  <MagnifyingGlass size={16} />
                 </button>
               )}
               <button
@@ -309,7 +309,7 @@ export const HomeTab: React.FC<HomeTabProps> = ({
                 title={_('Import Books')}
                 className='btn btn-ghost btn-sm btn-circle bg-base-100/80 border-base-content/10 border'
               >
-                <PiPlus className='h-4 w-4' />
+                <Plus size={16} />
               </button>
               <button
                 type='button'
@@ -319,7 +319,7 @@ export const HomeTab: React.FC<HomeTabProps> = ({
                 title={isSyncing ? _('Syncing...') : _('Sync Now')}
                 className='btn btn-ghost btn-sm btn-circle bg-base-100/80 border-base-content/10 border'
               >
-                <MdCloudSync className={clsx('h-4 w-4', isSyncing && 'animate-spin')} />
+                <CloudArrowUp size={16} className={clsx(isSyncing && 'animate-spin')} />
               </button>
               <button
                 type='button'
@@ -328,7 +328,7 @@ export const HomeTab: React.FC<HomeTabProps> = ({
                 title={_('Settings')}
                 className='btn btn-ghost btn-sm btn-circle bg-base-100/80 border-base-content/10 border'
               >
-                <MdOutlineSettings className='h-4 w-4' />
+                <GearSix size={16} />
               </button>
             </div>
           </header>
@@ -341,9 +341,7 @@ export const HomeTab: React.FC<HomeTabProps> = ({
                 aria-label={_('Continue Reading')}
                 className={clsx(
                   'relative overflow-hidden rounded-3xl p-4 sm:p-5',
-                  isEink
-                    ? 'bg-base-100 border-base-content border'
-                    : 'bg-base-100 border-base-content/8 border shadow-sm',
+                  isEink ? 'bg-base-100 border-base-content border' : 'rf-card',
                 )}
               >
                 {!isEink && (
@@ -399,7 +397,7 @@ export const HomeTab: React.FC<HomeTabProps> = ({
                         onClick={() => onOpenBook(lastReadBook)}
                         className='btn btn-primary btn-sm rounded-full px-4 font-semibold shadow-xs'
                       >
-                        <MdMenuBook className='h-4 w-4' />
+                        <BookOpen size={16} weight='duotone' />
                         <span>{_('Continue Reading')}</span>
                       </button>
                       <button
@@ -408,15 +406,17 @@ export const HomeTab: React.FC<HomeTabProps> = ({
                         aria-label={_('Show Book Details')}
                         className='btn btn-ghost btn-sm btn-circle border-base-content/10 border'
                       >
-                        <MdInfoOutline className='h-4 w-4' />
+                        <Info size={16} />
                       </button>
                     </div>
                   </div>
                 </div>
               </section>
             ) : (
-              <section className='bg-base-100 border-base-content/10 flex flex-col items-center rounded-3xl border px-6 py-10 text-center shadow-xs'>
-                <MdAutoStories className='text-primary/80 h-10 w-10' />
+              <section className='rf-card flex flex-col items-center rounded-3xl px-6 py-10 text-center'>
+                <div className='bg-primary/10 text-primary ring-primary/15 flex h-14 w-14 items-center justify-center rounded-2xl ring-1'>
+                  <BookOpenText size={28} weight='duotone' />
+                </div>
                 <h2 className='text-base-content mt-3 text-lg font-bold'>
                   {_('Your Reading Space')}
                 </h2>
@@ -428,7 +428,7 @@ export const HomeTab: React.FC<HomeTabProps> = ({
                   onClick={(e) => onImportBooks(e.currentTarget)}
                   className='btn btn-primary btn-sm mt-4 rounded-full px-5'
                 >
-                  <PiPlus className='h-4 w-4' />
+                  <Plus size={16} />
                   <span>{_('Import Books')}</span>
                 </button>
               </section>
@@ -439,14 +439,12 @@ export const HomeTab: React.FC<HomeTabProps> = ({
               aria-label={_('Daily Reading Goal')}
               className={clsx(
                 'rounded-3xl p-4 sm:p-5',
-                isEink
-                  ? 'bg-base-100 border-base-content border'
-                  : 'bg-base-100 border-base-content/8 border shadow-xs',
+                isEink ? 'bg-base-100 border-base-content border' : 'rf-card',
               )}
             >
               <div className='flex items-center justify-between gap-2'>
                 <div className='flex items-center gap-2'>
-                  <MdFlag className='text-primary h-4 w-4' />
+                  <Flag size={16} weight='duotone' className='text-primary' />
                   <h3 className='text-sm font-bold'>{_('Today Goal & Check-In')}</h3>
                 </div>
                 <button
@@ -465,7 +463,7 @@ export const HomeTab: React.FC<HomeTabProps> = ({
                 <button
                   type='button'
                   onClick={() => setGoalSheetOpen(true)}
-                  className='flex items-center gap-3.5 text-left'
+                  className='flex items-center gap-3.5 text-start'
                 >
                   <div className='relative h-24 w-24 shrink-0'>
                     <svg viewBox='0 0 100 100' className='h-full w-full'>
@@ -510,9 +508,10 @@ export const HomeTab: React.FC<HomeTabProps> = ({
                       {formatDuration(todayMinutes, _)}
                     </span>
                     <div className='text-base-content/65 flex items-center gap-1 text-xs'>
-                      <MdLocalFireDepartment
+                      <Flame
+                        size={16}
+                        weight='duotone'
                         className={clsx(
-                          'h-4 w-4',
                           streaks.current > 0 ? 'text-amber-500' : 'text-base-content/40',
                         )}
                       />
@@ -579,7 +578,7 @@ export const HomeTab: React.FC<HomeTabProps> = ({
                     className='text-base-content/65 hover:text-base-content inline-flex items-center gap-0.5 self-end text-xs font-medium'
                   >
                     <span>{_('View full statistics')}</span>
-                    <MdChevronRight className='h-4 w-4' />
+                    <CaretRight size={16} className='rtl:-scale-x-100' />
                   </button>
                 </div>
               </div>
@@ -592,14 +591,12 @@ export const HomeTab: React.FC<HomeTabProps> = ({
               aria-label={_('Reading Memory')}
               className={clsx(
                 'rounded-3xl p-4 sm:p-5',
-                isEink
-                  ? 'bg-base-100 border-base-content border'
-                  : 'bg-base-100 border-base-content/8 border shadow-xs',
+                isEink ? 'bg-base-100 border-base-content border' : 'rf-card',
               )}
             >
               <div className='flex items-center justify-between gap-2'>
                 <div className='flex items-center gap-2'>
-                  <MdFormatQuote className='text-amber-500 h-5 w-5' />
+                  <Quotes size={20} weight='duotone' className='text-amber-500' />
                   <h3 className='text-sm font-bold'>{_('Reading Memory')}</h3>
                 </div>
                 <div className='flex items-center gap-2'>
@@ -609,7 +606,7 @@ export const HomeTab: React.FC<HomeTabProps> = ({
                       onClick={handleShuffleMemory}
                       className='btn btn-ghost btn-xs gap-1 rounded-full'
                     >
-                      <MdRefresh className='h-3.5 w-3.5' />
+                      <ArrowsClockwise size={14} />
                       <span>{_('Shuffle')}</span>
                     </button>
                   )}
@@ -619,7 +616,7 @@ export const HomeTab: React.FC<HomeTabProps> = ({
                     className='text-base-content/65 hover:text-base-content inline-flex items-center text-xs font-medium'
                   >
                     <span>{_('All memories')}</span>
-                    <MdChevronRight className='h-4 w-4' />
+                    <CaretRight size={16} className='rtl:-scale-x-100' />
                   </button>
                 </div>
               </div>
@@ -627,9 +624,9 @@ export const HomeTab: React.FC<HomeTabProps> = ({
               <button
                 type='button'
                 onClick={() => onOpenBook(featuredMemory.book, featuredMemory.note.cfi)}
-                className='bg-base-200/65 hover:bg-base-200 mt-3 flex w-full flex-col rounded-2xl p-3.5 text-left transition-colors'
+                className='bg-base-200/65 hover:bg-base-200 mt-3 flex w-full flex-col rounded-2xl p-3.5 text-start transition-colors'
               >
-                <div className='border-primary/60 border-l-3 pl-3'>
+                <div className='border-primary/60 border-s-3 ps-3'>
                   {featuredMemory.note.text?.trim() && (
                     <p
                       className='text-base-content/90 line-clamp-4 text-sm leading-relaxed'
@@ -668,7 +665,7 @@ export const HomeTab: React.FC<HomeTabProps> = ({
                   className='text-base-content/65 hover:text-base-content inline-flex items-center text-xs font-medium'
                 >
                   <span>{_('Open Library')}</span>
-                  <MdChevronRight className='h-4 w-4' />
+                  <CaretRight size={16} className='rtl:-scale-x-100' />
                 </button>
               </div>
               <div className='group/recent relative'>
@@ -682,7 +679,7 @@ export const HomeTab: React.FC<HomeTabProps> = ({
                       }
                       className='bg-base-100/90 border-base-content/15 text-base-content/75 hover:bg-base-100 hover:text-base-content pointer-events-none absolute start-1 top-[38%] z-10 hidden h-8 w-8 -translate-y-1/2 items-center justify-center rounded-full border opacity-0 shadow-md transition-opacity group-hover/recent:pointer-events-auto group-hover/recent:opacity-100 sm:flex'
                     >
-                      <MdChevronLeft className='h-5 w-5' />
+                      <CaretLeft size={18} className='rtl:-scale-x-100' />
                     </button>
                     <button
                       type='button'
@@ -692,7 +689,7 @@ export const HomeTab: React.FC<HomeTabProps> = ({
                       }
                       className='bg-base-100/90 border-base-content/15 text-base-content/75 hover:bg-base-100 hover:text-base-content pointer-events-none absolute end-1 top-[38%] z-10 hidden h-8 w-8 -translate-y-1/2 items-center justify-center rounded-full border opacity-0 shadow-md transition-opacity group-hover/recent:pointer-events-auto group-hover/recent:opacity-100 sm:flex'
                     >
-                      <MdChevronRight className='h-5 w-5' />
+                      <CaretRight size={18} className='rtl:-scale-x-100' />
                     </button>
                   </>
                 )}
@@ -707,7 +704,7 @@ export const HomeTab: React.FC<HomeTabProps> = ({
                         key={book.hash}
                         type='button'
                         onClick={() => onOpenBook(book)}
-                        className='flex w-24 shrink-0 snap-start flex-col text-left sm:w-28'
+                        className='flex w-24 shrink-0 snap-start flex-col text-start sm:w-28'
                       >
                         <div className='aspect-28/41 w-full overflow-hidden rounded-lg shadow-sm'>
                           <BookCover
@@ -753,7 +750,7 @@ export const HomeTab: React.FC<HomeTabProps> = ({
                   className='text-base-content/65 hover:text-base-content inline-flex items-center text-xs font-medium'
                 >
                   <span>{_('Browse Library')}</span>
-                  <MdChevronRight className='h-4 w-4' />
+                  <CaretRight size={16} className='rtl:-scale-x-100' />
                 </button>
               </div>
               <div className='grid grid-cols-3 gap-3 sm:grid-cols-6'>
@@ -762,7 +759,7 @@ export const HomeTab: React.FC<HomeTabProps> = ({
                     key={book.hash}
                     type='button'
                     onClick={() => onOpenBook(book)}
-                    className='flex flex-col text-left'
+                    className='flex flex-col text-start'
                   >
                     <div className='aspect-28/41 w-full overflow-hidden rounded-lg shadow-sm'>
                       <BookCover

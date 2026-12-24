@@ -1240,8 +1240,11 @@ const Bookshelf: React.FC<BookshelfProps> = ({
   );
   const lastShelf = sections.at(-1)?.definition;
   const coverOnly = !!lastShelf?.coverOnly;
+  const hasQuery = !!queryTerm?.trim();
   const importTile =
-    visibleBooks.length > 0 && (lastShelf?.layout === 'grid' || lastShelf?.layout === 'masonry') ? (
+    !hasQuery &&
+    visibleBooks.length > 0 &&
+    (lastShelf?.layout === 'grid' || lastShelf?.layout === 'masonry') ? (
       <div
         className='bookshelf-import-item mx-0 my-2 sm:mx-4 sm:my-4'
         style={
@@ -1264,11 +1267,12 @@ const Bookshelf: React.FC<BookshelfProps> = ({
         </button>
       </div>
     ) : undefined;
-  const importAction = !importTile ? (
-    <div className='flex justify-center px-4 py-4'>
-      <LibraryImportButton onImport={handleImportBooks} />
-    </div>
-  ) : undefined;
+  const importAction =
+    !hasQuery && !importTile ? (
+      <div className='flex justify-center px-4 py-4'>
+        <LibraryImportButton onImport={handleImportBooks} />
+      </div>
+    ) : undefined;
 
   return (
     <div

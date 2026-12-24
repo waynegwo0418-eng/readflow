@@ -1,6 +1,6 @@
 import clsx from 'clsx';
 import React, { useEffect, useRef, useState } from 'react';
-import { MdChevronLeft, MdChevronRight } from 'react-icons/md';
+import { CaretLeft, CaretRight } from '@/components/icons';
 import SegmentedControl from '@/components/SegmentedControl';
 import { useTranslation } from '@/hooks/useTranslation';
 import {
@@ -147,7 +147,7 @@ const ReadingTimeChart: React.FC<ReadingTimeChartProps> = ({
                 onClick={() => changePeriod(-1)}
                 className='btn btn-ghost btn-circle h-8 min-h-8 w-8 p-0 disabled:bg-transparent'
               >
-                <MdChevronLeft className='h-5 w-5 rtl:-scale-x-100' />
+                <CaretLeft size={18} className='rtl:-scale-x-100' />
               </button>
               <button
                 type='button'
@@ -156,7 +156,7 @@ const ReadingTimeChart: React.FC<ReadingTimeChartProps> = ({
                 onClick={() => changePeriod(1)}
                 className='btn btn-ghost btn-circle h-8 min-h-8 w-8 p-0 disabled:bg-transparent'
               >
-                <MdChevronRight className='h-5 w-5 rtl:-scale-x-100' />
+                <CaretRight size={18} className='rtl:-scale-x-100' />
               </button>
             </div>
           </div>
@@ -191,8 +191,13 @@ const ReadingTimeChart: React.FC<ReadingTimeChartProps> = ({
       >
         <div
           aria-hidden='true'
-          className='border-base-300 flex h-32 items-end gap-0.5 border-b sm:gap-1'
+          className='border-base-300 relative flex h-32 items-end gap-0.5 border-b sm:gap-1'
         >
+          {total === 0 && (
+            <div className='text-base-content/45 pointer-events-none absolute inset-0 flex items-center justify-center text-xs'>
+              {_('No reading activity in this period')}
+            </div>
+          )}
           {bars.map((item, index) => (
             <span
               key={item.date.getTime()}

@@ -1,12 +1,16 @@
 import clsx from 'clsx';
 import React, { useEffect, useId, useRef, useState } from 'react';
-import { FaChevronDown, FaSearch } from 'react-icons/fa';
-import { MdClose, MdHistory, MdManageSearch } from 'react-icons/md';
-import { PiPlus } from 'react-icons/pi';
-import { PiSelectionAll, PiSelectionAllFill } from 'react-icons/pi';
-import { PiDotsThreeCircle } from 'react-icons/pi';
-import { MdOutlineMenu } from 'react-icons/md';
-import { IoMdCloseCircle } from 'react-icons/io';
+import {
+  CaretDown,
+  ClockCounterClockwise,
+  DotsThreeCircle,
+  List,
+  ListChecks,
+  MagnifyingGlass,
+  Plus,
+  X,
+  XCircle,
+} from '@/components/icons';
 
 import { useEnv } from '@/context/EnvContext';
 import { useThemeStore } from '@/store/themeStore';
@@ -200,9 +204,9 @@ const LibraryHeader: React.FC<LibraryHeaderProps> = ({
                 onClick={() => onSearchTargetChange(searchTarget === 'text' ? 'books' : 'text')}
               >
                 {searchTarget === 'text' ? (
-                  <MdManageSearch className='h-5 w-5 -translate-y-[1px]' />
+                  <MagnifyingGlass size={18} weight='duotone' />
                 ) : (
-                  <FaSearch className='h-3.5 w-3.5' />
+                  <MagnifyingGlass size={15} />
                 )}
               </button>
             </div>
@@ -271,7 +275,7 @@ const LibraryHeader: React.FC<LibraryHeaderProps> = ({
                     'bg-transparent! hover:bg-transparent!',
                   )}
                   toggleButton={
-                    <FaChevronDown role='none' className='text-base-content/50 h-3 w-3' />
+                    <CaretDown role='none' size={12} className='text-base-content/50' />
                   }
                 >
                   <LibrarySearchOptionsMenu
@@ -295,7 +299,7 @@ const LibraryHeader: React.FC<LibraryHeaderProps> = ({
                 className='text-base-content/40 hover:text-base-content/60 pe-1'
                 aria-label={_('Clear Search')}
               >
-                <IoMdCloseCircle className='h-4 w-4' />
+                <XCircle size={16} weight='fill' />
               </button>
             )}
             {searchTarget !== 'text' && (
@@ -313,7 +317,7 @@ const LibraryHeader: React.FC<LibraryHeaderProps> = ({
                     'exclude-title-bar-mousedown dropdown-bottom dropdown-center cursor-pointer',
                   )}
                   buttonClassName='p-0 h-6 min-h-6 w-6 flex touch-target items-center justify-center bg-transparent!'
-                  toggleButton={<PiPlus role='none' className='m-0.5 h-5 w-5' />}
+                  toggleButton={<Plus role='none' size={20} className='m-0.5' />}
                 >
                   <ImportMenu
                     onImportBooksFromFiles={onImportBooksFromFiles}
@@ -332,9 +336,9 @@ const LibraryHeader: React.FC<LibraryHeaderProps> = ({
                   className='touch-target focus-visible:ring-base-content/15 ms-3 flex h-8 min-h-8 w-8 items-center justify-center rounded-full focus-visible:outline-hidden focus-visible:ring-2'
                 >
                   {isSelectMode ? (
-                    <PiSelectionAllFill role='none' className='text-base-content/60 h-6 w-6' />
+                    <ListChecks role='none' size={22} weight='duotone' className='text-primary' />
                   ) : (
-                    <PiSelectionAll role='none' className='text-base-content/60 h-6 w-6' />
+                    <ListChecks role='none' size={22} className='text-base-content/60' />
                   )}
                 </button>
               </>
@@ -374,7 +378,7 @@ const LibraryHeader: React.FC<LibraryHeaderProps> = ({
                         className='hover:bg-base-200 focus-visible:ring-base-content/15 flex min-h-11 min-w-0 flex-1 items-center gap-3 rounded-md px-3 text-start transition-colors duration-150 focus-visible:outline-hidden focus-visible:ring-2'
                         onClick={() => applySearch(term)}
                       >
-                        <MdHistory
+                        <ClockCounterClockwise
                           aria-hidden='true'
                           className='text-base-content/60 h-5 w-5 shrink-0'
                         />
@@ -394,7 +398,7 @@ const LibraryHeader: React.FC<LibraryHeaderProps> = ({
                           searchInputRef.current?.focus();
                         }}
                       >
-                        <MdClose aria-hidden='true' className='h-4 w-4' />
+                        <X aria-hidden='true' size={16} />
                       </button>
                     </li>
                   ))}
@@ -441,7 +445,7 @@ const LibraryHeader: React.FC<LibraryHeaderProps> = ({
               label={_('View Menu')}
               className='exclude-title-bar-mousedown dropdown-bottom dropdown-end'
               buttonClassName='btn btn-ghost h-8 min-h-8 w-8 p-0'
-              toggleButton={<PiDotsThreeCircle role='none' size={iconSize18} />}
+              toggleButton={<DotsThreeCircle role='none' size={iconSize18} />}
             >
               <ViewMenu />
             </Dropdown>
@@ -449,7 +453,7 @@ const LibraryHeader: React.FC<LibraryHeaderProps> = ({
               label={_('Settings Menu')}
               className='exclude-title-bar-mousedown dropdown-bottom dropdown-end'
               buttonClassName='btn btn-ghost h-8 min-h-8 w-8 p-0'
-              toggleButton={<MdOutlineMenu role='none' size={iconSize18} />}
+              toggleButton={<List role='none' size={iconSize18} />}
             >
               <SettingsMenu onPullLibrary={onPullLibrary} />
             </Dropdown>

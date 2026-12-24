@@ -194,6 +194,15 @@
   --color-rose-800: #9f1239;
   --color-rose-900: #881337;
   --color-rose-950: #4c0519;
+
+  /* Semantic tokens bridging shadcn/Origin UI primitives to ReadFlow themes */
+  --color-background: var(--color-base-100);
+  --color-foreground: var(--color-base-content);
+  --color-muted: var(--color-base-200);
+  --color-muted-foreground: color-mix(in srgb, var(--color-base-content) 62%, transparent);
+  --color-input: var(--color-base-300);
+  --color-ring: var(--color-primary);
+  --color-destructive: var(--color-error);
 }
 
 /* Tailwind 3 Preflight defaults that v4 changed; the UI was tuned on them. */
@@ -306,6 +315,68 @@
     box-shadow:
       0 0 0 2rem var(--range-thumb) inset,
       var(--range-fill-x) var(--range-fill-y) 0 var(--range-fill-spread);
+  }
+
+  /* Warm Paper (Apple Books / Craft) elevation and loading utilities */
+  .rf-card {
+    background-color: var(--surface-elevated, var(--color-base-100));
+    border: 1px solid var(--border-subtle, rgba(31, 27, 24, 0.08));
+    box-shadow: var(--shadow-card, none);
+  }
+
+  html[data-eink='true'] .rf-card {
+    background-color: var(--color-base-100);
+    border-color: var(--color-base-content);
+    box-shadow: none;
+  }
+
+  .rf-surface-glass {
+    background-color: color-mix(
+      in srgb,
+      var(--surface-elevated, var(--color-base-100)) 84%,
+      transparent
+    );
+    border: 1px solid var(--border-subtle, rgba(31, 27, 24, 0.1));
+    box-shadow: var(--shadow-float, none);
+    backdrop-filter: blur(20px) saturate(1.4);
+  }
+
+  html[data-eink='true'] .rf-surface-glass {
+    background-color: var(--color-base-100);
+    border-color: var(--color-base-content);
+    box-shadow: none;
+    backdrop-filter: none;
+  }
+
+  @keyframes rf-shimmer {
+    0% {
+      background-position: -200% 0;
+    }
+    100% {
+      background-position: 200% 0;
+    }
+  }
+
+  .rf-shimmer {
+    background-image: linear-gradient(
+      90deg,
+      color-mix(in srgb, var(--color-base-200) 88%, transparent) 25%,
+      color-mix(in srgb, var(--color-base-300) 65%, transparent) 50%,
+      color-mix(in srgb, var(--color-base-200) 88%, transparent) 75%
+    );
+    background-size: 200% 100%;
+    animation: rf-shimmer 1.6s ease-in-out infinite;
+  }
+
+  html[data-eink='true'] .rf-shimmer {
+    background-image: none;
+    animation: none;
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .rf-shimmer {
+      animation: none;
+    }
   }
 
   html[data-page='default'] {

@@ -1,5 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { MdCalendarMonth, MdChecklist, MdMenuBook } from 'react-icons/md';
+import { BookOpen, CalendarBlank, CheckSquare, WarningCircle } from '@/components/icons';
+import EmptyState, { LoadingSkeleton } from '@/components/EmptyState';
 import Dialog from '@/components/Dialog';
 import { useEnv } from '@/context/EnvContext';
 import { useAuth } from '@/context/AuthContext';
@@ -163,12 +164,14 @@ const ReadingStatsContent: React.FC<ReadingStatsContentProps> = ({ page, onPage 
 
   if (failed) {
     return (
-      <p className='text-base-content/70 py-10 text-center'>
-        {_('Failed to load reading statistics')}
-      </p>
+      <EmptyState
+        compact
+        icon={<WarningCircle size={24} weight='duotone' />}
+        title={_('Failed to load reading statistics')}
+      />
     );
   }
-  if (!stats) return null;
+  if (!stats) return <LoadingSkeleton variant='panel' className='px-1 py-4' />;
 
   const { daily, totals } = stats;
   const streaks = getStreaks(daily);
@@ -243,7 +246,7 @@ const ReadingStatsContent: React.FC<ReadingStatsContentProps> = ({ page, onPage 
                     _('Cancel')
                   ) : (
                     <>
-                      <MdChecklist className='h-5 w-5 min-[800px]:h-4 min-[800px]:w-4' />
+                      <CheckSquare size={18} className='min-[800px]:h-4 min-[800px]:w-4' />
                       {/* Icon only on narrow screens, so the breadcrumb stays readable. */}
                       <span className='hidden min-[800px]:inline'>{_('Select')}</span>
                     </>
@@ -281,7 +284,7 @@ const ReadingStatsContent: React.FC<ReadingStatsContentProps> = ({ page, onPage 
         </div>
         <NavigationRow
           title={_('Reading Calendar')}
-          icon={MdCalendarMonth}
+          icon={CalendarBlank}
           onClick={() => onPage('calendar')}
           data-setting-id={PAGE_ENTRY.calendar}
           className='pe-0 text-start'
@@ -336,7 +339,7 @@ const ReadingStatsContent: React.FC<ReadingStatsContentProps> = ({ page, onPage 
         </SettingsRow>
         <NavigationRow
           title={_('Statistics by Book')}
-          icon={MdMenuBook}
+          icon={BookOpen}
           onClick={() => onPage('books')}
           data-setting-id={PAGE_ENTRY.books}
           className='pe-0 text-start'

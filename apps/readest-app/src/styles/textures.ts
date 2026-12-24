@@ -107,7 +107,7 @@ export function createCustomTexture(
   };
 }
 
-const createTextureCSS = (texture: BackgroundTexture) => {
+export const createTextureCSS = (texture: BackgroundTexture) => {
   const css = `
     .sidebar-container, .notebook-container, .foliate-viewer {
       position: relative;
@@ -134,7 +134,12 @@ const createTextureCSS = (texture: BackgroundTexture) => {
       height: 100vh;
     }
     [data-theme="oled-dark"] body::before,
-    [data-theme="oled-dark"] .foliate-viewer::before {
+    [data-theme="oled-dark"] .sidebar-container::before,
+    [data-theme="oled-dark"] .notebook-container::before,
+    [data-theme="oled-dark"] .foliate-viewer::before,
+    [data-theme="oled-dark"] .notch-masked::before,
+    [data-theme="oled-dark"] .footnote-popup::before,
+    [data-theme="oled-dark"] .footnote-popup + .popup-triangle-inner::before {
       opacity: 0 !important;
     }
     /* Keep the texture above the popup surface and below authored backgrounds. */

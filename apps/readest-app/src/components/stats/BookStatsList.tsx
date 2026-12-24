@@ -1,5 +1,6 @@
 import React, { useCallback, useEffect, useState } from 'react';
-import { MdCallMerge, MdOutlineDelete } from 'react-icons/md';
+import { ArrowsClockwise, GitMerge, Trash } from '@/components/icons';
+import EmptyState, { LoadingSkeleton } from '@/components/EmptyState';
 import { BoxedList, SettingsRow } from '@/components/settings/primitives';
 import { useTranslation } from '@/hooks/useTranslation';
 import type { StatisticsDb } from '@/services/statistics/statisticsDb';
@@ -57,15 +58,31 @@ const BookStatsList: React.FC<BookStatsListProps> = ({
 
   if (failed) {
     return (
-      <p className='text-base-content/70 py-10 text-center'>
-        {_('Failed to load reading statistics')}
-      </p>
+      <EmptyState
+        compact
+        icon={<ArrowsClockwise size={24} weight='duotone' />}
+        title={_('Failed to load reading statistics')}
+        action={
+          <button
+            type='button'
+            onClick={load}
+            className='btn btn-ghost btn-xs text-primary rounded-full px-3'
+          >
+            {_('Retry')}
+          </button>
+        }
+      />
     );
   }
-  if (!books) return null;
+  if (!books) return <LoadingSkeleton variant='rows' rows={5} />;
   if (books.length === 0) {
     return (
-      <p className='text-base-content/70 py-10 text-center'>{_('No reading statistics yet')}</p>
+      <EmptyState
+        compact
+        icon={<GitMerge size={24} weight='duotone' />}
+        title={_('No reading statistics yet')}
+        description={_('Start reading any book to see per-book stats here.')}
+      />
     );
   }
 
@@ -139,7 +156,7 @@ const BookStatsList: React.FC<BookStatsListProps> = ({
               disabled={picked.length < 2}
               onClick={() => setMerging(picked)}
             >
-              <MdCallMerge className='h-5 w-5' />
+              <GitMerge size={18} />
               {_('Merge')}
             </button>
             <button
@@ -148,7 +165,7 @@ const BookStatsList: React.FC<BookStatsListProps> = ({
               disabled={picked.length === 0}
               onClick={() => setAction({ type: 'delete', books: picked.map(toStatBook) })}
             >
-              <MdOutlineDelete className='h-5 w-5' />
+              <Trash size={18} />
               {_('Delete')}
             </button>
           </div>
@@ -189,7 +206,7 @@ const BookStatsList: React.FC<BookStatsListProps> = ({
                 aria-label={_('Merge statistics of {{title}}', { title: book.title })}
                 onClick={() => setMerging([book])}
               >
-                <MdCallMerge className='h-5 w-5' />
+                <GitMerge size={18} />
               </button>
               <button
                 type='button'
@@ -198,7 +215,7 @@ const BookStatsList: React.FC<BookStatsListProps> = ({
                 aria-label={_('Delete statistics of {{title}}', { title: book.title })}
                 onClick={() => setAction({ type: 'delete', books: [toStatBook(book)] })}
               >
-                <MdOutlineDelete className='text-error h-5 w-5' />
+                <Trash size={18} className='text-error' />
               </button>
             </div>
           </SettingsRow>

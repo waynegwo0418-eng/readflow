@@ -7,6 +7,8 @@ import React, {
   useState,
   useSyncExternalStore,
 } from 'react';
+import { ListBullets } from '@/components/icons';
+import EmptyState from '@/components/EmptyState';
 import { Virtuoso, VirtuosoHandle } from 'react-virtuoso';
 import { useOverlayScrollbars } from 'overlayscrollbars-react';
 import 'overlayscrollbars/overlayscrollbars.css';
@@ -440,6 +442,19 @@ const TOCView: React.FC<{
     }
     pendingScrollRef.current = false;
   }, [displayItems, activeHref, currentPage, isSideBarVisible, isEink]);
+
+  if (displayItems.length === 0) {
+    return (
+      <div ref={containerRef} className='toc-list rounded-sm'>
+        <EmptyState
+          compact
+          icon={<ListBullets size={24} weight='duotone' />}
+          title={_('No table of contents')}
+          description={_('This book does not include chapter headings.')}
+        />
+      </div>
+    );
+  }
 
   return (
     <div ref={containerRef} className='toc-list rounded-sm'>

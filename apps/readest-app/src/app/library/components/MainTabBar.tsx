@@ -1,13 +1,6 @@
 import clsx from 'clsx';
 import React from 'react';
-import {
-  PiBooks,
-  PiBooksFill,
-  PiChartBar,
-  PiChartBarFill,
-  PiHouse,
-  PiHouseFill,
-} from 'react-icons/pi';
+import { Books, ChartBar, House } from '@/components/icons';
 import { useEnv } from '@/context/EnvContext';
 import { useTranslation } from '@/hooks/useTranslation';
 import { useSettingsStore } from '@/store/settingsStore';
@@ -24,12 +17,11 @@ interface MainTabBarProps {
 const TABS: ReadonlyArray<{
   id: MainTab;
   labelKey: string;
-  icon: React.ComponentType<{ className?: string }>;
-  activeIcon: React.ComponentType<{ className?: string }>;
+  icon: React.ComponentType<{ size?: number; weight?: 'regular' | 'duotone'; className?: string }>;
 }> = [
-  { id: 'home', labelKey: 'Home', icon: PiHouse, activeIcon: PiHouseFill },
-  { id: 'library', labelKey: 'Library', icon: PiBooks, activeIcon: PiBooksFill },
-  { id: 'stats', labelKey: 'Statistics', icon: PiChartBar, activeIcon: PiChartBarFill },
+  { id: 'home', labelKey: 'Home', icon: House },
+  { id: 'library', labelKey: 'Library', icon: Books },
+  { id: 'stats', labelKey: 'Statistics', icon: ChartBar },
 ];
 
 export const MainTabBar: React.FC<MainTabBarProps> = ({ activeTab, onChange, hidden = false }) => {
@@ -39,6 +31,18 @@ export const MainTabBar: React.FC<MainTabBarProps> = ({ activeTab, onChange, hid
   const { settings } = useSettingsStore();
   const isEink = !!settings.globalViewSettings?.isEink;
   const [keyboardOpen, setKeyboardOpen] = React.useState(false);
+  const [isRtl, setIsRtl] = React.useState(
+    () => typeof document !== 'undefined' && document.documentElement.dir === 'rtl',
+  );
+
+  React.useEffect(() => {
+    if (typeof document === 'undefined') return;
+    const syncDir = () => setIsRtl(document.documentElement.dir === 'rtl');
+    syncDir();
+    const observer = new MutationObserver(syncDir);
+    observer.observe(document.documentElement, { attributes: true, attributeFilter: ['dir'] });
+    return () => observer.disconnect();
+  }, []);
 
   React.useEffect(() => {
     if (!appService?.isMobileApp || typeof window === 'undefined' || !window.visualViewport) return;
@@ -69,9 +73,7 @@ export const MainTabBar: React.FC<MainTabBarProps> = ({ activeTab, onChange, hid
         role='tablist'
         className={clsx(
           'pointer-events-auto relative grid grid-cols-3 rounded-full p-1',
-          isEink
-            ? 'bg-base-100 border-base-content border shadow-none'
-            : 'bg-base-100/80 border-base-content/10 border shadow-lg backdrop-blur-xl',
+          isEink ? 'bg-base-100 border-base-content border shadow-none' : 'rf-surface-glass',
         )}
         style={{ width: 'min(320px, calc(100vw - 2rem))' }}
       >
@@ -79,20 +81,20 @@ export const MainTabBar: React.FC<MainTabBarProps> = ({ activeTab, onChange, hid
         <span
           aria-hidden='true'
           className={clsx(
-            'pointer-events-none absolute top-1 bottom-1 left-1 rounded-full',
+            'pointer-events-none absolute top-1 bottom-1 start-1 rounded-full',
             isEink
               ? 'bg-base-content'
               : 'bg-primary/14 transition-transform duration-250 ease-out will-change-transform',
           )}
           style={{
             width: 'calc((100% - 8px) / 3)',
-            transform: `translate3d(${activeIndex * 100}%, 0, 0)`,
+            transform: `translate3d(${(isRtl ? -1 : 1) * activeIndex * 100}%, 0, 0)`,
           }}
         />
 
         {TABS.map((tab) => {
           const active = tab.id === activeTab;
-          const Icon = active ? tab.activeIcon : tab.icon;
+          const Icon = tab.icon;
           return (
             <button
               key={tab.id}
@@ -109,7 +111,7 @@ export const MainTabBar: React.FC<MainTabBarProps> = ({ activeTab, onChange, hid
                   : 'text-base-content/65 hover:text-base-content',
               )}
             >
-              <Icon className='h-5 w-5' />
+              <Icon size={20} weight={active ? 'duotone' : 'regular'} />
               <span className='leading-none'>{_(tab.labelKey)}</span>
             </button>
           );

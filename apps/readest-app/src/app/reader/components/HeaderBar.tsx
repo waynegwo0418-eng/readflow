@@ -1,12 +1,6 @@
 import clsx from 'clsx';
 import React, { useCallback, useEffect, useRef, useState } from 'react';
-import { VscLibrary } from 'react-icons/vsc';
-import {
-  MdOutlineMenu,
-  MdOutlineSwapVert,
-  MdPauseCircleOutline,
-  MdPlayCircleOutline,
-} from 'react-icons/md';
+import { ArrowsVertical, Books, List, PauseCircle, PlayCircle } from '@/components/icons';
 
 import { Insets } from '@/types/misc';
 import { useEnv } from '@/context/EnvContext';
@@ -362,15 +356,15 @@ const HeaderBar: React.FC<HeaderBarProps> = ({
               className='btn btn-ghost hidden h-8 min-h-8 w-8 p-0 sm:flex'
               onClick={onGoToLibrary}
             >
-              <VscLibrary size={iconSize18} className='fill-base-content' />
+              <Books size={iconSize18} weight='regular' />
             </button>
             <BookmarkToggler bookKey={bookKey} />
             {!bookData?.isFixedLayout && (
               <Button
                 icon={
-                  <MdOutlineSwapVert
+                  <ArrowsVertical
                     size={iconSize18}
-                    className={clsx(isScrolledMode && 'text-blue-500')}
+                    className={clsx(isScrolledMode && 'text-primary')}
                   />
                 }
                 label={_('Scrolled Mode')}
@@ -381,9 +375,9 @@ const HeaderBar: React.FC<HeaderBarProps> = ({
             <Button
               icon={
                 autoScrollEnabled ? (
-                  <MdPauseCircleOutline size={iconSize18} className='text-blue-500' />
+                  <PauseCircle size={iconSize18} weight='duotone' className='text-primary' />
                 ) : (
-                  <MdPlayCircleOutline size={iconSize18} />
+                  <PlayCircle size={iconSize18} weight='regular' />
                 )
               }
               label={_('Auto Scroll')}
@@ -459,7 +453,7 @@ const HeaderBar: React.FC<HeaderBarProps> = ({
             containerClassName='h-8'
             className='exclude-title-bar-mousedown dropdown-bottom dropdown-end'
             buttonClassName='btn btn-ghost h-8 min-h-8 w-8 p-0 mt-0'
-            toggleButton={<MdOutlineMenu />}
+            toggleButton={<List size={iconSize18} />}
             onToggle={handleToggleDropdown}
           >
             <ViewMenu

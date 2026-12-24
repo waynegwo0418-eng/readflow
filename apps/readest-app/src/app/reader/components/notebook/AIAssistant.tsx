@@ -32,8 +32,9 @@ import type { AppService } from '@/types/system';
 import { ReedyAssistant } from '@/services/reedy/ui/ReedyAssistant';
 import type { ReadingContextSnapshot } from '@/services/reedy/tools/builtins/types';
 
+import { BookOpen, CircleNotch, Sparkle } from '@/components/icons';
+import EmptyState, { LoadingSkeleton } from '@/components/EmptyState';
 import { Button } from '@/components/ui/button';
-import { Loader2Icon, BookOpenIcon } from 'lucide-react';
 import { Thread } from '@/components/assistant/Thread';
 
 // Helper function to convert AIMessage array to ExportedMessageRepository format
@@ -395,14 +396,19 @@ const LegacyAIAssistant = ({ bookKey }: AIAssistantProps) => {
   if (!aiSettings?.enabled) {
     return (
       <div className='flex h-full items-center justify-center p-4'>
-        <p className='text-muted-foreground text-sm'>{_('Enable AI in Settings')}</p>
+        <EmptyState
+          compact
+          icon={<Sparkle size={24} weight='duotone' />}
+          title={_('Enable AI in Settings')}
+          description={_('Configure an AI provider in Settings to ask questions about this book.')}
+        />
       </div>
     );
   }
 
-  // show nothing while checking index status to prevent flicker
+  // Show warm skeleton while checking index status instead of blank screen
   if (isLoading) {
-    return null;
+    return <LoadingSkeleton variant='panel' className='p-4' />;
   }
 
   const progressPercent =
@@ -414,7 +420,7 @@ const LegacyAIAssistant = ({ bookKey }: AIAssistantProps) => {
     return (
       <div className='flex h-full flex-col items-center justify-center gap-3 p-4 text-center'>
         <div className='bg-primary/10 rounded-full p-3'>
-          <BookOpenIcon className='text-primary size-6' />
+          <BookOpen size={24} weight='duotone' className='text-primary' />
         </div>
         <div>
           <h3 className='text-foreground mb-0.5 text-sm font-medium'>{_('Index This Book')}</h3>
@@ -423,7 +429,7 @@ const LegacyAIAssistant = ({ bookKey }: AIAssistantProps) => {
           </p>
         </div>
         <Button onClick={handleIndex} size='sm' className='h-8 text-xs'>
-          <BookOpenIcon className='me-1.5 size-3.5' />
+          <BookOpen size={14} className='me-1.5' />
           {_('Start Indexing')}
         </Button>
       </div>
@@ -433,7 +439,7 @@ const LegacyAIAssistant = ({ bookKey }: AIAssistantProps) => {
   if (isIndexing) {
     return (
       <div className='flex h-full flex-col items-center justify-center gap-3 p-4 text-center'>
-        <Loader2Icon className='text-primary size-6 animate-spin' />
+        <CircleNotch size={24} className='text-primary animate-spin' />
         <div>
           <p className='text-foreground mb-1 text-sm font-medium'>{_('Indexing book...')}</p>
           <p className='text-muted-foreground text-xs'>

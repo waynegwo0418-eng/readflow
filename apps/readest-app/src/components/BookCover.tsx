@@ -209,6 +209,16 @@ const BookCover: React.FC<BookCoverProps> = memo<BookCoverProps>(
           </div>
         )}
 
+        {displayCoverUrl && !imageLoaded && !imageError && (
+          <div
+            aria-hidden='true'
+            className={clsx(
+              'rf-shimmer bg-base-200/85 pointer-events-none absolute inset-0',
+              imageClassName,
+            )}
+          />
+        )}
+
         <div
           className={clsx(
             'fallback-cover absolute inset-0',

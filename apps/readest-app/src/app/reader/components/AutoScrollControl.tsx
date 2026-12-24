@@ -2,7 +2,7 @@
 
 import clsx from 'clsx';
 import React, { useCallback, useEffect, useRef, useState } from 'react';
-import { MdAdd, MdBedtime, MdClose, MdPause, MdPlayArrow, MdRemove } from 'react-icons/md';
+import { Minus, Moon, Pause, Play, Plus, X } from '@/components/icons';
 import { Insets } from '@/types/misc';
 import { useEnv } from '@/context/EnvContext';
 import { useReaderStore } from '@/store/readerStore';
@@ -195,11 +195,8 @@ const AutoScrollControl: React.FC<AutoScrollControlProps> = ({
           className={clsx(
             'text-base-content flex items-center gap-1 rounded-full px-3 py-1.5',
             isMobile
-              ? 'not-eink:bg-base-300/95 eink-bordered'
-              : 'not-eink:bg-base-300 eink-bordered',
-            'not-eink:border-base-content/10 not-eink:border',
-            'shadow-xs',
-            !isMobile && isVisible && 'backdrop-blur-md',
+              ? 'not-eink:rf-surface-glass eink-bordered'
+              : 'not-eink:rf-surface-glass eink-bordered',
           )}
         >
           <button
@@ -209,7 +206,7 @@ const AutoScrollControl: React.FC<AutoScrollControlProps> = ({
             title={_('Slower')}
             aria-label={_('Slower')}
           >
-            <MdRemove size={iconSize} />
+            <Minus size={iconSize} />
           </button>
 
           <div className='flex min-w-[3.5rem] items-center justify-center'>
@@ -223,7 +220,7 @@ const AutoScrollControl: React.FC<AutoScrollControlProps> = ({
             title={_('Faster')}
             aria-label={_('Faster')}
           >
-            <MdAdd size={iconSize} />
+            <Plus size={iconSize} />
           </button>
 
           <div className='bg-base-content/10 mx-1 h-4 w-px' />
@@ -234,7 +231,11 @@ const AutoScrollControl: React.FC<AutoScrollControlProps> = ({
             title={paused ? _('Play') : _('Pause')}
             aria-label={paused ? _('Play') : _('Pause')}
           >
-            {paused ? <MdPlayArrow size={iconSize} /> : <MdPause size={iconSize} />}
+            {paused ? (
+              <Play size={iconSize} weight='duotone' />
+            ) : (
+              <Pause size={iconSize} weight='duotone' />
+            )}
           </button>
 
           {onCycleSleepTimer && (
@@ -254,7 +255,7 @@ const AutoScrollControl: React.FC<AutoScrollControlProps> = ({
                 }
                 aria-label={_('Sleep Timer')}
               >
-                <MdBedtime size={iconSize} />
+                <Moon size={iconSize} weight={sleepTimerMinutes ? 'duotone' : 'regular'} />
                 {sleepDeadline !== null ? (
                   <SleepCountdown deadline={sleepDeadline} visible={isVisible} />
                 ) : (
@@ -276,7 +277,7 @@ const AutoScrollControl: React.FC<AutoScrollControlProps> = ({
             title={_('Exit Auto Scroll')}
             aria-label={_('Exit Auto Scroll')}
           >
-            <MdClose size={iconSize} />
+            <X size={iconSize} />
           </button>
         </div>
       </div>
