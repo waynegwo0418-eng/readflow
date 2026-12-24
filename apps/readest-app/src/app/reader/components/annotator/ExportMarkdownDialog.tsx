@@ -34,6 +34,11 @@ import {
   buildAnnotationWebUrl,
 } from '@/utils/deeplink';
 import Dialog from '@/components/Dialog';
+import {
+  NOTE_EXPORT_PRESETS,
+  buildAnkiTsvExport,
+  type NoteExportPresetId,
+} from '@/utils/noteExportPresets';
 
 interface ExportMarkdownDialogProps {
   bookKey: string;
@@ -144,7 +149,34 @@ const ExportMarkdownDialog: React.FC<ExportMarkdownDialogProps> = ({
 
   const [showSource, setShowSource] = useState(false);
   const [showAdvanced, setShowAdvanced] = useState(false);
+  const [activePreset, setActivePreset] = useState<NoteExportPresetId>('default');
   const templateId = useId();
+
+  const handleSelectPreset = (presetId: NoteExportPresetId) => {
+    setActivePreset(presetId);
+    const preset = NOTE_EXPORT_PRESETS.find((p) => p.id === presetId);
+    if (!preset) return;
+    if (presetId === 'default') {
+      setExportConfig((prev) => ({
+        ...prev,
+        exportFormat: 'markdown',
+        useCustomTemplate: false,
+      }));
+    } else if (presetId === 'anki') {
+      setExportConfig((prev) => ({
+        ...prev,
+        exportFormat: 'text',
+        useCustomTemplate: false,
+      }));
+    } else if (preset.template) {
+      setExportConfig((prev) => ({
+        ...prev,
+        exportFormat: 'markdown',
+        useCustomTemplate: true,
+        customTemplate: preset.template!,
+      }));
+    }
+  };
 
   // Resolving a cover URL may publish the local cover to public storage, so it
   // runs only when the export actually references one: the checkbox in simple
@@ -277,6 +309,14 @@ const ExportMarkdownDialog: React.FC<ExportMarkdownDialogProps> = ({
   // Generate markdown preview based on current format settings
   const markdownPreview = useMemo(() => {
     let output = '';
+
+    if (activePreset === 'anki' && exportConfig.exportFormat !== 'json') {
+      return buildAnkiTsvExport({
+        bookTitle,
+        bookAuthor,
+        groups: filteredGroups,
+      });
+    }
 
     if (exportConfig.exportFormat === 'json') {
       return JSON.stringify(
@@ -440,6 +480,7 @@ const ExportMarkdownDialog: React.FC<ExportMarkdownDialogProps> = ({
 
     return output;
   }, [
+    activePreset,
     exportConfig,
     isPlainText,
     filteredGroups,
@@ -515,12 +556,18 @@ const ExportMarkdownDialog: React.FC<ExportMarkdownDialogProps> = ({
           <h3 className='font-bold'>{_('Format')}</h3>
           <select
             value={exportConfig.exportFormat}
-            onChange={(e) =>
+            onChange={(e) => {
+              const nextFormat = e.target.value as NoteExportFormat;
+              if (nextFormat !== 'text' && activePreset === 'anki') {
+                setActivePreset('default');
+              } else if (nextFormat === 'json') {
+                setActivePreset('default');
+              }
               setExportConfig((prev) => ({
                 ...prev,
-                exportFormat: e.target.value as NoteExportFormat,
-              }))
-            }
+                exportFormat: nextFormat,
+              }));
+            }}
             className='select select-sm eink-bordered'
           >
             <option value='markdown'>{_('Markdown')}</option>
@@ -533,6 +580,34 @@ const ExportMarkdownDialog: React.FC<ExportMarkdownDialogProps> = ({
           <p className='text-base-content/70 text-xs'>
             {_('A machine-readable file that ReadFlow can import back into any book.')}
           </p>
+        )}
+
+        {!isJson && (
+          <div className='space-y-2'>
+            <h3 className='text-xs font-semibold opacity-70'>{_('Quick Export Presets')}</h3>
+            <div className='flex flex-wrap gap-2'>
+              {NOTE_EXPORT_PRESETS.map((preset) => {
+                const isActive = activePreset === preset.id;
+                return (
+                  <button
+                    key={preset.id}
+                    type='button'
+                    aria-pressed={isActive}
+                    title={_(preset.description)}
+                    onClick={() => handleSelectPreset(preset.id)}
+                    className={clsx(
+                      'rounded-full border px-3 py-1 text-xs font-medium transition-colors',
+                      isActive
+                        ? 'bg-primary text-primary-content border-primary shadow-xs'
+                        : 'bg-base-100 border-base-content/15 text-base-content/80 hover:border-base-content/30',
+                    )}
+                  >
+                    {_(preset.label)}
+                  </button>
+                );
+              })}
+            </div>
+          </div>
         )}
 
         {/* Format Options */}

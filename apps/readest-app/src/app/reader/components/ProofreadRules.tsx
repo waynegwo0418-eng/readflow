@@ -2,6 +2,13 @@ import clsx from 'clsx';
 import React, { useEffect, useState } from 'react';
 import { RiEditLine, RiDeleteBin7Line } from 'react-icons/ri';
 import { MdDragIndicator, MdOutlineArrowOutward } from 'react-icons/md';
+import { Broom, Flask } from '@/components/icons';
+import {
+  CLEANUP_PRESET_PACKS,
+  applyCleanupRulesPreview,
+  filterNewPresetRules,
+  type CleanupPresetPack,
+} from '@/services/transformers/cleanupPresets';
 import {
   DndContext,
   closestCenter,
@@ -392,6 +399,8 @@ export const ProofreadRulesManager: React.FC = () => {
   const [addIsRegex, setAddIsRegex] = useState(false);
   const [addCaseSensitive, setAddCaseSensitive] = useState(true);
   const [addOnlyForTTS, setAddOnlyForTTS] = useState(false);
+  const [showTester, setShowTester] = useState(false);
+  const [testSample, setTestSample] = useState('');
   const [editing, setEditing] = useState<
     RuleEditingData & {
       id: string | null;
@@ -537,6 +546,43 @@ export const ProofreadRulesManager: React.FC = () => {
     }
   };
 
+  const handleApplyPresetPack = async (pack: CleanupPresetPack) => {
+    if (!sideBarBookKey) return;
+    const toAdd = filterNewPresetRules(pack, bookRules);
+    if (toAdd.length === 0) {
+      eventDispatcher.dispatch('toast', {
+        type: 'info',
+        message: _('All rules from this preset are already added'),
+        timeout: 2500,
+      });
+      return;
+    }
+    for (const rule of toAdd) {
+      await addRule(envConfig, sideBarBookKey, {
+        scope: addScope,
+        pattern: rule.pattern,
+        replacement: rule.replacement,
+        isRegex: rule.isRegex,
+        caseSensitive: rule.caseSensitive,
+        enabled: true,
+        onlyForTTS: false,
+      });
+    }
+    recreateViewer(envConfig, sideBarBookKey);
+  };
+
+  const liveTestResult =
+    showTester && addPattern.trim()
+      ? applyCleanupRulesPreview(testSample, [
+          {
+            pattern: addPattern.trim(),
+            replacement: addReplacement,
+            isRegex: addIsRegex,
+            caseSensitive: addCaseSensitive,
+          },
+        ])
+      : null;
+
   const handleDragEnd = async (event: DragEndEvent, list: ProofreadRule[]) => {
     const { active, over } = event;
     if (!over || active.id === over.id || !sideBarBookKey) return;
@@ -668,7 +714,18 @@ export const ProofreadRulesManager: React.FC = () => {
                 onChange={() => setAddOnlyForTTS(!addOnlyForTTS)}
               />
             </BoxedList>
-            <div className='flex justify-end'>
+            <div className='flex items-center justify-between gap-2'>
+              <button
+                type='button'
+                onClick={() => setShowTester((prev) => !prev)}
+                className={clsx(
+                  'btn btn-ghost btn-sm gap-1.5 rounded-lg text-xs font-medium',
+                  showTester && 'bg-base-200 text-primary',
+                )}
+              >
+                <Flask size={15} weight={showTester ? 'duotone' : 'regular'} />
+                <span>{_('Test Rule Live')}</span>
+              </button>
               <button
                 className={clsx(
                   'btn btn-contrast h-10 min-h-10 rounded-lg border-0 px-5 text-sm font-medium',
@@ -680,6 +737,69 @@ export const ProofreadRulesManager: React.FC = () => {
               >
                 {_('Add Rule')}
               </button>
+            </div>
+            {showTester && (
+              <div className='rf-card bg-base-200/45 border-base-content/10 space-y-2.5 rounded-xl border p-3'>
+                <textarea
+                  value={testSample}
+                  onChange={(e) => setTestSample(e.target.value)}
+                  placeholder={_('Paste sample text here to test your rule...')}
+                  className='textarea bg-base-100 eink-bordered min-h-20 w-full text-xs focus:outline-hidden'
+                />
+                {!addPattern.trim() ? (
+                  <p className='text-base-content/55 text-xs'>
+                    {_('Enter a Find pattern above to see live matches.')}
+                  </p>
+                ) : liveTestResult?.error ? (
+                  <p className='text-error text-xs'>
+                    {_('Invalid regular expression')}: {liveTestResult.error}
+                  </p>
+                ) : (
+                  <div className='space-y-1.5 text-xs'>
+                    <span className='text-base-content/65 font-medium'>
+                      {_('Matches: {{count}}', { count: liveTestResult?.matchCount ?? 0 })}
+                    </span>
+                    <div className='bg-base-100 border-base-content/10 rounded-lg border p-2 font-mono whitespace-pre-wrap break-words'>
+                      {liveTestResult?.result || '—'}
+                    </div>
+                  </div>
+                )}
+              </div>
+            )}
+          </div>
+          <div className='flex flex-col gap-2.5'>
+            <div className='flex items-center gap-1.5'>
+              <Broom size={16} weight='duotone' className='text-primary' />
+              <SectionTitle className='ps-0'>{_('Quick Cleanup Presets')}</SectionTitle>
+            </div>
+            <div className='grid grid-cols-1 gap-2.5 sm:grid-cols-2'>
+              {CLEANUP_PRESET_PACKS.map((pack) => {
+                const pendingCount = filterNewPresetRules(pack, bookRules).length;
+                const alreadyAdded = pendingCount === 0;
+                return (
+                  <div
+                    key={pack.id}
+                    className='bg-base-100 border-base-content/12 eink-bordered flex flex-col justify-between gap-2 rounded-xl border p-3'
+                  >
+                    <div>
+                      <div className='text-sm font-semibold'>{_(pack.name)}</div>
+                      <p className='text-base-content/60 mt-0.5 text-xs leading-snug'>
+                        {_(pack.description)}
+                      </p>
+                    </div>
+                    <div className='flex justify-end'>
+                      <button
+                        type='button'
+                        disabled={alreadyAdded || !sideBarBookKey}
+                        onClick={() => void handleApplyPresetPack(pack)}
+                        className='btn btn-sm btn-ghost border-base-content/15 rounded-lg border px-3 text-xs disabled:opacity-50'
+                      >
+                        {alreadyAdded ? _('Added') : _('Apply')}
+                      </button>
+                    </div>
+                  </div>
+                );
+              })}
             </div>
           </div>
           {renderRuleList(

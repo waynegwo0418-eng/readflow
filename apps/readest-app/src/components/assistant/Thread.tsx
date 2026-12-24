@@ -34,6 +34,8 @@ import {
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
 import { cn } from '@/utils/tailwind';
+import { Scroll, Sparkle, UsersThree } from '@/components/icons';
+import type { SpoilerFreeQuickPrompt } from '@/services/ai/recapPrompts';
 import type { SourceItem } from '@/services/ai/adapters/reedySourceStore';
 
 interface ThreadProps {
@@ -44,6 +46,8 @@ interface ThreadProps {
   onResetIndex?: () => void;
   isLoadingHistory?: boolean;
   hasActiveConversation?: boolean;
+  quickPrompts?: SpoilerFreeQuickPrompt[];
+  onQuickPrompt?: (prompt: string) => void;
 }
 
 const LoadingOverlay: FC<{ isVisible: boolean }> = ({ isVisible }) => {
@@ -108,6 +112,8 @@ export const Thread: FC<ThreadProps> = ({
   onResetIndex,
   isLoadingHistory = false,
   hasActiveConversation = false,
+  quickPrompts,
+  onQuickPrompt,
 }) => {
   const viewportRef = useRef<HTMLDivElement>(null);
   const isInitialMount = useRef(true);
@@ -174,6 +180,30 @@ export const Thread: FC<ThreadProps> = ({
             <p className='text-base-content/60 mb-4 text-xs'>
               Get answers based on the book content
             </p>
+            {quickPrompts && quickPrompts.length > 0 && onQuickPrompt && (
+              <div className='mb-4 flex w-full max-w-sm flex-wrap justify-center gap-1.5'>
+                {quickPrompts.map((item) => {
+                  const Icon =
+                    item.id === 'character-map'
+                      ? UsersThree
+                      : item.id === 'key-themes'
+                        ? Scroll
+                        : Sparkle;
+                  return (
+                    <button
+                      key={item.id}
+                      type='button'
+                      data-testid={`ai-quick-prompt-${item.id}`}
+                      onClick={() => onQuickPrompt(item.prompt)}
+                      className='bg-base-200/80 hover:bg-base-300/80 border-base-content/10 text-base-content/85 inline-flex items-center gap-1.5 rounded-full border px-3 py-1.5 text-xs font-medium transition-colors'
+                    >
+                      <Icon size={13} weight='duotone' className='text-primary shrink-0' />
+                      <span>{item.label}</span>
+                    </button>
+                  );
+                })}
+              </div>
+            )}
             <Composer onClear={onClear} onResetIndex={onResetIndex} />
           </div>
         </ThreadPrimitive.Empty>

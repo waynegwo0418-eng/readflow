@@ -33,6 +33,11 @@ import { ReedyAssistant } from '@/services/reedy/ui/ReedyAssistant';
 import type { ReadingContextSnapshot } from '@/services/reedy/tools/builtins/types';
 
 import { BookOpen, CircleNotch, Sparkle } from '@/components/icons';
+import {
+  buildSpoilerFreeRecapPrompts,
+  type SpoilerFreeQuickPrompt,
+} from '@/services/ai/recapPrompts';
+import { getLocale } from '@/utils/misc';
 import EmptyState, { LoadingSkeleton } from '@/components/EmptyState';
 import { Button } from '@/components/ui/button';
 import { Thread } from '@/components/assistant/Thread';
@@ -176,6 +181,16 @@ const AIAssistantChat = ({
     };
   }, [activeConversationId, storedMessages, addMessage]);
 
+  const quickPrompts = useMemo(
+    () =>
+      buildSpoilerFreeRecapPrompts({
+        bookTitle,
+        currentPage,
+        isChineseLocale: getLocale().toLowerCase().startsWith('zh'),
+      }),
+    [bookTitle, currentPage],
+  );
+
   return (
     <AIAssistantWithRuntime
       adapter={adapter}
@@ -189,6 +204,7 @@ const AIAssistantChat = ({
       sourceStore={sourceStore}
       currentTurnId={currentTurnId}
       onSourceClick={onSourceClick}
+      quickPrompts={quickPrompts}
     />
   );
 };
@@ -202,6 +218,7 @@ const AIAssistantWithRuntime = ({
   sourceStore,
   currentTurnId,
   onSourceClick,
+  quickPrompts,
 }: {
   adapter: NonNullable<ReturnType<typeof createTauriAdapter>>;
   historyAdapter?: ThreadHistoryAdapter;
@@ -211,6 +228,7 @@ const AIAssistantWithRuntime = ({
   sourceStore: ReedySourceStore;
   currentTurnId: string | null;
   onSourceClick?: (source: SourceItem) => void;
+  quickPrompts?: SpoilerFreeQuickPrompt[];
 }) => {
   const runtime = useLocalRuntime(adapter, {
     adapters: historyAdapter ? { history: historyAdapter } : undefined,
@@ -227,6 +245,7 @@ const AIAssistantWithRuntime = ({
         sourceStore={sourceStore}
         currentTurnId={currentTurnId}
         onSourceClick={onSourceClick}
+        quickPrompts={quickPrompts}
       />
     </AssistantRuntimeProvider>
   );
@@ -239,6 +258,7 @@ const ThreadWrapper = ({
   sourceStore,
   currentTurnId,
   onSourceClick,
+  quickPrompts,
 }: {
   onResetIndex: () => void;
   isLoadingHistory: boolean;
@@ -246,6 +266,7 @@ const ThreadWrapper = ({
   sourceStore: ReedySourceStore;
   currentTurnId: string | null;
   onSourceClick?: (source: SourceItem) => void;
+  quickPrompts?: SpoilerFreeQuickPrompt[];
 }) => {
   const [sources, setSources] = useState<RetrievedChunk[]>(
     currentTurnId ? sourceStore.get(currentTurnId) : [],
@@ -271,6 +292,16 @@ const ThreadWrapper = ({
     assistantRuntime.switchToNewThread();
   }, [assistantRuntime, setActiveConversation, sourceStore]);
 
+  const handleQuickPrompt = useCallback(
+    (prompt: string) => {
+      assistantRuntime.thread.append({
+        role: 'user',
+        content: [{ type: 'text', text: prompt }],
+      });
+    },
+    [assistantRuntime],
+  );
+
   return (
     <Thread
       sources={sources}
@@ -279,6 +310,8 @@ const ThreadWrapper = ({
       onResetIndex={onResetIndex}
       isLoadingHistory={isLoadingHistory}
       hasActiveConversation={hasActiveConversation}
+      quickPrompts={quickPrompts}
+      onQuickPrompt={handleQuickPrompt}
     />
   );
 };

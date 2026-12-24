@@ -1,6 +1,13 @@
 import clsx from 'clsx';
 import React, { useCallback, useEffect, useRef, useState } from 'react';
-import { ArrowsVertical, Books, List, PauseCircle, PlayCircle } from '@/components/icons';
+import {
+  ArrowsVertical,
+  Books,
+  List,
+  PauseCircle,
+  PlayCircle,
+  TextAlignLeft,
+} from '@/components/icons';
 
 import { Insets } from '@/types/misc';
 import { useEnv } from '@/context/EnvContext';
@@ -37,6 +44,7 @@ import NotebookToggler from './NotebookToggler';
 import TranslationToggler from './TranslationToggler';
 import ViewMenu from './ViewMenu';
 import SyncInfoDialog from './SyncInfoDialog';
+import SenseGroupQuickSheet from './SenseGroupQuickSheet';
 import { applyScrolledModeChange } from '../utils/scrolledMode';
 
 interface HeaderBarProps {
@@ -83,6 +91,7 @@ const HeaderBar: React.FC<HeaderBarProps> = ({
   const bookData = useBookData(bookKey);
   const autoScrollEnabled = !!viewState?.autoScrollEnabled;
   const isScrolledMode = !!viewSettings?.scrolled;
+  const isReflowActive = !!viewSettings?.reflowMode && viewSettings.reflowMode !== 'original';
   // Readest Cloud's per-book stamps. Includes the PUSH stamps so this agrees
   // with the View menu's sync row, which has always counted them — otherwise
   // the row could read "Synced 2 minutes ago" while this dialog said "Never
@@ -102,6 +111,7 @@ const HeaderBar: React.FC<HeaderBarProps> = ({
 
   const [isDropdownOpen, setIsDropdownOpen] = useState(false);
   const [isMetaHashDialogOpen, setIsMetaHashDialogOpen] = useState(false);
+  const [isReflowSheetOpen, setIsReflowSheetOpen] = useState(false);
   const [headerWidth, setHeaderWidth] = useState(0);
   const [isNarrowViewport, setIsNarrowViewport] = useState(
     () => typeof window !== 'undefined' && window.innerWidth < 640,
@@ -360,17 +370,34 @@ const HeaderBar: React.FC<HeaderBarProps> = ({
             </button>
             <BookmarkToggler bookKey={bookKey} />
             {!bookData?.isFixedLayout && (
-              <Button
-                icon={
-                  <ArrowsVertical
-                    size={iconSize18}
-                    className={clsx(isScrolledMode && 'text-primary')}
-                  />
-                }
-                label={_('Scrolled Mode')}
-                className={clsx(isScrolledMode && 'bg-base-300/50')}
-                onClick={handleToggleScrolledMode}
-              />
+              <>
+                <Button
+                  icon={
+                    <ArrowsVertical
+                      size={iconSize18}
+                      className={clsx(isScrolledMode && 'text-primary')}
+                    />
+                  }
+                  label={_('Scrolled Mode')}
+                  className={clsx(isScrolledMode && 'bg-base-300/50')}
+                  onClick={handleToggleScrolledMode}
+                />
+                <Button
+                  icon={
+                    <TextAlignLeft
+                      size={iconSize18}
+                      weight={isReflowActive ? 'duotone' : 'regular'}
+                      className={clsx(isReflowActive && 'text-primary')}
+                    />
+                  }
+                  label={_('Sense-Group Reflow')}
+                  className={clsx(isReflowActive && 'bg-base-300/50')}
+                  onClick={() => {
+                    setHoveredBookKey('');
+                    setIsReflowSheetOpen(true);
+                  }}
+                />
+              </>
             )}
             <Button
               icon={
@@ -472,6 +499,13 @@ const HeaderBar: React.FC<HeaderBarProps> = ({
                 onClose={() => setIsMetaHashDialogOpen(false)}
               />
             </ModalPortal>
+          )}
+          {isReflowSheetOpen && (
+            <SenseGroupQuickSheet
+              isOpen={isReflowSheetOpen}
+              bookKey={bookKey}
+              onClose={() => setIsReflowSheetOpen(false)}
+            />
           )}
           <WindowButtons
             className='window-buttons flex items-center'
