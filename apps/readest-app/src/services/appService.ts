@@ -44,6 +44,14 @@ import {
 } from '@/services/rss/feedPersistence';
 import type { RssFeed } from '@/types/rss';
 
+const cloneSettings = (settings: SystemSettings): SystemSettings => {
+  try {
+    return structuredClone(settings);
+  } catch {
+    return JSON.parse(JSON.stringify(settings)) as SystemSettings;
+  }
+};
+
 export abstract class BaseAppService implements AppService {
   osPlatform: OsPlatform = getOSPlatform();
   appPlatform: AppPlatform = 'tauri';
@@ -302,12 +310,12 @@ export abstract class BaseAppService implements AppService {
   async loadSettings(): Promise<SystemSettings> {
     if (this.cachedSettings) {
       this.localBooksDir = this.cachedSettings.localBooksDir;
-      return structuredClone(this.cachedSettings);
+      return cloneSettings(this.cachedSettings);
     }
     if (!this.settingsLoadInFlight) {
       this.settingsLoadInFlight = Settings.loadSettings(this.settingsCtx)
         .then((loaded) => {
-          this.cachedSettings = structuredClone(loaded);
+          this.cachedSettings = cloneSettings(loaded);
           this.localBooksDir = loaded.localBooksDir;
           return loaded;
         })
@@ -316,13 +324,13 @@ export abstract class BaseAppService implements AppService {
         });
     }
     const settings = await this.settingsLoadInFlight;
-    return structuredClone(settings);
+    return cloneSettings(settings);
   }
 
   async saveSettings(settings: SystemSettings): Promise<void> {
     this.settingsLoadInFlight = null;
     await Settings.saveSettings(this.fs, settings);
-    this.cachedSettings = structuredClone(settings);
+    this.cachedSettings = cloneSettings(settings);
   }
 
   getCoverImageUrl = (book: Book): string => BookSvc.getCoverImageUrl(this.coverCtx, book);

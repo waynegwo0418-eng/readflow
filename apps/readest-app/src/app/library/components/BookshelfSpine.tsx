@@ -3,6 +3,7 @@ import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { MdCheckCircle, MdCheckCircleOutline, MdFolder, MdRotateRight } from 'react-icons/md';
 import type { Book, BooksGroup } from '@/types/book';
 import ModalPortal from '@/components/ModalPortal';
+import { Overlay } from '@/components/Overlay';
 import { useTranslation } from '@/hooks/useTranslation';
 import { useSettingsStore } from '@/store/settingsStore';
 import { getProgressPercentage, resolveBookReadingStatus } from '../utils/libraryUtils';
@@ -340,7 +341,8 @@ export const BookshelfSpine: React.FC<BookshelfSpineProps> = ({
       ))}
 
       {poseMenu && (
-        <ModalPortal>
+        <ModalPortal showOverlay={false}>
+          <Overlay onDismiss={() => setPoseMenu(null)} className='z-0 bg-transparent' />
           <div
             data-spine-pose-menu='true'
             onClick={(e) => e.stopPropagation()}

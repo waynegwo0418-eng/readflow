@@ -81,6 +81,7 @@ import { useSpatialNavigation } from '../hooks/useSpatialNavigation';
 import DeleteConfirmAlert from '@/components/DeleteConfirmAlert';
 import Spinner from '@/components/Spinner';
 import ModalPortal from '@/components/ModalPortal';
+import { Overlay } from '@/components/Overlay';
 import BookshelfItem from './BookshelfItem';
 import { BookshelfDragDrop, BookshelfDragItem, type BookshelfDrop } from './BookshelfDragDrop';
 import SelectModeActions from './SelectModeActions';
@@ -1475,11 +1476,17 @@ const Bookshelf: React.FC<BookshelfProps> = ({
         </ModalPortal>
       )}
       {showDeleteAlert && (
-        <ModalPortal>
+        <ModalPortal showOverlay={false}>
+          <Overlay
+            onDismiss={() => {
+              deletionRunRef.current++;
+              setShowDeleteAlert(false);
+              setShowSelectModeActions(true);
+            }}
+            className='z-0 bg-black/35'
+          />
           <div
-            className={clsx(
-              'delete-alert fixed bottom-0 left-0 right-0 z-[70] flex justify-center',
-            )}
+            className={clsx('delete-alert fixed bottom-0 left-0 right-0 z-10 flex justify-center')}
             style={{
               paddingBottom: `${(safeAreaInsets?.bottom || 0) + 16}px`,
             }}
@@ -1503,16 +1510,25 @@ const Bookshelf: React.FC<BookshelfProps> = ({
         </ModalPortal>
       )}
       {showStatusAlert && (
-        <ModalPortal>
-          <SetStatusAlert
-            selectedCount={getSelectedBooks().length}
-            safeAreaBottom={safeAreaInsets?.bottom || 0}
-            onCancel={() => {
+        <ModalPortal showOverlay={false}>
+          <Overlay
+            onDismiss={() => {
               setShowStatusAlert(false);
               setShowSelectModeActions(true);
             }}
-            onUpdateStatus={updateBooksStatus}
+            className='z-0 bg-black/35'
           />
+          <div className='relative z-10'>
+            <SetStatusAlert
+              selectedCount={getSelectedBooks().length}
+              safeAreaBottom={safeAreaInsets?.bottom || 0}
+              onCancel={() => {
+                setShowStatusAlert(false);
+                setShowSelectModeActions(true);
+              }}
+              onUpdateStatus={updateBooksStatus}
+            />
+          </div>
         </ModalPortal>
       )}
     </div>

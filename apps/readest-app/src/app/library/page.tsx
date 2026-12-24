@@ -2395,9 +2395,6 @@ const LibraryPageContent = ({ searchParams }: { searchParams: ReadonlyURLSearchP
                 isActive={activeTab === 'library'}
               />
             )}
-            <ModalPortal>
-              <BookshelvesDialog />
-            </ModalPortal>
             {showBookshelf && (
               <div aria-label={_('Your Bookshelf')} className='flex min-h-0 grow flex-col'>
                 <div
@@ -2588,6 +2585,7 @@ const LibraryPageContent = ({ searchParams }: { searchParams: ReadonlyURLSearchP
         </ModalPortal>
       )}
       <AboutWindow />
+      <BookshelvesDialog />
       <ReadingStatsDialog />
       <VocabularyDialog />
       <KeyboardShortcutsHelp />
@@ -2674,13 +2672,15 @@ const LibraryPageContent = ({ searchParams }: { searchParams: ReadonlyURLSearchP
         onImport={handleImportPastedText}
       />
       <ClipSignInAlert />
-      <ModalPortal>
-        <ShareBookDialog
-          isOpen={!!shareDialogBook}
-          book={shareDialogBook}
-          onClose={() => setShareDialogBook(null)}
-        />
-      </ModalPortal>
+      {shareDialogBook && (
+        <ModalPortal showOverlay={false}>
+          <ShareBookDialog
+            isOpen={!!shareDialogBook}
+            book={shareDialogBook}
+            onClose={() => setShareDialogBook(null)}
+          />
+        </ModalPortal>
+      )}
       <Toast />
     </div>
   );
