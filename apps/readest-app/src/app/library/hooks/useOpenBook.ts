@@ -8,6 +8,7 @@ import { hasFileSyncMirror, useMakeBookAvailable } from '@/hooks/useMakeBookAvai
 import { eventDispatcher } from '@/utils/event';
 import { navigateToReader, showReaderWindow } from '@/utils/nav';
 import { isAbsEbook, isAudiobook } from '@/utils/audiobook';
+import { captureBookCoverHero, useBookTransitionStore } from '@/store/bookTransitionStore';
 
 interface UseOpenBookOptions {
   setLoading: Dispatch<SetStateAction<boolean>>;
@@ -84,6 +85,14 @@ export const useOpenBook = ({ setLoading, handleBookDownload }: UseOpenBookOptio
       } else {
         if (typeof document !== 'undefined') {
           document.documentElement.removeAttribute('data-nav-direction');
+        }
+        const captured = captureBookCoverHero(book.hash);
+        if (captured) {
+          useBookTransitionStore.getState().startHeroTransition({
+            bookHash: book.hash,
+            title: book.title,
+            ...captured,
+          });
         }
         setTimeout(() => {
           navigateToReader(router, [book.hash], queryParams);

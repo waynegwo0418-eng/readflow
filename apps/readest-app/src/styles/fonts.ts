@@ -59,6 +59,7 @@ export const rewriteBundledFontCss = (css: string, fontDirUrl: string): string =
         trimmed.startsWith('blob:') ||
         trimmed.startsWith('http://') ||
         trimmed.startsWith('https://') ||
+        trimmed.startsWith('tauri://') ||
         trimmed.startsWith('/')
       ) {
         return full;
@@ -73,7 +74,11 @@ export const loadBundledLocalCJKFontCss = async (): Promise<string> => {
   if (typeof window === 'undefined' || typeof fetch !== 'function') return '';
   const origin =
     window.location?.origin && window.location.origin !== 'null' ? window.location.origin : '';
-  if (!origin.startsWith('http://') && !origin.startsWith('https://')) {
+  if (
+    !origin.startsWith('http://') &&
+    !origin.startsWith('https://') &&
+    !origin.startsWith('tauri://')
+  ) {
     return '';
   }
   if (bundledLocalCJKCssCache !== null && bundledLocalCJKCssOrigin === origin) {

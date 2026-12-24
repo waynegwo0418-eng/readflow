@@ -3,6 +3,7 @@
 import '@/utils/polyfill';
 import i18n from '@/i18n/i18n';
 import { useEffect } from 'react';
+import { MotionConfig } from 'motion/react';
 import { IconContext } from 'react-icons';
 import { AuthProvider } from '@/context/AuthContext';
 import { useEnv } from '@/context/EnvContext';
@@ -26,6 +27,7 @@ import { optOutTelemetry } from '@/utils/telemetry';
 import { getLibraryViewSettings } from '@/helpers/settings';
 import { DropdownProvider } from '@/context/DropdownContext';
 import { CommandPaletteProvider, CommandPalette } from '@/components/command-palette';
+import BookOpenTransitionOverlay from '@/components/BookOpenTransitionOverlay';
 import AtmosphereOverlay from '@/components/AtmosphereOverlay';
 import AppLockScreen from '@/components/AppLockScreen';
 import CarMediaLibraryBridge from '@/components/CarMediaLibraryBridge';
@@ -82,6 +84,17 @@ const Providers = ({ children }: { children: React.ReactNode }) => {
       import('@tauri-apps/api/event')
         .then(({ emit }) => emit('window-themed').catch(() => {}))
         .catch(() => {});
+      if (appService.hasWindow) {
+        import('@tauri-apps/api/window')
+          .then(async ({ getCurrentWindow }) => {
+            const win = getCurrentWindow();
+            if (win.label !== 'main') {
+              await win.show().catch(() => {});
+              await win.setFocus().catch(() => {});
+            }
+          })
+          .catch(() => {});
+      }
     };
     // Windows: the main window is created hidden and mapped once `window-themed`
     // fires (see lib.rs). Waiting for `initializeAppLock` avoids mapping a blank
@@ -189,19 +202,22 @@ const Providers = ({ children }: { children: React.ReactNode }) => {
           <SyncProvider>
             <DropdownProvider>
               <CommandPaletteProvider>
-                <div
-                  aria-hidden={appShellHidden}
-                  style={appShellHidden ? { display: 'none' } : undefined}
-                >
-                  {children}
-                  <CommandPalette />
-                  <AtmosphereOverlay />
-                  <PassphrasePrompt />
-                  <WindowResizeHandles />
-                </div>
-                <AppLockDialog />
-                {showAppLockScreen && <AppLockScreen />}
-                <WindowOutline />
+                <MotionConfig reducedMotion='user'>
+                  <div
+                    aria-hidden={appShellHidden}
+                    style={appShellHidden ? { display: 'none' } : undefined}
+                  >
+                    {children}
+                    <CommandPalette />
+                    <BookOpenTransitionOverlay />
+                    <AtmosphereOverlay />
+                    <PassphrasePrompt />
+                    <WindowResizeHandles />
+                  </div>
+                  <AppLockDialog />
+                  {showAppLockScreen && <AppLockScreen />}
+                  <WindowOutline />
+                </MotionConfig>
               </CommandPaletteProvider>
             </DropdownProvider>
           </SyncProvider>

@@ -84,6 +84,8 @@ export abstract class BaseAppService implements AppService {
   isOnlineCatalogsAccessible = true;
 
   protected CURRENT_MIGRATION_VERSION = 20260706;
+  private cachedSettings: SystemSettings | null = null;
+  private settingsLoadInFlight: Promise<SystemSettings> | null = null;
 
   protected abstract fs: FileSystem;
   protected abstract resolvePath(fp: string, base: BaseDir): ResolvedPath;
@@ -292,14 +294,35 @@ export abstract class BaseAppService implements AppService {
     return Settings.getDefaultViewSettings(this.settingsCtx);
   }
 
+  invalidateSettingsCache(): void {
+    this.cachedSettings = null;
+    this.settingsLoadInFlight = null;
+  }
+
   async loadSettings(): Promise<SystemSettings> {
-    const settings = await Settings.loadSettings(this.settingsCtx);
-    this.localBooksDir = settings.localBooksDir;
-    return settings;
+    if (this.cachedSettings) {
+      this.localBooksDir = this.cachedSettings.localBooksDir;
+      return structuredClone(this.cachedSettings);
+    }
+    if (!this.settingsLoadInFlight) {
+      this.settingsLoadInFlight = Settings.loadSettings(this.settingsCtx)
+        .then((loaded) => {
+          this.cachedSettings = structuredClone(loaded);
+          this.localBooksDir = loaded.localBooksDir;
+          return loaded;
+        })
+        .finally(() => {
+          this.settingsLoadInFlight = null;
+        });
+    }
+    const settings = await this.settingsLoadInFlight;
+    return structuredClone(settings);
   }
 
   async saveSettings(settings: SystemSettings): Promise<void> {
+    this.settingsLoadInFlight = null;
     await Settings.saveSettings(this.fs, settings);
+    this.cachedSettings = structuredClone(settings);
   }
 
   getCoverImageUrl = (book: Book): string => BookSvc.getCoverImageUrl(this.coverCtx, book);

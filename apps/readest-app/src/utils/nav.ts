@@ -36,6 +36,7 @@ const createReaderWindow = async (appService: AppService, url: string) => {
     center: true,
     resizable: true,
     title: 'ReadFlow',
+    visible: !appService.isWindowsApp,
     decorations: !!appService.isMacOSApp,
     // Linux stays opaque: a transparent WebKitGTK window turns invisible when
     // its web process is busy (#3682). macOS uses native decorations instead.
@@ -47,11 +48,27 @@ const createReaderWindow = async (appService: AppService, url: string) => {
       ? 'fluentOverlay'
       : 'default') as unknown as ScrollBarStyle,
   });
+  let fallbackTimer: ReturnType<typeof setTimeout> | null = null;
   win.once('tauri://created', () => {
     pendingLabels.delete(newLabel);
+    if (appService.isWindowsApp && typeof win.show === 'function') {
+      fallbackTimer = setTimeout(() => {
+        void Promise.resolve(win.show()).catch(() => {});
+      }, 900);
+      win.once('tauri://destroyed', () => {
+        if (fallbackTimer) {
+          clearTimeout(fallbackTimer);
+          fallbackTimer = null;
+        }
+      });
+    }
   });
   win.once('tauri://error', (e) => {
     pendingLabels.delete(newLabel);
+    if (fallbackTimer) {
+      clearTimeout(fallbackTimer);
+      fallbackTimer = null;
+    }
     console.error('error creating window', e);
   });
 };

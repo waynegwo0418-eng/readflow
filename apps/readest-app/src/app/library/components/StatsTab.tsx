@@ -26,6 +26,7 @@ import ReadingHeatmap from '@/components/stats/ReadingHeatmap';
 import { ReadingSpeedPage, ReadingSpeedSection } from '@/components/stats/ReadingSpeedStats';
 import ReadingTimeChart from '@/components/stats/ReadingTimeChart';
 import { useEnv } from '@/context/EnvContext';
+import { useDesktopSmoothScroll } from '@/hooks/useDesktopSmoothScroll';
 import { useTrafficLight } from '@/hooks/useTrafficLight';
 import { useTranslation } from '@/hooks/useTranslation';
 import { useSettingsStore } from '@/store/settingsStore';
@@ -100,6 +101,10 @@ export const StatsTab: React.FC<StatsTabProps> = ({
   const [selectingBookStats, setSelectingBookStats] = useState(false);
   const [archiveBookMd5, setArchiveBookMd5] = useState<string | null>(null);
   const titlebarRef = useRef<HTMLDivElement>(null);
+  const overviewScrollRef = useRef<HTMLDivElement>(null);
+  const subviewScrollRef = useRef<HTMLDivElement>(null);
+  useDesktopSmoothScroll(overviewScrollRef, isActive && subView === 'overview');
+  useDesktopSmoothScroll(subviewScrollRef, isActive && subView !== 'overview');
   const { isTrafficLightVisible } = useTrafficLight(titlebarRef);
   const windowButtonVisible = appService?.hasWindowBar && !isTrafficLightVisible;
 
@@ -233,6 +238,7 @@ export const StatsTab: React.FC<StatsTabProps> = ({
         )}
         <div
           key={`subview-${subView}`}
+          ref={subviewScrollRef}
           data-testid='stats-subview'
           className='min-h-0 flex-1 overflow-y-auto'
           style={{ paddingTop: appService?.hasWindowBar ? '0px' : topSafePadding }}
@@ -421,6 +427,7 @@ export const StatsTab: React.FC<StatsTabProps> = ({
       )}
       <div
         key='overview'
+        ref={overviewScrollRef}
         data-testid='stats-tab'
         className='min-h-0 flex-1 overflow-y-auto'
         style={{ paddingTop: appService?.hasWindowBar ? '0px' : topSafePadding }}

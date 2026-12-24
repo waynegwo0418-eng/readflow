@@ -58,6 +58,7 @@
             android:launchMode="singleTask"
             android:label="@string/main_activity_title"
             android:hardwareAccelerated="true"
+            android:theme="@style/Theme.readest.Starting"
             android:name=".MainActivity"
             android:exported="true">
 

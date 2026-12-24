@@ -2,6 +2,7 @@ package com.readflow.reader
 
 import android.os.Build
 import android.os.Bundle
+import android.os.SystemClock
 import android.view.ActionMode
 import android.view.Display
 import android.view.KeyEvent
@@ -17,6 +18,7 @@ import android.window.OnBackInvokedCallback
 import android.window.OnBackInvokedDispatcher
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.OnBackPressedCallback
+import androidx.core.splashscreen.SplashScreen.Companion.installSplashScreen
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicBoolean
@@ -80,9 +82,12 @@ class MainActivity : TauriActivity(), KeyDownInterceptor {
     // whichever happens last — so the compositor draws the initial frame.
     private var hasWindowFocus = false
     private var didInitialInvalidate = false
+    @Volatile private var isWebViewReady = false
+    private var splashStartMs = 0L
 
     override fun onWebViewCreate(webView: WebView) {
         wv = webView
+        webView.post { isWebViewReady = true }
         // requestFocus() out of touch mode (after a hardware page-turn key)
         // otherwise focuses the page's first focusable node, the a11y skip link
         // at the section start, and scrolls the reader there on every wake (#6967).
@@ -327,9 +332,17 @@ class MainActivity : TauriActivity(), KeyDownInterceptor {
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
-        // The manifest theme's dark window background shows until the WebView exists;
-        // on e-ink that dark-to-white flip is a full-panel flash (#7346).
-        if (isEinkDevice()) setTheme(R.style.Theme_readest_Eink)
+        val splashScreen = installSplashScreen()
+        splashStartMs = SystemClock.uptimeMillis()
+        // The manifest theme's window background shows until the WebView exists;
+        // on e-ink that flip is a full-panel flash (#7346).
+        if (isEinkDevice()) {
+            setTheme(R.style.Theme_readest_Eink)
+        } else {
+            splashScreen.setKeepOnScreenCondition {
+                !isWebViewReady && (SystemClock.uptimeMillis() - splashStartMs) < 900L
+            }
+        }
         enableEdgeToEdge()
         super.onCreate(savedInstanceState)
         applyMaxRefreshRate()

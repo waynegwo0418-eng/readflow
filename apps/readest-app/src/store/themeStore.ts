@@ -200,10 +200,18 @@ const resolveThemePalette = (themeColor: string, isDarkMode: boolean): Palette =
 let appThemeColorKey: keyof Palette = 'base-100';
 
 const applyDataTheme = (themeColor: string, isDarkMode: boolean) => {
+  if (typeof document === 'undefined') return;
   document.documentElement.setAttribute(
     'data-theme',
     `${themeColor}-${isDarkMode ? 'dark' : 'light'}`,
   );
+  document.documentElement.style.colorScheme = isDarkMode ? 'dark' : 'light';
+  if (!isWebAppPlatform() && document.documentElement.dataset['prepaintBg'] === '1') {
+    const resolved = resolveThemePalette(themeColor, isDarkMode)['base-100'];
+    if (resolved) {
+      document.documentElement.style.backgroundColor = resolved;
+    }
+  }
 };
 
 /**

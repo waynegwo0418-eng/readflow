@@ -2,7 +2,7 @@ import clsx from 'clsx';
 import React, { ReactNode, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { OverlayScrollbarsComponent } from 'overlayscrollbars-react';
 import 'overlayscrollbars/overlayscrollbars.css';
-import { MdArrowBackIosNew } from 'react-icons/md';
+import { CaretLeft, X } from '@/components/icons';
 import { useEnv } from '@/context/EnvContext';
 import { useDrag } from '@/hooks/useDrag';
 import { useThemeStore } from '@/store/themeStore';
@@ -347,11 +347,17 @@ const Dialog: React.FC<DialogProps> = ({
     if (modal && overlay) {
       modal.style.height = '100%';
       modal.style.bottom = '0';
-      modal.style.transform = `translateY(${newTop * 100}%)`;
-      overlay.style.opacity = `${1 - heightFraction}`;
+      if (top < 0) {
+        const visualTop = -Math.pow(-top, 0.72);
+        modal.style.transform = `translateY(${visualTop}px)`;
+        overlay.style.opacity = '1';
+      } else {
+        modal.style.transform = `translateY(${newTop * 100}%)`;
+        overlay.style.opacity = `${1 - heightFraction}`;
+      }
 
       setIsFullHeightInMobile(top < 44);
-      modal.style.transition = `padding-top 0.3s ease-out`;
+      modal.style.transition = `padding-top 0.3s cubic-bezier(0.32, 0.72, 0, 1)`;
     }
   };
 
@@ -375,11 +381,19 @@ const Dialog: React.FC<DialogProps> = ({
         (data.velocity >= 0 && top >= window.innerHeight * snapLower))
     ) {
       // dialog is dismissed
+      const reduceMotion =
+        window.matchMedia('(prefers-reduced-motion: reduce)').matches ||
+        document.documentElement.dataset['eink'] === 'true';
       const transitionDuration = 0.15 / Math.max(data.velocity, 0.5);
+      const springEasing = 'cubic-bezier(0.32, 0.72, 0, 1)';
       modal.style.height = '100%';
-      modal.style.transition = `transform ${transitionDuration}s ease-out`;
+      modal.style.transition = reduceMotion
+        ? 'none'
+        : `transform ${transitionDuration}s ${springEasing}`;
       modal.style.transform = 'translateY(100%)';
-      overlay.style.transition = `opacity ${transitionDuration}s ease-out`;
+      overlay.style.transition = reduceMotion
+        ? 'none'
+        : `opacity ${transitionDuration}s ${springEasing}`;
       overlay.style.opacity = '0';
       onClose();
       if (appService?.hasHaptics) {
@@ -409,16 +423,21 @@ const Dialog: React.FC<DialogProps> = ({
       const reduceMotion =
         window.matchMedia('(prefers-reduced-motion: reduce)').matches ||
         document.documentElement.dataset['eink'] === 'true';
-      const easing = '0.3s cubic-bezier(0.22, 1, 0.36, 1)';
+      const easing = '0.32s cubic-bezier(0.32, 0.72, 0, 1)';
       modal.style.transition = reduceMotion ? 'none' : `transform ${easing}`;
       modal.style.transform = '';
       overlay.style.transition = reduceMotion ? 'none' : `opacity ${easing}`;
       overlay.style.opacity = `${1 - snapHeight}`;
     } else {
       // dialog is opened without snap
+      const reduceMotion =
+        window.matchMedia('(prefers-reduced-motion: reduce)').matches ||
+        document.documentElement.dataset['eink'] === 'true';
       setIsFullHeightInMobile(true);
       modal.style.height = '100%';
-      modal.style.transition = `transform 0.3s ease-out`;
+      modal.style.transition = reduceMotion
+        ? 'none'
+        : 'transform 0.32s cubic-bezier(0.32, 0.72, 0, 1)';
       modal.style.transform = `translateY(0%)`;
       overlay.style.opacity = '0';
     }
@@ -547,7 +566,7 @@ const Dialog: React.FC<DialogProps> = ({
           onMouseDown={beginDrag}
           onTouchStart={beginDrag}
         >
-          <div className='bg-base-content/50 h-1 w-10 rounded-full'></div>
+          <div className='bg-base-content/30 h-1.5 w-10 rounded-full transition-colors'></div>
         </div>
         <div className='dialog-header sticky top-1 z-10 flex items-center justify-between px-2 sm:pe-3 sm:ps-2'>
           {header ? (
@@ -564,7 +583,7 @@ const Dialog: React.FC<DialogProps> = ({
                   dismissible ? 'flex' : 'hidden',
                 )}
               >
-                <MdArrowBackIosNew size={iconSize22} className='rtl:-scale-x-100' />
+                <CaretLeft size={iconSize22} className='rtl:-scale-x-100' />
               </button>
               <div className='z-15 pointer-events-none absolute inset-0 flex h-11 items-center justify-center'>
                 <span className='line-clamp-1 text-center font-bold'>{title ?? ''}</span>
@@ -578,17 +597,7 @@ const Dialog: React.FC<DialogProps> = ({
                   'bg-base-300/65 eink:bg-transparent btn btn-ghost btn-circle ms-auto hidden h-6 min-h-6 w-6 focus:outline-hidden sm:flex'
                 }
               >
-                <svg
-                  xmlns='http://www.w3.org/2000/svg'
-                  width='1em'
-                  height='1em'
-                  viewBox='0 0 24 24'
-                >
-                  <path
-                    fill='currentColor'
-                    d='M19 6.41L17.59 5L12 10.59L6.41 5L5 6.41L10.59 12L5 17.59L6.41 19L12 13.41L17.59 19L19 17.59L13.41 12z'
-                  />
-                </svg>
+                <X size={14} weight='bold' />
               </button>
             </div>
           )}

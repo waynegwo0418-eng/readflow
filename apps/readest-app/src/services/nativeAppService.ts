@@ -680,6 +680,7 @@ export class NativeAppService extends BaseAppService {
         isPortable: this.isPortableApp,
         execDir,
       });
+      this.invalidateSettingsCache();
     }
     const settings = await this.loadSettings();
     const customRootDir = this.customRootDir || settings.customRootDir;
@@ -689,6 +690,7 @@ export class NativeAppService extends BaseAppService {
         isPortable: this.isPortableApp,
         execDir,
       });
+      this.invalidateSettingsCache();
       // Validate the root before anything depends on it. We deliberately keep
       // the custom resolver installed when it fails: silently falling back to
       // the default location would scatter imports into a second library and
@@ -845,6 +847,7 @@ export class NativeAppService extends BaseAppService {
       isPortable: this.isPortableApp,
       execDir: this.execDir,
     });
+    this.invalidateSettingsCache();
     await this.prepareBooksDir();
   }
 

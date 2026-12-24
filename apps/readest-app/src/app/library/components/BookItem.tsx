@@ -147,6 +147,7 @@ const BookItem: React.FC<BookItemProps> = ({
     >
       <div
         title={coverOnly ? book.title : undefined}
+        data-book-cover-hash={book.hash}
         className={clsx(
           'bookitem-main relative flex justify-center overflow-hidden rounded-sm',
           !fitCoverInGrid && 'aspect-28/41',

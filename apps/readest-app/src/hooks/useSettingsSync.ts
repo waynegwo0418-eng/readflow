@@ -1,4 +1,5 @@
 import { useEffect } from 'react';
+import { getInitializedAppService } from '@/services/environment';
 import { useSettingsStore } from '@/store/settingsStore';
 import { mergeSyncedGlobalSettings, subscribeSettingsSync } from '@/utils/settingsSync';
 
@@ -13,6 +14,7 @@ export const useSettingsSync = () => {
       const { settings, setSettings } = useSettingsStore.getState();
       // Settings may not be loaded yet on this window; skip until they are.
       if (!settings.globalViewSettings) return;
+      getInitializedAppService()?.invalidateSettingsCache?.();
       setSettings(mergeSyncedGlobalSettings(settings, payload));
     });
     return () => {
