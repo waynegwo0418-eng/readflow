@@ -133,6 +133,43 @@ export const useMouseEvent = (
       }
     } else if (msg.type !== 'wheel') {
       handlePageFlip(msg);
+    } else if (!getViewSettings(bookKey)?.scrolled) {
+      const wheelEvent = msg as unknown as React.WheelEvent<HTMLDivElement>;
+      if (wheelEvent.ctrlKey) {
+        wheelEvent.preventDefault();
+        wheelDetectorRef.current!.reset();
+        const deltaY = wheelEvent.deltaY;
+        if (!deltaY || previewWheelPinch(deltaY)) return;
+        if (deltaY > 0) {
+          eventDispatcher.dispatch('zoom-out', { bookKey, factor: Math.abs(deltaY) / 100 });
+        } else {
+          eventDispatcher.dispatch('zoom-in', { bookKey, factor: Math.abs(deltaY) / 100 });
+        }
+      } else if (wheelEvent.shiftKey && getViewState(bookKey)?.autoScrollEnabled) {
+        wheelDetectorRef.current!.reset();
+      } else {
+        const flip = wheelDetectorRef.current!.feed({
+          deltaX: wheelEvent.deltaX ?? 0,
+          deltaY: wheelEvent.deltaY ?? 0,
+          deltaMode: wheelEvent.deltaMode ?? 0,
+          timeStamp: Date.now(),
+        });
+        if (flip) {
+          handlePageFlipRef.current(
+            new MessageEvent('message', {
+              data: {
+                bookKey,
+                type: 'iframe-wheel',
+                deltaX: flip.deltaX,
+                deltaY: flip.deltaY,
+                deltaMode: 0,
+                ctrlKey: false,
+                shiftKey: false,
+              },
+            }),
+          );
+        }
+      }
     }
   };
 
@@ -361,8 +398,12 @@ export const useTouchEvent = (bookKey: string) => {
     const t0 = e.targetTouches[0] as IframeTouch | undefined;
     const t1 = e.targetTouches[1] as IframeTouch | undefined;
     if (reflowableMultiTouchRef.current) {
-      cancelLayeredTurnTouch(bookKey);
-      return;
+      if (e.targetTouches.length === 1) {
+        reflowableMultiTouchRef.current = false;
+      } else {
+        cancelLayeredTurnTouch(bookKey);
+        return;
+      }
     }
     // iframeEventHandlers owns the lifecycle for forwarded iframe messages.
     // Starting it again after postMessage delivery could erase a claim made by
@@ -618,7 +659,14 @@ export const useTouchEvent = (bookKey: string) => {
         // On a fixed-layout page that can pan vertically (e.g. fit-width in
         // landscape overflows vertically even at 100% zoom) an upward swipe
         // is a pan, not a toggle-the-bars gesture (#5142).
+        const hasSelection = getView(bookKey)
+          ?.renderer?.getContents?.()
+          .some(({ doc }) => {
+            const s = doc?.getSelection?.();
+            return !!s && !s.isCollapsed;
+          });
         if (
+          !hasSelection &&
           !viewSettings!.scrolled &&
           (!bookData.isFixedLayout || !hasVerticalPanning(getView(bookKey), viewSettings))
         ) {
@@ -697,7 +745,7 @@ export const useTouchEvent = (bookKey: string) => {
       window.removeEventListener('message', handleTouch);
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [hoveredBookKey]);
+  }, [bookKey, hoveredBookKey]);
 
   return {
     onTouchStart,

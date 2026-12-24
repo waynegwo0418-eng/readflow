@@ -330,6 +330,7 @@ const BookmarkPullDown: React.FC<BookmarkPullDownProps> = ({ bookKey, ribbonHidd
         // This capture-phase owner prevents the normal iframe touchend
         // forwarder from seeing the release, so clear its per-touch state.
         setLayeredTurnTouchClaimed(bookKey, false);
+        useReaderStore.getState().getView(bookKey)?.renderer?.cancelActiveTouch?.();
         if (e.touches.length === 0 && pastRef.current) {
           eventDispatcher.dispatch('toggle-bookmark', { bookKey });
         }
@@ -342,6 +343,7 @@ const BookmarkPullDown: React.FC<BookmarkPullDownProps> = ({ bookKey, ribbonHidd
           return;
         }
         setLayeredTurnTouchClaimed(bookKey, false);
+        useReaderStore.getState().getView(bookKey)?.renderer?.cancelActiveTouch?.();
         springBack();
         resetGesture();
       },

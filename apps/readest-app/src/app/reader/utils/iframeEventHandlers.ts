@@ -24,6 +24,17 @@ let lastClickDoc: Document | null = null;
 let lastTouchInputAt = 0;
 let longHoldTimeout: ReturnType<typeof setTimeout> | null = null;
 let isMouseDown = false;
+let hasPendingMousedown = false;
+let globalMouseResetBound = false;
+const ensureGlobalMouseReset = () => {
+  if (globalMouseResetBound || typeof window === 'undefined') return;
+  globalMouseResetBound = true;
+  const reset = () => {
+    isMouseDown = false;
+  };
+  window.addEventListener('mouseup', reset, true);
+  window.addEventListener('blur', reset);
+};
 interface NativeTurnHost extends HTMLElement {
   scrollLocked?: boolean;
 }
@@ -249,6 +260,7 @@ export const handleClickCapture = (bookKey: string, event: MouseEvent, isFixedLa
   if (
     isFixedLayout ||
     isMouseDown ||
+    !hasPendingMousedown ||
     longHoldTimeout ||
     getImageViewerGesture(bookKey) !== 'longPress' ||
     !element?.closest('a[href]') ||
@@ -418,7 +430,9 @@ export const handleKeyup = (bookKey: string, event: KeyboardEvent) => {
 export const handleMousedown = (bookKey: string, event: MouseEvent) => {
   // Some PDF releases dismiss the selection without generating a click.
   if (event.currentTarget) selectionDismissClicks.delete(event.currentTarget);
+  ensureGlobalMouseReset();
   isMouseDown = true;
+  hasPendingMousedown = true;
   if (longHoldTimeout) clearTimeout(longHoldTimeout);
   longHoldTimeout = setTimeout(() => {
     longHoldTimeout = null;
@@ -519,6 +533,9 @@ const isFixedLayoutScrollingY = (event: WheelEvent) => {
 };
 
 export const handleWheel = (bookKey: string, event: WheelEvent) => {
+  if (event.ctrlKey) {
+    event.preventDefault();
+  }
   window.postMessage(
     {
       type: 'iframe-wheel',
@@ -677,7 +694,8 @@ export const handleClick = (
     event.detail > 0 &&
     selectionDismissClicks.delete(event.currentTarget);
   // Decide at release; waiting for a possible double-click must not extend a hold.
-  const isLongHold = !longHoldTimeout;
+  const isLongHold = hasPendingMousedown && !longHoldTimeout;
+  hasPendingMousedown = false;
   const doc =
     (event.target as Node | null)?.ownerDocument ?? (event.currentTarget as Document | null);
   const windowPoint = doc
@@ -856,12 +874,23 @@ export const handleClick = (
     const pointerType = (event as PointerEvent).pointerType;
     const isTouchOrigin =
       pointerType === 'touch' || pointerType === 'pen' || now - lastTouchInputAt < 1000;
+    const frame = doc?.defaultView?.frameElement;
+    const root = frame?.getRootNode?.();
+    const hostRect =
+      root && 'host' in root ? (root.host as HTMLElement).getBoundingClientRect() : null;
     const viewportWidth = typeof window !== 'undefined' ? window.innerWidth : 0;
     const inEdgeTurnZone =
-      viewportWidth > 0 &&
-      (windowPoint.x < viewportWidth * 0.16 || windowPoint.x > viewportWidth * 0.84);
+      hostRect && hostRect.width > 0
+        ? windowPoint.x < hostRect.left + hostRect.width * 0.16 ||
+          windowPoint.x > hostRect.right - hostRect.width * 0.16
+        : viewportWidth > 0 &&
+          (windowPoint.x < viewportWidth * 0.16 || windowPoint.x > viewportWidth * 0.84);
     const onText = !!doc && isTextAtPoint(doc, event.clientX, event.clientY);
     if (isTouchOrigin && inEdgeTurnZone && !onText && !dismissedSelection) {
+      lastClickTime = 0;
+      lastClickX = 0;
+      lastClickY = 0;
+      lastClickDoc = null;
       postSingleClick();
       return;
     }

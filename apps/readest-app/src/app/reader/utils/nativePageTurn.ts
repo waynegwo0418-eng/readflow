@@ -169,10 +169,20 @@ export class NativePageTurn extends CapturedPageTurn {
     }
   }
 
+  #touchKey(key: string) {
+    if (this.#keys.has(key)) {
+      this.#keys.delete(key);
+      this.#keys.add(key);
+    }
+  }
+
   /** Capture one keyed native texture, restoring temporary host chrome after completion. */
   async #capture(key: string, rect: Rect, signal?: AbortSignal, allowActive = false) {
     await this.#invalidations;
-    if (this.#keys.has(key)) return true;
+    if (this.#keys.has(key)) {
+      this.#touchKey(key);
+      return true;
+    }
     if (!this.#allowed() || signal?.aborted) return false;
     const generation = this.#generation;
     const requestId = ++this.#request;
@@ -421,6 +431,10 @@ export class NativePageTurn extends CapturedPageTurn {
         await this.host.onBeforeCapture?.('curl');
         let destination = this.#key(forward ? 1 : -1);
         const resident = !!destination && this.#keys.has(key) && this.#keys.has(destination);
+        if (resident) {
+          this.#touchKey(key);
+          this.#touchKey(destination!);
+        }
         if (!(await this.#capture(key, rect))) return false;
         if (!resident) {
           if (!this.#coverHeld) {
@@ -605,12 +619,20 @@ export class NativePageTurn extends CapturedPageTurn {
           !this.#invalidationHeld &&
           this.#allowed() &&
           (this.#turn > session.id || this.#session !== null);
-        const finishResult = await this.#call({
-          op: 'finish',
-          turnId: session.id,
-          ...(keepCover ? { keepCover: true } : {}),
-        });
-        this.#coverHeld = keepCover && !this.#invalidationHeld && finishResult.coverHeld === true;
+        try {
+          const finishResult = await this.#call({
+            op: 'finish',
+            turnId: session.id,
+            ...(keepCover ? { keepCover: true } : {}),
+          });
+          this.#coverHeld = keepCover && !this.#invalidationHeld && finishResult.coverHeld === true;
+        } catch {
+          // Navigation is already committed; swallow presentation errors so
+          // useCapturedTurn does not fall back to originals.next() and double-turn.
+          this.#coverHeld = false;
+          this.#keys.clear();
+          void this.#call({ op: 'idle' }).catch(() => {});
+        }
       } catch (error) {
         await this.#restore(scene);
         throw error;

@@ -56,6 +56,9 @@ export const createWheelGestureDetector = (options: WheelGestureOptions = {}) =>
   // True once a flip has fired for the current gesture: the remaining events
   // are the momentum tail and must be ignored until the wheel goes idle.
   let flipped = false;
+  // True when native inner scrolling owns the gesture (do not let discrete
+  // wheel notch recovery break out of native-scroll suppression).
+  let suppressed = false;
 
   const normalize = (delta: number, mode: number) =>
     mode === 1 ? delta * lineHeight : mode === 2 ? delta * pageHeight : delta;
@@ -65,12 +68,27 @@ export const createWheelGestureDetector = (options: WheelGestureOptions = {}) =>
    * `null` when the sample should not (yet) trigger a page turn.
    */
   const feed = (sample: WheelSample): WheelFlipResult | null => {
+    const dt = sample.timeStamp - lastTime;
     // A gap longer than idleResetMs means the previous gesture (including any
     // inertial momentum tail) has ended — start a fresh gesture.
-    if (sample.timeStamp - lastTime > idleResetMs) {
+    if (dt > idleResetMs) {
       accumX = 0;
       accumY = 0;
       flipped = false;
+      suppressed = false;
+    } else if (flipped && !suppressed) {
+      const isDiscreteNotch =
+        (sample.deltaMode !== 0 && dt >= 55) ||
+        (sample.deltaMode === 0 &&
+          sample.deltaX === 0 &&
+          Math.abs(sample.deltaY) >= 100 &&
+          Math.abs(sample.deltaY) % 20 === 0 &&
+          dt >= 60);
+      if (isDiscreteNotch) {
+        accumX = 0;
+        accumY = 0;
+        flipped = false;
+      }
     }
     lastTime = sample.timeStamp;
 
@@ -101,6 +119,7 @@ export const createWheelGestureDetector = (options: WheelGestureOptions = {}) =>
     accumY = 0;
     lastTime = -Infinity;
     flipped = false;
+    suppressed = false;
   };
 
   /**
@@ -113,6 +132,7 @@ export const createWheelGestureDetector = (options: WheelGestureOptions = {}) =>
     accumY = 0;
     lastTime = timeStamp;
     flipped = true;
+    suppressed = true;
   };
 
   return { feed, reset, suppress };

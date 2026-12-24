@@ -121,6 +121,7 @@ export const useAutoScroll = (
   const closingRef = useRef(false);
   const scrollCheckAtRef = useRef(0);
   const lastPosRef = useRef<number | null>(null);
+  const lastWheelSpeedAtRef = useRef(0);
 
   const cleanupSessionState = () => {
     void wiperRef.current?.stop();
@@ -181,41 +182,48 @@ export const useAutoScroll = (
           const sign = renderer.scrollProp === 'scrollLeft' ? -1 : 1;
           wipeResidualRef.current += floatDelta;
           const delta = Math.trunc(wipeResidualRef.current);
+          let stalledNow = false;
           if (delta !== 0) {
-            wipeResidualRef.current -= delta;
             const before = renderer.containerPosition;
             renderer.containerPosition = before + sign * delta;
+            const after = renderer.containerPosition;
+            const actualMoved = (after - before) * sign;
             const now = Date.now();
             const moved = lastPosRef.current !== null && before !== lastPosRef.current;
-            lastPosRef.current = before;
-            if (stallStartRef.current !== null || now - scrollCheckAtRef.current >= 200) {
-              scrollCheckAtRef.current = now;
-              if (renderer.containerPosition === before) {
+            lastPosRef.current = after;
+            if (Math.abs(actualMoved) > 0.001) {
+              wipeResidualRef.current -= actualMoved;
+              if (wipeResidualRef.current > 2) wipeResidualRef.current = 1;
+              else if (wipeResidualRef.current < -2) wipeResidualRef.current = 0;
+              stallStartRef.current = null;
+            } else {
+              stalledNow = true;
+              wipeResidualRef.current = 0;
+              if (stallStartRef.current !== null || now - scrollCheckAtRef.current >= 200) {
+                scrollCheckAtRef.current = now;
                 if (stallStartRef.current === null) {
                   stallStartRef.current = now;
                 } else if (now - stallStartRef.current >= AUTO_SCROLL_STALL_MS) {
                   stallStartRef.current = now;
                   if (renderer.atEnd) {
+                    renderer.subpixelOffset = 0;
                     scrollerRef.current?.stop();
                     eventDispatcher.dispatch('toast', { message: _('End of book'), type: 'info' });
                     return;
                   } else {
+                    renderer.subpixelOffset = 0;
                     view.next();
                     return;
                   }
                 }
-              } else {
+              } else if (moved) {
                 stallStartRef.current = null;
               }
-            } else if (moved) {
-              stallStartRef.current = null;
             }
           }
-          const dpr = (typeof window !== 'undefined' && window.devicePixelRatio) || 1;
-          const pos = renderer.containerPosition;
-          const exact = pos + sign * wipeResidualRef.current;
-          const snappedDevicePx = Math.sign(pos) * Math.round(Math.abs(pos) * dpr);
-          renderer.subpixelOffset = (exact * dpr - snappedDevicePx) / dpr;
+          renderer.subpixelOffset = stalledNow
+            ? 0
+            : sign * Math.max(0, Math.min(1, wipeResidualRef.current));
           return;
         }
 
@@ -607,6 +615,7 @@ export const useAutoScroll = (
     const handleSessionKey = (event: KeyboardEvent, stopFn: () => void): boolean => {
       if (isEditableKeyTarget(event.target)) return false;
       if (event.key === 'Escape') {
+        if (document.querySelector('[role="dialog"], dialog[open]')) return false;
         event.preventDefault();
         event.stopImmediatePropagation();
         stopFn();
@@ -616,6 +625,12 @@ export const useAutoScroll = (
         return false;
       }
       if (event.key === ' ') {
+        if (
+          event.target instanceof HTMLElement &&
+          event.target.closest('button, a, [role="button"], [role="slider"], [role="menuitem"]')
+        ) {
+          return false;
+        }
         event.preventDefault();
         event.stopImmediatePropagation();
         togglePauseRef.current();
@@ -665,6 +680,9 @@ export const useAutoScroll = (
       if (!event.shiftKey && !inPill) return;
       event.preventDefault();
       event.stopPropagation();
+      const now = Date.now();
+      if (now - lastWheelSpeedAtRef.current < 60) return;
+      lastWheelSpeedAtRef.current = now;
       adjustSpeedRef.current(event.deltaY < 0 ? 1 : -1, AUTO_SCROLL_FINE_STEP);
     };
     window.addEventListener('keydown', onKeydown, true);
@@ -699,6 +717,10 @@ export const useAutoScroll = (
     const onClick = (event: MouseEvent) => {
       if (!wipeCopyRef.current?.contains(event.target as Node)) return;
       event.stopPropagation();
+      if (useReaderStore.getState().hoveredBookKey === bookKey) {
+        setHoveredBookKey?.(null);
+        return;
+      }
       togglePause();
     };
     // Manual turns (keys, buttons, page-turner remotes) go through view.next
@@ -750,7 +772,12 @@ export const useAutoScroll = (
       if (msg.data?.bookKey && msg.data.bookKey !== bookKey) return;
       if (msg.data?.type === 'iframe-wheel') {
         if (msg.data.shiftKey && msg.data.deltaY) {
+          const now = Date.now();
+          if (now - lastWheelSpeedAtRef.current < 60) return;
+          lastWheelSpeedAtRef.current = now;
           adjustSpeedRef.current(msg.data.deltaY < 0 ? 1 : -1, AUTO_SCROLL_FINE_STEP);
+        } else {
+          viewRef.current?.renderer?.notifyManualScroll?.();
         }
         return;
       }
@@ -770,8 +797,9 @@ export const useAutoScroll = (
     };
     // A tap on the page pauses/resumes the session (or closes the bars first if
     // they are open); consuming the click keeps it from turning the page.
-    const onSingleClick = () => {
+    const onSingleClick = (event?: CustomEvent<{ bookKey?: string }>) => {
       if (!sessionActiveRef.current) return false;
+      if (event?.detail?.bookKey && event.detail.bookKey !== bookKey) return false;
       if (useReaderStore.getState().hoveredBookKey === bookKey) {
         setHoveredBookKey?.(null);
         return true;

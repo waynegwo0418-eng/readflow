@@ -284,6 +284,7 @@ export const useBrightnessGesture = (
         // This capture-phase owner prevents the normal iframe touchend
         // forwarder from seeing the release, so clear its per-touch state here.
         setLayeredTurnTouchClaimed(bookKey, false);
+        latestRef.current.renderer?.cancelActiveTouch?.();
         cancelRaf();
         const value = levelRef.current;
         setScreenBrightness(value, latestRef.current.autoBrightness);

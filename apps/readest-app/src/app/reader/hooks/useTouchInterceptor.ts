@@ -57,6 +57,25 @@ export const registerTouchInterceptor = (
 
 export const dispatchTouchInterceptors = (bookKey: string, detail: TouchDetail): boolean => {
   const sorted = [...interceptors.values()].sort((a, b) => b.priority - a.priority);
+  if (detail.phase === 'cancel') {
+    let consumed = false;
+    for (const { handler } of sorted) {
+      if (handler(bookKey, detail)) consumed = true;
+    }
+    return consumed;
+  }
+  if (detail.phase === 'end') {
+    for (let i = 0; i < sorted.length; i++) {
+      if (sorted[i]!.handler(bookKey, detail)) {
+        const cancelDetail: TouchDetail = { ...detail, phase: 'cancel' };
+        for (let j = i + 1; j < sorted.length; j++) {
+          sorted[j]!.handler(bookKey, cancelDetail);
+        }
+        return true;
+      }
+    }
+    return false;
+  }
   for (const { handler } of sorted) {
     if (handler(bookKey, detail)) return true;
   }

@@ -1226,7 +1226,8 @@ describe('useCapturedTurn scroll-lock gate', () => {
     renderHook(() => useCapturedTurn('book-1', { current: makeView() }));
 
     dispatchTouchInterceptors('book-1', detail('start', 0, 0, 0, 285));
-    const consumed = dispatchTouchInterceptors('book-1', detail('move', -1, 0, 16, 285));
+    expect(dispatchTouchInterceptors('book-1', detail('move', -1, 0, 8, 285))).toBe(false);
+    const consumed = dispatchTouchInterceptors('book-1', detail('move', -6, 0, 16, 285));
 
     expect(consumed).toBe(true);
     expect(h.controller.beginDrag).toHaveBeenCalledWith(true, false, 'curl');
@@ -1241,12 +1242,12 @@ describe('useCapturedTurn scroll-lock gate', () => {
     renderHook(() => useCapturedTurn('book-1', { current: makeView() }));
 
     dispatchTouchInterceptors('book-1', detail('start', 0, 0, 0, 285));
-    expect(dispatchTouchInterceptors('book-1', detail('move', -1, 0, 16, 285))).toBe(true);
+    expect(dispatchTouchInterceptors('book-1', detail('move', -6, 0, 16, 285))).toBe(true);
     expect(dispatchTouchInterceptors('book-1', detail('move', 30, 0, 32, 285))).toBe(false);
 
     expect(h.controller.beginDrag).not.toHaveBeenCalled();
     expect(h.controller.releasePreparedCapture).toHaveBeenCalledTimes(2);
-    expect(dispatchTouchInterceptors('book-1', detail('end', -1, 0, 100, 285))).toBe(true);
+    expect(dispatchTouchInterceptors('book-1', detail('end', -6, 0, 100, 285))).toBe(true);
   });
 
   test('claims a central drag after two coherent samples at 6px', () => {

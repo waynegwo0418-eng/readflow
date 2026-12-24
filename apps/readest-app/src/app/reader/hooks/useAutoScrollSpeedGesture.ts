@@ -6,6 +6,8 @@ import {
   isInRightEdge,
   shouldActivate,
 } from '@/app/reader/utils/autoScrollSpeedGesture';
+import { useReaderStore } from '@/store/readerStore';
+import { setLayeredTurnTouchClaimed } from '@/app/reader/utils/iframeEventHandlers';
 import { AutoScrollState } from './useAutoScroll';
 
 const OVERLAY_HIDE_DELAY_MS = 600;
@@ -23,13 +25,15 @@ const OVERLAY_HIDE_DELAY_MS = 600;
  * The transient capsule shows the live speed (`autoScroll.speed`); this hook
  * only owns its visibility.
  */
-export const useAutoScrollSpeedGesture = (autoScroll: AutoScrollState) => {
+export const useAutoScrollSpeedGesture = (autoScroll: AutoScrollState, bookKey?: string) => {
   const [overlayVisible, setOverlayVisible] = useState(false);
   const { safeAreaInsets, isIPhoneDuo } = useThemeStore();
 
   // The once-attached listener reads the latest session state and setter here.
   const latestRef = useRef(autoScroll);
   latestRef.current = autoScroll;
+  const bookKeyRef = useRef(bookKey);
+  bookKeyRef.current = bookKey;
 
   // Right safe-area inset (px), iPhone Duo only: its status-bar strip is a
   // large left/right inset (#6307), so the gesture zone must end before it.
@@ -113,6 +117,11 @@ export const useAutoScrollSpeedGesture = (autoScroll: AutoScrollState) => {
         }
         e.preventDefault();
         e.stopImmediatePropagation();
+        const activeBookKey = bookKeyRef.current;
+        if (activeBookKey) {
+          setLayeredTurnTouchClaimed(activeBookKey, false);
+          useReaderStore.getState().getView(activeBookKey)?.renderer?.cancelActiveTouch?.();
+        }
         latestRef.current.setSpeed(lastSpeedRef.current, true);
         if (hideTimerRef.current) clearTimeout(hideTimerRef.current);
         hideTimerRef.current = setTimeout(() => setOverlayVisible(false), OVERLAY_HIDE_DELAY_MS);

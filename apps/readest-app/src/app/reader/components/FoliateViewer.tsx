@@ -257,8 +257,10 @@ const FoliateViewer: React.FC<{
   // Commits the relocation an Auto Scroll wipe held back (see commitRelocate).
   const wipeCommitRef = useRef<(() => void) | null>(null);
   const autoScroll = useAutoScroll(bookKey, viewRef, wipeCommitRef);
-  const { registerSpeedListeners, overlayVisible: speedOverlayVisible } =
-    useAutoScrollSpeedGesture(autoScroll);
+  const { registerSpeedListeners, overlayVisible: speedOverlayVisible } = useAutoScrollSpeedGesture(
+    autoScroll,
+    bookKey,
+  );
   const [keySpeedOverlayVisible, setKeySpeedOverlayVisible] = useState(false);
 
   useEffect(() => {
@@ -875,7 +877,7 @@ const FoliateViewer: React.FC<{
             bookData?.book?.format === 'CBZ',
           ),
         );
-        detail.doc.addEventListener('wheel', handleWheel.bind(null, bookKey));
+        detail.doc.addEventListener('wheel', handleWheel.bind(null, bookKey), { passive: false });
         detail.doc.addEventListener('touchstart', handleTouchStart.bind(null, bookKey));
         detail.doc.addEventListener('touchmove', handleTouchMove.bind(null, bookKey), {
           passive: false,

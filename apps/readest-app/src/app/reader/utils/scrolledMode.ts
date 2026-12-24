@@ -20,11 +20,11 @@ export function applyScrolledModeChange(params: {
     params;
 
   const wasWebtoonMode = !!viewSettings.webtoonMode;
-  viewSettings.scrolled = nextScrolled;
-  if (!nextScrolled) {
-    viewSettings.webtoonMode = false;
-  }
-  const updated: ViewSettings = { ...viewSettings };
+  const updated: ViewSettings = {
+    ...viewSettings,
+    scrolled: nextScrolled,
+    ...(nextScrolled ? {} : { webtoonMode: false }),
+  };
 
   view?.renderer.setAttribute('flow', nextScrolled ? 'scrolled' : 'paginated');
   if (!nextScrolled && wasWebtoonMode) {

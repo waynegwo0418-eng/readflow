@@ -51,6 +51,8 @@ export interface Renderer extends HTMLElement {
   pauseAutoScrollEngine?: () => void;
   resumeAutoScrollEngine?: (velocity?: number) => boolean;
   stopAutoScrollEngine?: () => void;
+  cancelActiveTouch?: () => void;
+  notifyManualScroll?: () => void;
   scrollProp: 'scrollLeft' | 'scrollTop';
   sideProp: 'width' | 'height';
   pageColors?: {

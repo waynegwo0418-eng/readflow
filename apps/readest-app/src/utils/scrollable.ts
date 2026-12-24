@@ -116,12 +116,14 @@ export const applyTableTouchScroll = (document: Document) => {
   let activeWrapper: HTMLElement | null = null;
   let exitDirection = 0;
   let swipeStaysInTable: boolean | undefined;
+  let consumedTouch = false;
 
   const onTouchStart = (e: TouchEvent) => {
     activeWrapper = findScrollableBox(e.target);
     exitDirection =
       activeWrapper && e.touches.length === 1 ? getFullPageTableExitDirection(activeWrapper) : 0;
     swipeStaysInTable = undefined;
+    consumedTouch = false;
     if (!activeWrapper) return;
     const touch = e.changedTouches[0];
     if (!touch) return;
@@ -147,16 +149,32 @@ export const applyTableTouchScroll = (document: Document) => {
       ) {
         swipeStaysInTable = Math.abs(dx) <= Math.abs(dy) || Math.sign(dx) !== exitDirection;
       }
-      if (swipeStaysInTable !== false) e.stopImmediatePropagation();
+      if (swipeStaysInTable !== false) {
+        consumedTouch = true;
+        e.stopImmediatePropagation();
+      }
       return;
     }
     if (!shouldTableScrollConsumeTouch(activeWrapper, dx, dy)) return;
 
+    consumedTouch = true;
     e.stopImmediatePropagation();
   };
 
-  const onTouchEnd = () => {
+  const onTouchEnd = (e: TouchEvent) => {
+    const wasConsumed = consumedTouch;
     activeWrapper = null;
+    exitDirection = 0;
+    swipeStaysInTable = undefined;
+    consumedTouch = false;
+    if (wasConsumed) {
+      e.stopImmediatePropagation();
+      const frame = document.defaultView?.frameElement;
+      const root = frame?.getRootNode?.();
+      const host =
+        root && 'host' in root ? (root.host as { cancelActiveTouch?: () => void }) : null;
+      host?.cancelActiveTouch?.();
+    }
   };
 
   // Trackpad / mouse wheel over a scroll box generates wheel events (not touch).

@@ -99,45 +99,92 @@ const snapScrolledDistanceToLines = (
   forward: boolean,
 ): number => {
   try {
-    const visible = view.renderer.getContents().find((c) => {
-      const f = c.doc?.defaultView?.frameElement?.getBoundingClientRect();
-      return !!f && f.bottom > 1 && f.top < window.innerHeight;
-    });
-    const frameEl = visible?.doc?.defaultView?.frameElement as HTMLElement | undefined;
-    if (!visible || !frameEl) return distance;
-    let container: Element | null = frameEl;
+    const contents = view.renderer.getContents();
+    const firstFrame = contents.find((c) => c.doc?.defaultView?.frameElement)?.doc?.defaultView
+      ?.frameElement as HTMLElement | undefined;
+    if (!firstFrame) return distance;
+    let container: Element | null = firstFrame;
     while (container && container.id !== 'container') container = container.parentElement;
     if (!(container instanceof HTMLElement)) return distance;
 
     const cRect = container.getBoundingClientRect();
-    const frameRect = frameEl.getBoundingClientRect();
     const size = cRect.height;
     const scrollTop = container.scrollTop;
+    const targetViewportY = forward ? cRect.bottom - 1 : cRect.top + 1;
 
-    const range = visible.doc.createRange();
-    range.selectNodeContents(visible.doc.body);
-    const rects = Array.from(range.getClientRects()).filter((r) => r.width > 2 && r.height > 2);
+    const findFrame = (predicate: (r: DOMRect) => boolean) =>
+      contents.find((c) => {
+        const f = c.doc?.defaultView?.frameElement?.getBoundingClientRect();
+        return !!f && predicate(f);
+      });
+    const visible =
+      findFrame((f) => f.top <= targetViewportY && f.bottom >= targetViewportY) ??
+      findFrame((f) => f.bottom > cRect.top + 1 && f.top < cRect.bottom - 1);
+    const frameEl = visible?.doc?.defaultView?.frameElement as HTMLElement | undefined;
+    const body = visible?.doc?.body;
+    if (!visible || !frameEl || !body) return distance;
+
+    const frameRect = frameEl.getBoundingClientRect();
+    const targetLocalY = targetViewportY - frameRect.top;
+    const bandTop = targetLocalY - size * 0.65;
+    const bandBottom = targetLocalY + size * 0.65;
+
+    const rects: DOMRect[] = [];
+    const doc = visible.doc;
+    const walker = doc.createTreeWalker(body, NodeFilter.SHOW_TEXT | NodeFilter.SHOW_ELEMENT, {
+      acceptNode(node) {
+        if (node.nodeType === Node.ELEMENT_NODE) {
+          const el = node as Element;
+          const r = el.getBoundingClientRect();
+          if (r.height > 0 && (r.bottom < bandTop || r.top > bandBottom)) {
+            return NodeFilter.FILTER_REJECT;
+          }
+          const tag = el.tagName;
+          if (/^(IMG|FIGURE|H[1-6])$/.test(tag) && r.width > 2 && r.height > 2) {
+            return NodeFilter.FILTER_ACCEPT;
+          }
+          return NodeFilter.FILTER_SKIP;
+        }
+        return node.textContent && node.textContent.trim().length > 0
+          ? NodeFilter.FILTER_ACCEPT
+          : NodeFilter.FILTER_REJECT;
+      },
+    });
+    let current = walker.nextNode();
+    while (current) {
+      if (current.nodeType === Node.TEXT_NODE) {
+        const range = doc.createRange();
+        range.selectNodeContents(current);
+        for (const r of Array.from(range.getClientRects())) {
+          if (r.width > 2 && r.height > 2 && r.bottom >= bandTop && r.top <= bandBottom) {
+            rects.push(r);
+          }
+        }
+      } else {
+        const r = (current as Element).getBoundingClientRect();
+        if (r.width > 2 && r.height > 2 && r.bottom >= bandTop && r.top <= bandBottom) {
+          rects.push(r);
+        }
+      }
+      current = walker.nextNode();
+    }
     if (rects.length < 2) return distance;
-    const heights = rects.map((r) => r.height).sort((a, b) => a - b);
-    const maxLineHeight = (heights[Math.floor(heights.length / 2)] ?? 0) * 1.8;
 
-    // Line boxes in content (scroll) coordinates, sorted top-to-bottom (skip
-    // block/container boxes that are much taller than a line).
+    // Line boxes in content (scroll) coordinates, sorted top-to-bottom.
     const toContent = (localY: number) => localY + frameRect.top - cRect.top + scrollTop;
     const lines = rects
-      .filter((r) => r.height <= maxLineHeight)
       .map((r) => ({ top: toContent(r.top), bottom: toContent(r.bottom) }))
       .sort((a, b) => a.top - b.top);
 
     let snapped: number;
     if (forward) {
-      // First line not fully visible at the bottom -> it becomes the new view's top.
+      // First line/block not fully visible at the bottom -> it becomes the new view's top.
       const bottomEdge = scrollTop + size;
       const next = lines.find((l) => l.bottom > bottomEdge + 1);
       if (!next) return distance;
       snapped = next.top - scrollTop;
     } else {
-      // Last line not fully visible at the top -> it becomes the new view's bottom.
+      // Last line/block not fully visible at the top -> it becomes the new view's bottom.
       const topEdge = scrollTop;
       let prev: { top: number; bottom: number } | undefined;
       for (let i = lines.length - 1; i >= 0; i--) {
@@ -339,6 +386,7 @@ export const usePagination = (
   // Gate hardware volume-key repeats while a previous volume-triggered turn is
   // still animating so releasing a held button stops turning right away.
   const volumeTurnInFlightRef = useRef(false);
+  const singleSectionWheelEdgeRef = useRef<{ dir: -1 | 1; at: number } | null>(null);
 
   const handlePageFlip = async (
     msg: MessageEvent | CustomEvent | React.MouseEvent<HTMLDivElement, MouseEvent>,
@@ -427,8 +475,8 @@ export const usePagination = (
           // edge (see useMouseEvent), and then turns the page the way it
           // scrolls, so reverse paging doesn't apply and sideways only pans.
           const panning = isPanningView(viewRef.current, viewSettings);
-          const { deltaX } = msg.data;
           const reverse = !panning && useSettingsStore.getState().settings.reverseWheelPaging;
+          const deltaX = reverse ? -msg.data.deltaX : msg.data.deltaX;
           const deltaY = reverse ? -msg.data.deltaY : msg.data.deltaY;
           if (deltaY > 0) {
             viewPagination(viewRef.current, viewSettings, 'down');
@@ -440,6 +488,33 @@ export const usePagination = (
             viewPagination(viewRef.current, viewSettings, 'left');
           } else if (deltaX > 0) {
             viewPagination(viewRef.current, viewSettings, 'right');
+          }
+        } else if (
+          msg.data.type === 'iframe-wheel' &&
+          viewSettings.scrolled &&
+          viewSettings.noContinuousScroll &&
+          !msg.data.ctrlKey &&
+          !msg.data.shiftKey &&
+          !useReaderStore.getState().viewStates[bookKey]?.autoScrollEnabled
+        ) {
+          const renderer = viewRef.current?.renderer;
+          const dy = msg.data.deltaY ?? 0;
+          if (renderer && dy !== 0) {
+            const atTop = renderer.start <= 1 && dy < 0;
+            const atBottom = renderer.viewSize - renderer.end <= 2 && dy > 0;
+            if (atTop || atBottom) {
+              const now = Date.now();
+              const dir: -1 | 1 = dy > 0 ? 1 : -1;
+              const prev = singleSectionWheelEdgeRef.current;
+              if (prev && prev.dir === dir && now - prev.at >= 220 && now - prev.at <= 900) {
+                singleSectionWheelEdgeRef.current = null;
+                viewPagination(viewRef.current, viewSettings, dir > 0 ? 'down' : 'up', 'section');
+              } else if (!prev || prev.dir !== dir || now - prev.at > 900) {
+                singleSectionWheelEdgeRef.current = { dir, at: now };
+              }
+            } else {
+              singleSectionWheelEdgeRef.current = null;
+            }
           }
         } else if (msg.data.type === 'iframe-mouseup') {
           if (msg.data.button === 3) {
@@ -642,15 +717,21 @@ export const usePagination = (
     }
   };
 
+  const handlePageFlipRef = useRef(handlePageFlip);
+  handlePageFlipRef.current = handlePageFlip;
+
   useEffect(() => {
     if (!appService?.isMobileApp) return;
 
-    eventDispatcher.on('native-key-down', handlePageFlip);
+    const listener = (event: CustomEvent) => {
+      void handlePageFlipRef.current(event);
+    };
+    eventDispatcher.on('native-key-down', listener);
     return () => {
-      eventDispatcher.off('native-key-down', handlePageFlip);
+      eventDispatcher.off('native-key-down', listener);
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
+  }, [appService?.isMobileApp]);
 
   // Track this book's TTS playback so volume-key interception can step aside
   // while audio is playing (#4691).

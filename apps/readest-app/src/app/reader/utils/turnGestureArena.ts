@@ -86,6 +86,7 @@ export const shouldClaimTurnGesture = (
     !intent.earlyClaimBlocked &&
     intent.edgeDirection !== 0 &&
     Math.sign(deltaX) === intent.edgeDirection &&
+    absX >= TURN_FAST_CLAIM_DISTANCE_PX &&
     absX > absY * TURN_DIRECTION_DOMINANCE;
   const coherentFastPath =
     !intent.earlyClaimBlocked &&
