@@ -170,6 +170,7 @@ const SearchBar: React.FC<SearchBarProps> = ({ isVisible, bookKey, onHideSearchB
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
       if (e.key === 'Escape') {
+        if (!isVisible) return;
         if (inputRef.current && inputFocusedRef.current) {
           inputRef.current.blur();
         } else {
@@ -494,7 +495,7 @@ const SearchBar: React.FC<SearchBarProps> = ({ isVisible, bookKey, onHideSearchB
                 ? _('Words to find near each other')
                 : _('Search...')
           }
-          className='search-input w-full bg-transparent p-2 pe-0 ps-10 font-sans text-sm font-light focus:outline-hidden'
+          className='search-input w-full bg-transparent p-2 pe-20 ps-10 font-sans text-sm font-light focus:outline-hidden'
         />
 
         {searchTerm && (

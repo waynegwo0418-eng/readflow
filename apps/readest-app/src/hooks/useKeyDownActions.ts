@@ -68,7 +68,16 @@ export const useKeyDownActions = ({
         if (event.key === 'Escape') {
           onCancelRef.current?.();
         } else if (event.key === 'Enter') {
-          onConfirmRef.current?.();
+          const isInteractiveTarget =
+            event.target instanceof Element &&
+            Boolean(
+              event.target.closest(
+                'button, a[href], input, textarea, select, summary, [role="button"], [role="checkbox"], [role="switch"], [contenteditable="true"]',
+              ),
+            );
+          if (!isInteractiveTarget) {
+            onConfirmRef.current?.();
+          }
         }
         event.stopPropagation();
       }

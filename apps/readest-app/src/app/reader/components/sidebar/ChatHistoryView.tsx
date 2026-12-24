@@ -205,7 +205,7 @@ const ChatHistoryView: React.FC<ChatHistoryViewProps> = ({ bookKey }) => {
                 </div>
 
                 {editingId !== conversation.id && (
-                  <div className='flex shrink-0 gap-0.5 opacity-0 transition-opacity group-hover:opacity-100'>
+                  <div className='flex shrink-0 gap-0.5 opacity-0 transition-opacity group-hover:opacity-100 group-focus-within:opacity-100 [@media(hover:none)]:opacity-100'>
                     <button
                       onClick={(e) => handleStartRename(e, conversation)}
                       className='btn btn-ghost btn-xs'

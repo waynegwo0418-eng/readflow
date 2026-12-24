@@ -34,6 +34,12 @@ const NumberInput: React.FC<NumberInputProps> = ({
   const _ = useTranslation();
   const [displayValue, setDisplayValue] = useState(String(value));
   const numberStep = step || 1;
+  const stepDecimals = (() => {
+    const str = String(numberStep);
+    const dot = str.indexOf('.');
+    return dot === -1 ? 0 : str.length - dot - 1;
+  })();
+  const precisionFactor = 10 ** Math.max(1, stepDecimals);
 
   useEffect(() => {
     setDisplayValue(String(value));
@@ -41,19 +47,21 @@ const NumberInput: React.FC<NumberInputProps> = ({
 
   const handleChange = (e: React.ChangeEvent<HTMLInputElement>) => {
     const raw = e.target.value;
+    const pattern = min < 0 ? /^-?[0-9]*\.?[0-9]*$/ : /^[0-9]*\.?[0-9]*$/;
     // Allow empty string or valid number fragments while typing
-    if (raw === '' || /^[0-9]*\.?[0-9]*$/.test(raw)) {
+    if (raw === '' || pattern.test(raw)) {
       setDisplayValue(raw);
     }
   };
 
   const commitValue = (v: number) => {
-    const clamped = Math.round(Math.max(min, Math.min(max, v)) * 10) / 10;
+    const clamped = Math.round(Math.max(min, Math.min(max, v)) * precisionFactor) / precisionFactor;
     setDisplayValue(String(clamped));
     onChange(clamped);
   };
 
-  const currentNumericValue = parseFloat(displayValue) || 0;
+  const parsedValue = Number.parseFloat(displayValue);
+  const currentNumericValue = Number.isFinite(parsedValue) ? parsedValue : value;
 
   const increment = () => commitValue(currentNumericValue + numberStep);
   const decrement = () => commitValue(currentNumericValue - numberStep);

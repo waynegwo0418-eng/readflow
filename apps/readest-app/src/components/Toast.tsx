@@ -22,9 +22,19 @@ export const Toast = () => {
   const [toastMessage, setToastMessage] = useState('');
   const [toastType, setToastType] = useState<ToastType>('info');
   const [toastTimeout, setToastTimeout] = useState(5000);
+  const [toastId, setToastId] = useState(0);
+  const [toastAction, setToastAction] = useState<{ label: string; onAction: () => void } | null>(
+    null,
+  );
   const [messageClass, setMessageClass] = useState('');
   const [isVisible, setIsVisible] = useState(false);
+  const [isSmViewport, setIsSmViewport] = useState(
+    () => typeof window !== 'undefined' && window.innerWidth >= TOAST_SM_BREAKPOINT,
+  );
   const toastDismissTimeout = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const toastClearTimeout = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const toastShowTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const toastCallbackTimeout = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   const toastClassMap = {
     info: 'toast-info toast-center toast-middle',
@@ -34,7 +44,7 @@ export const Toast = () => {
   };
 
   const alertClassMap = {
-    info: 'alert-primary border-base-300',
+    info: 'bg-base-100 text-base-content border border-base-300',
     success: 'alert-success not-eink:from-green-500 not-eink:to-emerald-500',
     warning: 'alert-warning not-eink:from-amber-500 not-eink:to-orange-500',
     error: 'alert-error not-eink:from-red-500 not-eink:to-rose-500',
@@ -80,35 +90,86 @@ export const Toast = () => {
   };
 
   useEffect(() => {
+    if (typeof window === 'undefined' || !window.matchMedia) return;
+    const mql = window.matchMedia(`(min-width: ${TOAST_SM_BREAKPOINT}px)`);
+    const sync = () => setIsSmViewport(mql.matches);
+    sync();
+    mql.addEventListener?.('change', sync);
+    return () => mql.removeEventListener?.('change', sync);
+  }, []);
+
+  useEffect(() => {
+    if (toastShowTimer.current) clearTimeout(toastShowTimer.current);
     if (toastMessage) {
-      setTimeout(() => {
+      toastShowTimer.current = setTimeout(() => {
         setIsVisible(true);
       }, 0);
     }
-  }, [toastMessage]);
+    return () => {
+      if (toastShowTimer.current) {
+        clearTimeout(toastShowTimer.current);
+        toastShowTimer.current = null;
+      }
+    };
+  }, [toastMessage, toastId]);
 
   useEffect(() => {
     if (toastDismissTimeout.current) clearTimeout(toastDismissTimeout.current);
+    if (toastClearTimeout.current) {
+      clearTimeout(toastClearTimeout.current);
+      toastClearTimeout.current = null;
+    }
     if (toastMessage) {
       const timeout = setTimeout(() => {
         setIsVisible(false);
-        setTimeout(() => setToastMessage(''), 300);
+        toastClearTimeout.current = setTimeout(() => {
+          setToastMessage('');
+          setToastAction(null);
+          toastClearTimeout.current = null;
+        }, 300);
       }, toastTimeout);
       toastDismissTimeout.current = timeout;
       return () => {
-        if (timeout) clearTimeout(timeout);
+        clearTimeout(timeout);
+        if (toastClearTimeout.current) {
+          clearTimeout(toastClearTimeout.current);
+          toastClearTimeout.current = null;
+        }
       };
     }
     return;
-  }, [toastMessage, toastTimeout]);
+  }, [toastMessage, toastTimeout, toastId]);
 
   const handleShowToast = async (event: CustomEvent) => {
-    const { message, type = 'info', timeout, className = '', callback = null } = event.detail;
+    const {
+      message,
+      type = 'info',
+      timeout,
+      className = '',
+      callback = null,
+      actionLabel,
+      onAction,
+    } = event.detail;
+    if (toastClearTimeout.current) {
+      clearTimeout(toastClearTimeout.current);
+      toastClearTimeout.current = null;
+    }
+    if (toastCallbackTimeout.current) {
+      clearTimeout(toastCallbackTimeout.current);
+      toastCallbackTimeout.current = null;
+    }
+    const nextTimeout = typeof timeout === 'number' && timeout > 0 ? timeout : 5000;
     setToastMessage(message);
     setToastType(type);
-    if (timeout) setToastTimeout(timeout);
+    setToastTimeout(nextTimeout);
+    setToastAction(
+      typeof actionLabel === 'string' && typeof onAction === 'function'
+        ? { label: actionLabel, onAction }
+        : null,
+    );
+    setToastId((prev) => prev + 1);
     if (callback && typeof callback === 'function') {
-      setTimeout(() => callback(), timeout || 5000);
+      toastCallbackTimeout.current = setTimeout(() => callback(), nextTimeout);
     }
     setMessageClass(className);
   };
@@ -117,18 +178,28 @@ export const Toast = () => {
     eventDispatcher.on('toast', handleShowToast);
     return () => {
       eventDispatcher.off('toast', handleShowToast);
+      if (toastDismissTimeout.current) clearTimeout(toastDismissTimeout.current);
+      if (toastClearTimeout.current) clearTimeout(toastClearTimeout.current);
+      if (toastCallbackTimeout.current) clearTimeout(toastCallbackTimeout.current);
     };
   }, []);
 
   const handleDismiss = () => {
     setIsVisible(false);
-    setTimeout(() => setToastMessage(''), 300);
     if (toastDismissTimeout.current) clearTimeout(toastDismissTimeout.current);
+    if (toastClearTimeout.current) clearTimeout(toastClearTimeout.current);
+    toastClearTimeout.current = setTimeout(() => {
+      setToastMessage('');
+      setToastAction(null);
+      toastClearTimeout.current = null;
+    }, 300);
   };
 
   return (
     toastMessage && (
       <div
+        role='status'
+        aria-live='polite'
         data-capture-invalidating-overlay='true'
         // Keep daisyUI's content-sized width, but retain the desktop cap
         // without allowing it to override the mobile viewport gutters.
@@ -145,8 +216,7 @@ export const Toast = () => {
           // Duo, #6307). Below `sm` the toast is centered, so leave `right`
           // unset there or it fights `toast-center`.
           right:
-            toastClassMap[toastType].includes('toast-end') &&
-            window.innerWidth >= TOAST_SM_BREAKPOINT
+            toastClassMap[toastType].includes('toast-end') && isSmViewport
               ? getHorizontalInsetStyle(safeAreaInsets, isIPhoneDuo, TOAST_EDGE_GAP).paddingRight
               : undefined,
         }}
@@ -155,10 +225,9 @@ export const Toast = () => {
           className={clsx(
             'alert flex items-center gap-3 shadow-2xl backdrop-blur-xs',
             'min-h-0 rounded-2xl px-5 py-4',
-            'not-eink:bg-linear-to-r border-0',
+            toastType !== 'info' && 'not-eink:bg-linear-to-r border-0 text-white',
             alertClassMap[toastType],
             'eink:bg-base-100 eink:border eink:border-base-content',
-            toastType !== 'info' && 'text-white',
           )}
         >
           {/* Icon */}
@@ -183,13 +252,36 @@ export const Toast = () => {
             ))}
           </span>
 
+          {/* Action button (e.g. Undo) */}
+          {toastAction && (
+            <button
+              type='button'
+              onClick={() => {
+                const fn = toastAction.onAction;
+                handleDismiss();
+                fn();
+              }}
+              className={clsx(
+                'shrink-0 rounded-lg px-2.5 py-1 text-xs font-semibold transition-colors',
+                toastType === 'info'
+                  ? 'bg-primary/10 text-primary hover:bg-primary/20'
+                  : 'bg-white/20 text-white hover:bg-white/30',
+              )}
+            >
+              {toastAction.label}
+            </button>
+          )}
+
           {/* Close button */}
           <button
+            type='button'
             onClick={handleDismiss}
             className={clsx(
               'shrink-0 rounded-lg p-1 transition-colors',
               toastType === 'info'
-                ? 'hover:bg-base-300 hidden'
+                ? toastAction
+                  ? 'hover:bg-base-300'
+                  : 'hover:bg-base-300 hidden'
                 : 'hover:bg-white/20 active:bg-white/30',
             )}
             aria-label='Dismiss'

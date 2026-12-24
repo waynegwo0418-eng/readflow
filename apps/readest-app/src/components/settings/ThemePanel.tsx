@@ -183,6 +183,7 @@ const ThemePanel: React.FC<SettingsPanelPanelProp> = ({ bookKey, onRegisterReset
       readingRulerEnabled: setReadingRulerEnabled,
       readingRulerLines: setReadingRulerLines,
       readingRulerOpacity: setReadingRulerOpacity,
+      readingRulerColor: setReadingRulerColor,
       readingRulerStyle: setReadingRulerStyle,
       readingRulerLineColor: setReadingRulerLineColor,
       readingRulerLineThickness: setReadingRulerLineThickness,
@@ -194,6 +195,11 @@ const ThemePanel: React.FC<SettingsPanelPanelProp> = ({ bookKey, onRegisterReset
     setCustomHighlightColors(HIGHLIGHT_COLOR_HEX);
     setUserHighlightColors([]);
     setDefaultHighlightLabels({});
+    saveHighlightSettings({
+      customHighlightColors: HIGHLIGHT_COLOR_HEX,
+      userHighlightColors: [],
+      defaultHighlightLabels: {},
+    });
     deactivateAtmosphere();
   };
 
@@ -490,6 +496,7 @@ const ThemePanel: React.FC<SettingsPanelPanelProp> = ({ bookKey, onRegisterReset
     saveCustomTheme(envConfig, settings, customTheme);
     setSettings({ ...settings });
     setScopedThemeColor(themeScope, customTheme.name);
+    setEditTheme(null);
     setShowCustomThemeEditor(false);
   };
 
@@ -497,6 +504,7 @@ const ThemePanel: React.FC<SettingsPanelPanelProp> = ({ bookKey, onRegisterReset
     saveCustomTheme(envConfig, settings, customTheme, true);
     setSettings({ ...settings });
     setScopedThemeColor(themeScope, 'default');
+    setEditTheme(null);
     setShowCustomThemeEditor(false);
   };
 
@@ -585,7 +593,10 @@ const ThemePanel: React.FC<SettingsPanelPanelProp> = ({ bookKey, onRegisterReset
           customTheme={editTheme}
           onSave={handleSaveCustomTheme}
           onDelete={handleDeleteCustomTheme}
-          onCancel={() => setShowCustomThemeEditor(false)}
+          onCancel={() => {
+            setEditTheme(null);
+            setShowCustomThemeEditor(false);
+          }}
         />
       ) : (
         <>
@@ -606,7 +617,10 @@ const ThemePanel: React.FC<SettingsPanelPanelProp> = ({ bookKey, onRegisterReset
               isDarkMode={scopedIsDarkMode}
               onThemeColorChange={(color) => setScopedThemeColor(themeScope, color)}
               onEditTheme={handleEditTheme}
-              onCreateTheme={() => setShowCustomThemeEditor(true)}
+              onCreateTheme={() => {
+                setEditTheme(null);
+                setShowCustomThemeEditor(true);
+              }}
               data-setting-id='settings.color.themeColor'
             />
           </div>

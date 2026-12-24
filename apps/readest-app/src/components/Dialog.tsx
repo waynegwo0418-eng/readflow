@@ -267,12 +267,20 @@ const Dialog: React.FC<DialogProps> = ({
     if (dialogRef.current?.querySelector('dialog[open]')) return false;
     if (event instanceof CustomEvent) {
       if (event.detail.keyName === 'Back') {
-        (onBackRef.current ?? onClose)();
+        if (onBackRef.current) {
+          onBackRef.current();
+        } else if (dismissible) {
+          onClose();
+        }
         return true;
       }
     } else {
       if (event.key === 'Escape') {
-        (onBackRef.current ?? onClose)();
+        if (onBackRef.current) {
+          onBackRef.current();
+        } else if (dismissible) {
+          onClose();
+        }
       } else if (event.key === 'Tab') {
         keepTabInside(event);
       }
@@ -295,8 +303,9 @@ const Dialog: React.FC<DialogProps> = ({
     setIsFullHeightInMobile(!snapHeight && isMobile);
     window.addEventListener('keydown', handleKeyDown);
     document.addEventListener('focusin', handleFocusIn);
-    if (dialogRef.current) {
-      dialogRef.current.addEventListener('keydown', handleKeyDown);
+    const dialogEl = dialogRef.current;
+    if (dialogEl) {
+      dialogEl.addEventListener('keydown', handleKeyDown);
     }
     if (appService?.isAndroidApp) {
       acquireBackKeyInterception();
@@ -305,17 +314,18 @@ const Dialog: React.FC<DialogProps> = ({
 
     const timer = setTimeout(() => {
       if (
-        dialogRef.current &&
-        !dialogRef.current.querySelector('dialog[open]') &&
-        !dialogRef.current.contains(document.activeElement)
+        dialogEl &&
+        !dialogEl.querySelector('dialog[open]') &&
+        !dialogEl.contains(document.activeElement)
       ) {
-        dialogRef.current.focus();
+        dialogEl.focus();
       }
     }, 100);
     return () => {
       clearTimeout(timer);
       window.removeEventListener('keydown', handleKeyDown);
       document.removeEventListener('focusin', handleFocusIn);
+      dialogEl?.removeEventListener('keydown', handleKeyDown);
       if (appService?.isAndroidApp) {
         releaseBackKeyInterception();
         eventDispatcher.offSync('native-key-down', handleKeyDown);
@@ -487,7 +497,7 @@ const Dialog: React.FC<DialogProps> = ({
           appService?.hasRoundedWindow && 'rounded-window',
           bgClassName,
         )}
-        onDismiss={onClose}
+        onDismiss={dismissible ? onClose : () => {}}
       />
       {/* eslint-disable-next-line jsx-a11y/no-static-element-interactions */}
       <div
@@ -551,7 +561,7 @@ const Dialog: React.FC<DialogProps> = ({
                 disabled={!dismissible}
                 className={clsx(
                   'btn btn-ghost btn-circle h-8 min-h-8 w-8 hover:bg-transparent focus:outline-hidden disabled:bg-transparent sm:hidden',
-                  isFullHeightSheet ? 'flex' : 'hidden',
+                  dismissible ? 'flex' : 'hidden',
                 )}
               >
                 <MdArrowBackIosNew size={iconSize22} className='rtl:-scale-x-100' />

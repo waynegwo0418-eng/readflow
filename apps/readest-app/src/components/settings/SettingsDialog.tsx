@@ -473,7 +473,7 @@ const SettingsDialog: React.FC<{ bookKey: string }> = ({ bookKey }) => {
         <DialogMenu
           bookKey={bookKey}
           activePanel={activePanel}
-          onReset={handleResetCurrentPanel}
+          onReset={resetFunctions[activePanel] ? handleResetCurrentPanel : undefined}
           resetLabel={
             currentPanel ? _('Reset {{settings}}', { settings: currentPanel.label }) : undefined
           }

@@ -240,7 +240,13 @@ const HeaderBar: React.FC<HeaderBarProps> = ({
         // that take input restore pointer-events themselves.
         'pointer-events-none left-0 top-0 w-full',
         isHeaderVisible && 'bg-base-100',
-        isNarrowViewport ? 'fixed z-20' : 'absolute',
+        isNarrowViewport
+          ? isDropdownOpen
+            ? 'fixed z-[55]'
+            : 'fixed z-20'
+          : isDropdownOpen
+            ? 'absolute z-[55]'
+            : 'absolute',
       )}
       style={{
         paddingTop: appService?.hasSafeAreaInset ? `${insets.top}px` : '0px',
@@ -299,7 +305,7 @@ const HeaderBar: React.FC<HeaderBarProps> = ({
           // The desktop wrapper has no z-index, so at z-10 the open menu ties
           // with the page chrome rendered later (the footer's tap strip) and
           // loses where they overlap (#7966).
-          isDropdownOpen ? 'z-20' : 'z-10',
+          isDropdownOpen ? 'z-[55]' : 'z-10',
           `shadow-xs eink:border-b eink:border-base-content transition-[opacity,margin-top] duration-300`,
           // The traffic lights sit on the left: the header's start, or its end
           // in an RTL UI.

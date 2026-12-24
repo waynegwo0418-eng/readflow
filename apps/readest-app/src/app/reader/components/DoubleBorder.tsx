@@ -36,8 +36,8 @@ const DoubleBorder: React.FC<DoubleBorderProps> = ({
           border: `1px solid ${borderColor}`,
           height: `calc(100% - ${insets.top + insets.bottom}px)`,
           top: `${insets.top}px`,
-          left: `calc(${insets.left + (showFooter ? 32 : 0)}px`,
-          right: `calc(${insets.right + (showHeader ? 32 : 0)}px`,
+          left: `calc(${insets.left + (showFooter ? 32 : 0)}px)`,
+          right: `calc(${insets.right + (showHeader ? 32 : 0)}px)`,
         }}
       />
       {/* footer */}

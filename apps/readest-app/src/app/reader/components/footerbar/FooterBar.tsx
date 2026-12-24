@@ -174,9 +174,7 @@ const FooterBar: React.FC<FooterBarProps> = ({
       setBottomBarTab(bottomBarTab === tab ? '' : tab);
 
       if (tab === 'tts') {
-        if (viewState?.ttsEnabled) {
-          setHoveredBookKey('');
-        }
+        setHoveredBookKey('');
         handleSpeakText();
       } else if (tab === 'toc') {
         setHoveredBookKey('');
@@ -361,7 +359,17 @@ const FooterBar: React.FC<FooterBarProps> = ({
         onFocus={() =>
           !appService?.isMobile && !isWindowFocusRestore() && setHoveredBookKey(bookKey)
         }
-        onMouseLeave={() => !isNarrowViewport && setHoveredBookKey('')}
+        onMouseLeave={(e) => {
+          if (isNarrowViewport) return;
+          if (e.buttons !== 0) return;
+          if (
+            document.activeElement instanceof HTMLInputElement &&
+            footerBarRef.current?.contains(document.activeElement)
+          ) {
+            return;
+          }
+          setHoveredBookKey('');
+        }}
       >
         <MobileFooterBar {...commonProps} />
         <DesktopFooterBar {...commonProps} />

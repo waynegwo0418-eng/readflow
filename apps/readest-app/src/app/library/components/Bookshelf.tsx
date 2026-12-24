@@ -84,9 +84,7 @@ import ModalPortal from '@/components/ModalPortal';
 import BookshelfItem from './BookshelfItem';
 import { BookshelfDragDrop, BookshelfDragItem, type BookshelfDrop } from './BookshelfDragDrop';
 import SelectModeActions from './SelectModeActions';
-import ShareBookDialog from './ShareBookDialog';
 import { createCollectionPack, READEST_PACK_MIME } from '@/services/pack/packService';
-import { useAuth } from '@/context/AuthContext';
 import GroupingModal from './GroupingModal';
 import TaggingModal from './TaggingModal';
 import SetStatusAlert from './SetStatusAlert';
@@ -901,31 +899,6 @@ const Bookshelf: React.FC<BookshelfProps> = ({
     };
   }, []);
 
-  const { user } = useAuth();
-  const [shareDialogBook, setShareDialogBook] = useState<Book | null>(null);
-
-  useEffect(() => {
-    const handleShareIntent = (event: CustomEvent) => {
-      const book = (event.detail as { book?: Book } | undefined)?.book;
-      if (!book) return;
-      if (!user) {
-        // Logged-out users can't share their own files; route through the
-        // login flow instead. The /auth route preserves a return path.
-        eventDispatcher.dispatch('toast', {
-          type: 'info',
-          message: _('Sign in to share books'),
-          timeout: 2500,
-        });
-        return;
-      }
-      setShareDialogBook(book);
-    };
-    eventDispatcher.on('show-share-dialog', handleShareIntent);
-    return () => {
-      eventDispatcher.off('show-share-dialog', handleShareIntent);
-    };
-  }, [user, _]);
-
   // OverlayScrollbars + Virtuoso integration: Virtuoso manages its own
   // scroller; OverlayScrollbars wraps it for overlay scrollbar rendering.
   const [scroller, setScroller] = useState<HTMLElement | null>(null);
@@ -1498,45 +1471,46 @@ const Bookshelf: React.FC<BookshelfProps> = ({
         </ModalPortal>
       )}
       {showDeleteAlert && (
-        <div
-          className={clsx('delete-alert fixed bottom-0 left-0 right-0 z-50 flex justify-center')}
-          style={{
-            paddingBottom: `${(safeAreaInsets?.bottom || 0) + 16}px`,
-          }}
-        >
-          <DeleteConfirmAlert
-            title={_('Confirm Deletion')}
-            message={_('Are you sure to delete {{count}} selected book(s)?', {
-              count: getBooksToDelete().length,
-            })}
-            showPurgeToggle
-            deviceOnlyCount={getBooksToDelete().filter(canRemoveFromDeviceOnly).length}
-            onCancel={() => {
-              deletionRunRef.current++;
-              setShowDeleteAlert(false);
-              setShowSelectModeActions(true);
+        <ModalPortal>
+          <div
+            className={clsx(
+              'delete-alert fixed bottom-0 left-0 right-0 z-[70] flex justify-center',
+            )}
+            style={{
+              paddingBottom: `${(safeAreaInsets?.bottom || 0) + 16}px`,
             }}
-            onConfirm={confirmDelete}
-            onConfirmDeviceOnly={confirmDeleteLocalCopies}
-          />
-        </div>
+          >
+            <DeleteConfirmAlert
+              title={_('Confirm Deletion')}
+              message={_('Are you sure to delete {{count}} selected book(s)?', {
+                count: getBooksToDelete().length,
+              })}
+              showPurgeToggle
+              deviceOnlyCount={getBooksToDelete().filter(canRemoveFromDeviceOnly).length}
+              onCancel={() => {
+                deletionRunRef.current++;
+                setShowDeleteAlert(false);
+                setShowSelectModeActions(true);
+              }}
+              onConfirm={confirmDelete}
+              onConfirmDeviceOnly={confirmDeleteLocalCopies}
+            />
+          </div>
+        </ModalPortal>
       )}
       {showStatusAlert && (
-        <SetStatusAlert
-          selectedCount={getSelectedBooks().length}
-          safeAreaBottom={safeAreaInsets?.bottom || 0}
-          onCancel={() => {
-            setShowStatusAlert(false);
-            setShowSelectModeActions(true);
-          }}
-          onUpdateStatus={updateBooksStatus}
-        />
+        <ModalPortal>
+          <SetStatusAlert
+            selectedCount={getSelectedBooks().length}
+            safeAreaBottom={safeAreaInsets?.bottom || 0}
+            onCancel={() => {
+              setShowStatusAlert(false);
+              setShowSelectModeActions(true);
+            }}
+            onUpdateStatus={updateBooksStatus}
+          />
+        </ModalPortal>
       )}
-      <ShareBookDialog
-        isOpen={!!shareDialogBook}
-        book={shareDialogBook}
-        onClose={() => setShareDialogBook(null)}
-      />
     </div>
   );
 };

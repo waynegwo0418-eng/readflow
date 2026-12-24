@@ -117,6 +117,8 @@ const SelectModeActions: React.FC<SelectModeActionsProps> = ({
         )}
       >
         <button
+          type='button'
+          disabled={!hasSelection || !hasValidBooks}
           onClick={onOpen}
           className={clsx(
             'flex flex-col items-center justify-center gap-1',
@@ -127,6 +129,8 @@ const SelectModeActions: React.FC<SelectModeActionsProps> = ({
           <div>{_('Open')}</div>
         </button>
         <button
+          type='button'
+          disabled={!hasSelection}
           onClick={onGroup}
           className={clsx(
             'flex flex-col items-center justify-center gap-1',
@@ -137,8 +141,9 @@ const SelectModeActions: React.FC<SelectModeActionsProps> = ({
           <div>{_('Group')}</div>
         </button>
         <button
-          onClick={onTag}
+          type='button'
           disabled={!hasSelection}
+          onClick={onTag}
           className={clsx(
             'flex flex-col items-center justify-center gap-1',
             !hasSelection && 'btn-disabled opacity-50',
@@ -148,6 +153,8 @@ const SelectModeActions: React.FC<SelectModeActionsProps> = ({
           <div>{_('Tag')}</div>
         </button>
         <button
+          type='button'
+          disabled={!hasSelection || !hasValidBooks}
           onClick={onStatus}
           className={clsx(
             'flex flex-col items-center justify-center gap-1',
@@ -158,6 +165,8 @@ const SelectModeActions: React.FC<SelectModeActionsProps> = ({
           <div>{_('Status')}</div>
         </button>
         <button
+          type='button'
+          disabled={!hasSingleSelection || !hasValidBooks}
           onClick={onDetails}
           className={clsx(
             'flex flex-col items-center justify-center gap-1',
@@ -168,6 +177,8 @@ const SelectModeActions: React.FC<SelectModeActionsProps> = ({
           <div>{_('Details')}</div>
         </button>
         <button
+          type='button'
+          disabled={!canDownload}
           onClick={onDownload}
           className={clsx(
             'flex flex-col items-center justify-center gap-1',
@@ -179,6 +190,8 @@ const SelectModeActions: React.FC<SelectModeActionsProps> = ({
         </button>
         {sendEnabled && (
           <button
+            type='button'
+            disabled={!hasSingleSelection || !hasValidBooks}
             onClick={onSend}
             className={clsx(
               'flex flex-col items-center justify-center gap-1',
@@ -191,6 +204,8 @@ const SelectModeActions: React.FC<SelectModeActionsProps> = ({
         )}
         {sendNearbyEnabled && (
           <button
+            type='button'
+            disabled={!hasSelection || !hasValidBooks}
             onClick={onSendNearby}
             className={clsx(
               'flex flex-col items-center justify-center gap-1',
@@ -203,6 +218,8 @@ const SelectModeActions: React.FC<SelectModeActionsProps> = ({
         )}
         {onPack && (
           <button
+            type='button'
+            disabled={!hasSelection || !hasValidBooks}
             onClick={onPack}
             className={clsx(
               'flex flex-col items-center justify-center gap-1',
@@ -214,6 +231,8 @@ const SelectModeActions: React.FC<SelectModeActionsProps> = ({
           </button>
         )}
         <button
+          type='button'
+          disabled={!hasSelection}
           onClick={onDelete}
           className={clsx(
             'flex flex-col items-center justify-center gap-1',
@@ -223,7 +242,11 @@ const SelectModeActions: React.FC<SelectModeActionsProps> = ({
           <MdDelete className='text-red-500' />
           <div className='text-red-500'>{_('Delete')}</div>
         </button>
-        <button onClick={onCancel} className='flex flex-col items-center justify-center gap-1'>
+        <button
+          type='button'
+          onClick={onCancel}
+          className='flex flex-col items-center justify-center gap-1'
+        >
           <MdOutlineCancel />
           <div>{_('Cancel')}</div>
         </button>

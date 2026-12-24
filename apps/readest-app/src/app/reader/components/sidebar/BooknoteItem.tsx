@@ -109,7 +109,7 @@ const BooknoteItem: React.FC<BooknoteItemProps> = ({
   // iOS WebKit applies :hover at touchstart, so every scroll touch would expand
   // the card under the finger (#6568). There a long press reveals the actions
   // instead, and the click that iOS sends after it must not navigate.
-  const revealOnHover = !appService?.isIOSApp;
+  const revealOnHover = !appService?.isMobileApp;
   const itemRef = useRef<HTMLLIElement>(null);
   const longPressedRef = useRef(false);
   const { handlers: longPressHandlers } = useLongPress({

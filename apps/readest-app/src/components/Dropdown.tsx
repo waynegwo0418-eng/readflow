@@ -133,6 +133,7 @@ const Dropdown: React.FC<DropdownProps> = ({
   };
 
   const toggleDropdown = () => {
+    if (disabled) return;
     setIsFocused(!isOpen);
     setIsDropdownOpen(!isOpen);
   };
@@ -166,6 +167,8 @@ const Dropdown: React.FC<DropdownProps> = ({
       {isOpen && <Overlay onDismiss={() => setIsDropdownOpen(false)} />}
       <div className={clsx('relative', isOpen && 'z-50')}>
         <button
+          type='button'
+          disabled={disabled}
           tabIndex={0}
           aria-haspopup='menu'
           aria-expanded={isOpen}
@@ -174,6 +177,7 @@ const Dropdown: React.FC<DropdownProps> = ({
           className={clsx(
             'dropdown-toggle touch-target',
             isFocused && isOpen && 'bg-base-300/50',
+            disabled && 'cursor-not-allowed opacity-50',
             buttonClassName,
           )}
           onClick={toggleDropdown}

@@ -41,10 +41,11 @@ interface EnToken {
   isCitation: boolean;
 }
 
-const CLOSING_PUNCT = new Set(',.!?;:”’)\]>—…'.split(''));
+const CLOSING_PUNCT = new Set(',.!?;:”’)]>—…'.split(''));
 const OPENING_PUNCT = new Set('“‘([<'.split(''));
 const STRONG_BREAK_CHARS = new Set([';', ':', '—']);
 const COMMA_BREAK_CHARS = new Set([',']);
+const WORD_CHAR_RE = /[\p{L}\p{M}\p{N}]/u;
 
 // Inseparable determiners / quantifiers binding RIGHT onto the noun head
 const EN_DETERMINERS = new Set([
@@ -213,16 +214,16 @@ function tokenizeEnglishWords(sentence: string): EnToken[] {
       i = j;
       continue;
     }
-    if (/[a-zA-Z0-9]/.test(ch)) {
+    if (WORD_CHAR_RE.test(ch)) {
       let j = i + 1;
       while (j < sentence.length) {
         const cur = sentence[j]!;
         const next = sentence[j + 1] || '';
-        if (/[a-zA-Z0-9]/.test(cur)) {
+        if (WORD_CHAR_RE.test(cur)) {
           j++;
         } else if (
           (cur === "'" || cur === '’' || cur === '-' || cur === '.') &&
-          /[a-zA-Z0-9]/.test(next)
+          WORD_CHAR_RE.test(next)
         ) {
           // Keep contractions, hyphenated compounds, and decimals whole
           j++;
@@ -271,14 +272,21 @@ function tokenizeEnglishWords(sentence: string): EnToken[] {
       prev.end = i + 1;
       prev.text = sentence.slice(prev.start, prev.end);
     } else if (OPENING_PUNCT.has(ch)) {
-      // Collect opening punct into next word if any
+      // Collect opening punct (and any leading em-dash like “—Wait) into next word if any
       let j = i + 1;
-      while (j < sentence.length && !/\s/.test(sentence[j]!) && !CLOSING_PUNCT.has(sentence[j]!)) {
-        if (/[a-zA-Z0-9]/.test(sentence[j]!)) {
+      while (
+        j < sentence.length &&
+        !/\s/.test(sentence[j]!) &&
+        (sentence[j] === '—' || sentence[j] === '-' || !CLOSING_PUNCT.has(sentence[j]!))
+      ) {
+        if (WORD_CHAR_RE.test(sentence[j]!)) {
           while (
             j < sentence.length &&
-            (/[a-zA-Z0-9'’-]/.test(sentence[j]!) ||
-              (sentence[j] === '.' && /[0-9a-zA-Z]/.test(sentence[j + 1] || '')))
+            (WORD_CHAR_RE.test(sentence[j]!) ||
+              sentence[j] === "'" ||
+              sentence[j] === '’' ||
+              sentence[j] === '-' ||
+              (sentence[j] === '.' && WORD_CHAR_RE.test(sentence[j + 1] || '')))
           ) {
             j++;
           }
@@ -311,7 +319,8 @@ function tokenizeEnglishWords(sentence: string): EnToken[] {
         wordCount: lowerClean ? 1 : 0,
         visualWidth: computeEnglishVisualWidth(r.text),
         endsWithStrongBreak:
-          STRONG_BREAK_CHARS.has(lastChar) || trimmed.endsWith('--') || trimmed.endsWith('—'),
+          !(trimmed.length <= 2 && OPENING_PUNCT.has(firstChar)) &&
+          (STRONG_BREAK_CHARS.has(lastChar) || trimmed.endsWith('--') || trimmed.endsWith('—')),
         endsWithCommaBreak: COMMA_BREAK_CHARS.has(lastChar),
         endsWithPunct: CLOSING_PUNCT.has(lastChar),
         startsWithClosingPunct: CLOSING_PUNCT.has(firstChar) || isCitationChunk(trimmed),

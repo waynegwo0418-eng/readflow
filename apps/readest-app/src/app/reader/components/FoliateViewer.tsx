@@ -1170,7 +1170,7 @@ const FoliateViewer: React.FC<{
     if (isViewCreated.current) return;
     isViewCreated.current = true;
 
-    setTimeout(() => setLoading(true), 200);
+    const loadingTimer = setTimeout(() => setLoading(true), 200);
 
     const openBook = async () => {
       console.log('Opening book', bookKey);
@@ -1339,7 +1339,10 @@ const FoliateViewer: React.FC<{
       }
     };
 
-    openBook();
+    void openBook();
+    return () => {
+      clearTimeout(loadingTimer);
+    };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 

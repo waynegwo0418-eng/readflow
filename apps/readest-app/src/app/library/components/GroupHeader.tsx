@@ -13,13 +13,19 @@ interface GroupHeaderProps {
   groupName: string;
   /** True when `groupName` is an i18n key (status groups) rather than user text. */
   localized?: boolean;
+  isActive?: boolean;
 }
 
 /**
  * Header component displayed when viewing books inside a virtual group.
  * Shows the group type, group name, and a back button to return to the main bookshelf.
  */
-const GroupHeader: React.FC<GroupHeaderProps> = ({ groupBy, groupName, localized }) => {
+const GroupHeader: React.FC<GroupHeaderProps> = ({
+  groupBy,
+  groupName,
+  localized,
+  isActive = true,
+}) => {
   const _ = useTranslation();
   const router = useRouter();
   const { appService } = useEnv();
@@ -43,7 +49,10 @@ const GroupHeader: React.FC<GroupHeaderProps> = ({ groupBy, groupName, localized
 
   // Android system Back leaves the group like the arrow does (#7773). The
   // page's breadcrumb Back handler only covers folder groups.
-  useKeyDownActions({ onCancel: handleBack, enabled: !!appService?.isAndroidApp });
+  useKeyDownActions({
+    onCancel: handleBack,
+    enabled: !!appService?.isAndroidApp && isActive,
+  });
 
   // Get localized label for the group type
   const getGroupTypeLabel = (): string => {

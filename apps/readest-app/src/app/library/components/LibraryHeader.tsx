@@ -53,6 +53,7 @@ interface LibraryHeaderProps {
   onSearchQueryChange: (query: string) => void;
   onSearchQueryApply?: (query: string) => void;
   onSearchTargetChange: (target: LibrarySearchTarget) => void;
+  isActive?: boolean;
 }
 
 const LibraryHeader: React.FC<LibraryHeaderProps> = ({
@@ -76,6 +77,7 @@ const LibraryHeader: React.FC<LibraryHeaderProps> = ({
   onSearchQueryChange,
   onSearchQueryApply = onSearchQueryChange,
   onSearchTargetChange,
+  isActive = true,
 }) => {
   const _ = useTranslation();
   const { appService } = useEnv();
@@ -89,7 +91,7 @@ const LibraryHeader: React.FC<LibraryHeaderProps> = ({
   const isRtl = getDirFromUILanguage() === 'rtl';
 
   useShortcuts({
-    onToggleSelectMode,
+    onToggleSelectMode: isActive ? onToggleSelectMode : undefined,
   });
 
   const searchRef = useRef<HTMLDivElement>(null);

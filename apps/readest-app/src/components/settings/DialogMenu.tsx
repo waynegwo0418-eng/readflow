@@ -14,7 +14,7 @@ interface DialogMenuProps {
   bookKey: string;
   activePanel: SettingsPanelType;
   setIsDropdownOpen?: (open: boolean) => void;
-  onReset: () => void;
+  onReset?: () => void;
   resetLabel?: string;
 }
 
@@ -41,7 +41,7 @@ const DialogMenu: React.FC<DialogMenuProps> = ({
   };
 
   const handleResetToDefaults = () => {
-    onReset();
+    onReset?.();
     setIsDropdownOpen?.(false);
   };
 
@@ -51,9 +51,21 @@ const DialogMenu: React.FC<DialogMenuProps> = ({
   };
 
   const handleClearCustomFont = () => {
-    getAllFonts().forEach((font) => {
+    const fonts = getAllFonts();
+    if (fonts.length === 0) {
+      setIsDropdownOpen?.(false);
+      return;
+    }
+    if (
+      typeof window !== 'undefined' &&
+      !window.confirm(_('Remove all custom fonts from this device?'))
+    ) {
+      setIsDropdownOpen?.(false);
+      return;
+    }
+    fonts.forEach((font) => {
       if (removeFont(font.id)) {
-        appService!.deleteFont(font);
+        appService?.deleteFont(font);
       }
     });
     saveCustomFonts(envConfig);
@@ -79,7 +91,9 @@ const DialogMenu: React.FC<DialogMenuProps> = ({
         toggled={!isSettingsGlobal}
         onClick={() => handleSetGlobal(false)}
       />
-      <MenuItem label={resetLabel || _('Reset Settings')} onClick={handleResetToDefaults} />
+      {onReset && (
+        <MenuItem label={resetLabel || _('Reset Settings')} onClick={handleResetToDefaults} />
+      )}
       {activePanel === 'Font' && (
         <>
           <MenuItem label={_('Clear Custom Fonts')} onClick={handleClearCustomFont} />

@@ -1327,9 +1327,23 @@ const Annotator: React.FC<{ bookKey: string; contentInsets: Insets; gridInsets?:
 
           const views = getViewsById(bookKey.split('-')[0]!);
           if (matchedIndices.length > 0) {
+            const hasWrittenNote = matchedIndices.some((matchedIdx) =>
+              Boolean(annotations[matchedIdx]?.note?.trim()),
+            );
+            if (hasWrittenNote) {
+              eventDispatcher.dispatch('toast', {
+                type: 'info',
+                message: _('Highlight has a note. Tap it to edit or delete.'),
+                timeout: 3000,
+              });
+              doc.getSelection()?.removeAllRanges();
+              return;
+            }
             const extraCfis = [cfi, hitKey].filter((k): k is string => !!k);
+            const removedSnapshots: Array<{ id: string; prev: BookNote }> = [];
             for (const matchedIdx of matchedIndices) {
               const existing = annotations[matchedIdx]!;
+              removedSnapshots.push({ id: existing.id, prev: { ...existing } });
               views.forEach((v) => removeBookNoteOverlays(v, existing, extraCfis));
               const stamp = nextBooknoteStamp(existing);
               annotations[matchedIdx] = { ...existing, deletedAt: stamp, updatedAt: stamp };
@@ -1337,10 +1351,50 @@ const Annotator: React.FC<{ bookKey: string; contentInsets: Insets; gridInsets?:
             doc.getSelection()?.removeAllRanges();
             handleDismissPopup();
             setEditingAnnotation(null);
+            const liveSettings = useSettingsStore.getState().settings;
             const updatedConfig = updateBooknotes(bookKey, annotations);
             if (updatedConfig) {
-              saveConfig(envConfig, bookKey, updatedConfig, useSettingsStore.getState().settings);
+              saveConfig(envConfig, bookKey, updatedConfig, liveSettings);
             }
+            eventDispatcher.dispatch('toast', {
+              type: 'info',
+              message: _('Highlight removed'),
+              timeout: 5000,
+              actionLabel: _('Undo'),
+              onAction: () => {
+                const latestConfig = getConfig(bookKey);
+                if (!latestConfig) return;
+                const nextNotes = [...(latestConfig.booknotes || [])];
+                const restored: BookNote[] = [];
+                for (const { id, prev } of removedSnapshots) {
+                  const idx = nextNotes.findIndex((item) => item.id === id);
+                  if (idx === -1) continue;
+                  const stamp = nextBooknoteStamp(nextNotes[idx]!);
+                  const restoredNote: BookNote = {
+                    ...prev,
+                    deletedAt: undefined,
+                    updatedAt: stamp,
+                  };
+                  nextNotes[idx] = restoredNote;
+                  restored.push(restoredNote);
+                }
+                const restoredConfig = updateBooknotes(bookKey, nextNotes);
+                if (restoredConfig) {
+                  saveConfig(
+                    envConfig,
+                    bookKey,
+                    restoredConfig,
+                    useSettingsStore.getState().settings,
+                  );
+                }
+                getViewsById(bookKey.split('-')[0]!).forEach((v) => {
+                  restored.forEach((note) => {
+                    trackDrawnAnnotationKey(v, note.id, note.cfi);
+                    v?.addAnnotation(note);
+                  });
+                });
+              },
+            });
             return;
           }
 
@@ -1783,7 +1837,7 @@ const Annotator: React.FC<{ bookKey: string; contentInsets: Insets; gridInsets?:
         proofreadPopupHeight,
         popupPadding,
       );
-      if (triangPos.point.x == 0 || triangPos.point.y == 0) return;
+      if (triangPos.point.x === 0 && triangPos.point.y === 0) return;
       setAnnotPopupPosition(offsetPosition(annotPopupPos, origin));
       setDictPopupPosition(offsetPosition(dictPopupPos, origin));
       setTranslatorPopupPosition(offsetPosition(transPopupPos, origin));
@@ -2105,6 +2159,7 @@ const Annotator: React.FC<{ bookKey: string; contentInsets: Insets; gridInsets?:
     setSelectedColor(color);
     const views = getViewsById(bookKey.split('-')[0]!);
     const created: BookNote[] = [];
+    const deletedSnapshots: BookNote[] = [];
     let deleted = false;
     let firstCfi: string | undefined;
     // A selection across pages (#5809) is highlighted one page at a time: one
@@ -2171,6 +2226,7 @@ const Annotator: React.FC<{ bookKey: string; contentInsets: Insets; gridInsets?:
             });
           }
         } else {
+          deletedSnapshots.push({ ...existing });
           views.forEach((view) => removeBookNoteOverlays(view, existing));
           existing.deletedAt = nextBooknoteStamp(existing);
           deleted = true;
@@ -2191,6 +2247,42 @@ const Annotator: React.FC<{ bookKey: string; contentInsets: Insets; gridInsets?:
     const updatedConfig = updateBooknotes(bookKey, annotations);
     if (updatedConfig) {
       saveConfig(envConfig, bookKey, updatedConfig, settings);
+    }
+    if (deletedSnapshots.length > 0) {
+      const hasNote = deletedSnapshots.some((n) => Boolean(n.note?.trim()));
+      eventDispatcher.dispatch('toast', {
+        type: 'info',
+        message: hasNote ? _('Highlight and note deleted') : _('Highlight removed'),
+        timeout: hasNote ? 7000 : 5000,
+        actionLabel: _('Undo'),
+        onAction: () => {
+          const latestConfig = getConfig(bookKey);
+          if (!latestConfig) return;
+          const nextNotes = [...(latestConfig.booknotes || [])];
+          const restored: BookNote[] = [];
+          for (const prev of deletedSnapshots) {
+            const idx = nextNotes.findIndex((item) => item.id === prev.id);
+            if (idx === -1) continue;
+            const restoredNote: BookNote = {
+              ...prev,
+              deletedAt: undefined,
+              updatedAt: nextBooknoteStamp(nextNotes[idx]!),
+            };
+            nextNotes[idx] = restoredNote;
+            restored.push(restoredNote);
+          }
+          const restoredConfig = updateBooknotes(bookKey, nextNotes);
+          if (restoredConfig) {
+            saveConfig(envConfig, bookKey, restoredConfig, useSettingsStore.getState().settings);
+          }
+          getViewsById(bookKey.split('-')[0]!).forEach((v) => {
+            restored.forEach((note) => {
+              trackDrawnAnnotationKey(v, note.id, note.cfi);
+              v?.addAnnotation(note);
+            });
+          });
+        },
+      });
     }
     return created;
   };

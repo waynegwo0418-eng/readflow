@@ -339,6 +339,14 @@ const HighlightOptions: React.FC<HighlightOptionsProps> = ({
         </button>
       )}
 
+      {previewColor && (
+        <div
+          className='eink-bordered pointer-events-none absolute -top-7 left-1/2 z-10 -translate-x-1/2 whitespace-nowrap rounded-md bg-gray-800 px-2 py-0.5 text-[10px] text-white shadow-sm'
+          style={{ maxWidth: 140 }}
+        >
+          {resolveHighlightLabel(previewColor)}
+        </div>
+      )}
       <div
         ref={colorStripRef}
         {...stripPointerHandlers}
@@ -375,14 +383,6 @@ const HighlightOptions: React.FC<HighlightOptionsProps> = ({
             const swatchColor = customColors[color] || color;
             return (
               <div key={color} className='relative flex shrink-0 items-center justify-center'>
-                {previewColor === color && (
-                  <div
-                    className='eink-bordered pointer-events-none absolute -top-7 left-1/2 -translate-x-1/2 whitespace-nowrap rounded-md bg-gray-800 px-2 py-0.5 text-[10px] text-white'
-                    style={{ maxWidth: 120 }}
-                  >
-                    {label}
-                  </div>
-                )}
                 <button
                   aria-label={_('Select {{color}} color', { color: label })}
                   title={label}
@@ -401,11 +401,10 @@ const HighlightOptions: React.FC<HighlightOptionsProps> = ({
                   {selectedColor === color && (
                     <FaCheck
                       size={size10}
-                      // Same reason as the marker glyph: on B&W e-ink the dot
-                      // is a base-content disc, so the check sets its own
-                      // contrasting ink and must not be flattened back.
-                      className={clsx(!isBwEink && 'text-base-content')}
-                      style={isBwEink ? { color: einkBgColor } : undefined}
+                      // Use dark ink over light pastel highlight swatches so the
+                      // check remains legible in dark themes; on B&W e-ink the
+                      // disc is base-content so flip to einkBgColor.
+                      style={{ color: isBwEink ? einkBgColor : '#1f2937' }}
                     />
                   )}
                 </button>

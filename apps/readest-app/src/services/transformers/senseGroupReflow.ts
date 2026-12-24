@@ -12,7 +12,7 @@ const NESTED_BLOCK_SELECTOR =
   'p, div, ul, ol, li, blockquote, table, pre, h1, h2, h3, h4, h5, h6, section, article, aside, figure';
 
 const SKIP_ANCESTOR_SELECTOR =
-  'h1, h2, h3, h4, h5, h6, pre, code, table, figure, figcaption, svg, nav';
+  'h1, h2, h3, h4, h5, h6, pre, code, table, figure, figcaption, svg, nav, math';
 
 function getRubyBaseText(ruby: Element): string {
   let out = '';
@@ -188,7 +188,22 @@ function sliceNodeInto(
       (absStart < sliceEnd || (includeTrailingEmpty && absStart === sliceEnd));
     if (inRange && !splitSeen.has(el)) {
       splitSeen.add(el);
-      targetParent.appendChild(cloneShallowElement(doc, el, seenIds, false));
+      if (el.children.length > 0) {
+        const cloned = doc.importNode(el, true) as Element;
+        const nodesWithId = [cloned, ...Array.from(cloned.querySelectorAll('[id]'))];
+        for (const nodeWithId of nodesWithId) {
+          const id = nodeWithId.getAttribute('id');
+          if (!id) continue;
+          if (seenIds.has(id)) {
+            nodeWithId.removeAttribute('id');
+          } else {
+            seenIds.add(id);
+          }
+        }
+        targetParent.appendChild(cloned);
+      } else {
+        targetParent.appendChild(cloneShallowElement(doc, el, seenIds, false));
+      }
     }
     return;
   }
@@ -238,6 +253,8 @@ function createSpan(doc: Document, ns: string | null, className: string): Elemen
 function shouldSkipParagraph(el: Element): boolean {
   if (el.closest(SKIP_ANCESTOR_SELECTOR)) return true;
   if (el.childElementCount > 0 && el.querySelector(NESTED_BLOCK_SELECTOR)) return true;
+  // Preserve explicit <br> line breaks (poetry, lyrics, addresses) and inline <math> formulas.
+  if (el.childElementCount > 0 && el.querySelector('br, math')) return true;
   const plain = el.childElementCount === 0 ? el.textContent || '' : collectPlainText(el);
   if (!plain.trim()) return true;
   if (el.tagName.toLowerCase() === 'div' && plain.trim().length < 20) return true;
@@ -351,18 +368,25 @@ export function estimateViewportChars(
   zoomLevel = 100,
   gapPercent = 5,
   maxColumnCount = 2,
+  scrolled = false,
+  maxInlineSize?: number,
+  vertical = false,
+  ctxHeight?: number,
 ): number | undefined {
-  if (!ctxWidth || ctxWidth <= 0) return undefined;
-  const isMobile = ['ios', 'android'].includes(getOSPlatform()) || ctxWidth <= 640;
+  const axisSize = vertical && ctxHeight && ctxHeight > 0 ? ctxHeight : ctxWidth;
+  if (!axisSize || axisSize <= 0) return undefined;
+  const isMobile = ['ios', 'android'].includes(getOSPlatform()) || axisSize <= 640;
   const fontScale = isMobile ? 1.25 : 1;
   const zoomScale = (zoomLevel || 100) / 100;
   const effectiveFontPx = Math.max(10, fontSizePx * fontScale * zoomScale);
-  const cols = ctxWidth >= 800 && maxColumnCount > 1 ? 2 : 1;
-  const gapPx = (ctxWidth * (gapPercent || 0)) / 100;
-  const colWidth =
+  const cols = !scrolled && axisSize >= 800 && maxColumnCount > 1 ? 2 : 1;
+  const gapPx = cols === 2 ? (axisSize * (gapPercent || 0)) / 100 : 0;
+  const rawColWidth =
     cols === 2
-      ? Math.max(200, (ctxWidth - gapPx - marginLeftPx - marginRightPx) / 2)
-      : Math.max(180, ctxWidth - marginLeftPx - marginRightPx);
+      ? Math.max(200, (axisSize - gapPx - marginLeftPx - marginRightPx) / 2)
+      : Math.max(180, axisSize - marginLeftPx - marginRightPx);
+  const colWidth =
+    maxInlineSize && maxInlineSize > 0 ? Math.min(rawColWidth, maxInlineSize) : rawColWidth;
   return Math.max(8, colWidth / effectiveFontPx);
 }
 
@@ -385,6 +409,10 @@ export const senseGroupReflowTransformer: Transformer = {
       ctx.viewSettings.zoomLevel,
       ctx.viewSettings.gapPercent,
       ctx.viewSettings.maxColumnCount,
+      !!ctx.viewSettings.scrolled,
+      ctx.viewSettings.maxInlineSize,
+      !!ctx.viewSettings.vertical,
+      ctx.height,
     );
 
     const isXhtml =

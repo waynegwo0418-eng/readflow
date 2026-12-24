@@ -3,6 +3,7 @@ import React from 'react';
 import { IconType } from 'react-icons';
 import { MdCheck } from 'react-icons/md';
 import { useTranslation } from '@/hooks/useTranslation';
+import { useDropdownContext } from '@/context/DropdownContext';
 import { useResponsiveSize } from '@/hooks/useResponsiveSize';
 
 interface MenuItemProps {
@@ -41,20 +42,25 @@ const MenuItem: React.FC<MenuItemProps> = ({
   iconClassName,
   children,
   siblings,
-  detailsOpen = false,
+  detailsOpen,
   onDetailsToggle,
   onClick,
   setIsDropdownOpen,
 }) => {
   const _ = useTranslation();
+  const dropdownContext = useDropdownContext();
   const iconSize = useResponsiveSize(16);
-  const [isDetailsOpen, setIsDetailsOpen] = React.useState(detailsOpen);
+  const [isDetailsOpen, setIsDetailsOpen] = React.useState(detailsOpen ?? false);
   const IconType = Icon || (toggled !== undefined ? (toggled ? MdCheck : undefined) : undefined);
 
   const handleClick = () => {
     onClick?.();
     if (transient) {
-      setIsDropdownOpen?.(false);
+      if (setIsDropdownOpen) {
+        setIsDropdownOpen(false);
+      } else {
+        dropdownContext?.closeAll();
+      }
     }
   };
 
@@ -115,7 +121,7 @@ const MenuItem: React.FC<MenuItemProps> = ({
         <li className='w-full min-w-0 max-w-full' aria-label={label}>
           <details
             className='w-full min-w-0'
-            open={detailsOpen}
+            open={detailsOpen !== undefined ? detailsOpen : undefined}
             onToggle={(e) => {
               setIsDetailsOpen(e.currentTarget.open);
               onDetailsToggle?.(e.currentTarget.open);

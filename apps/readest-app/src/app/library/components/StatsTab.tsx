@@ -417,7 +417,10 @@ export const StatsTab: React.FC<StatsTabProps> = ({
               <button
                 type='button'
                 disabled={loadingStats}
-                onClick={() => (onSyncStats ? onSyncStats() : onRefreshStats())}
+                onClick={() => {
+                  onRefreshStats();
+                  onSyncStats?.();
+                }}
                 aria-label={_('Refresh')}
                 title={_('Refresh')}
                 className='btn btn-ghost btn-sm btn-circle bg-base-100/80 border-base-content/10 border'

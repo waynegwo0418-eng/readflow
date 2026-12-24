@@ -16,6 +16,7 @@ import {
   MdSearch,
   MdSkipNext,
   MdSkipPrevious,
+  MdStop,
   MdTextDecrease,
   MdTextIncrease,
 } from 'react-icons/md';
@@ -110,6 +111,7 @@ type TTSPlayerSheetProps = {
   timeoutTimestamp: number;
   chapterRemainingSec: number | null;
   onClose: () => void;
+  onStop?: () => void;
   onTogglePlay: () => void;
   onBackward: (byMark: boolean) => void;
   onForward: (byMark: boolean) => void;
@@ -168,6 +170,7 @@ const TTSPlayerSheet = ({
   timeoutTimestamp,
   chapterRemainingSec,
   onClose,
+  onStop,
   onTogglePlay,
   onBackward,
   onForward,
@@ -890,6 +893,17 @@ const TTSPlayerSheet = ({
                 <span className='badge badge-sm badge-ghost shrink-0'>{premiumBadge}</span>
               )}
               <MdChevronRight size={iconSize24} className='shrink-0 rtl:-scale-x-100' />
+            </button>
+          )}
+          {onStop && (
+            <button
+              type='button'
+              aria-label={_('Stop Reading')}
+              onClick={onStop}
+              className='not-eink:bg-base-200 eink-bordered text-error flex w-full items-center justify-center gap-2 rounded-xl px-3 py-2.5 text-sm font-medium transition-colors hover:bg-error/10'
+            >
+              <MdStop size={iconSize18} className='shrink-0' />
+              <span>{_('Stop Reading')}</span>
             </button>
           )}
         </div>

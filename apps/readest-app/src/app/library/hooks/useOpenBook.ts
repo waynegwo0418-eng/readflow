@@ -82,6 +82,9 @@ export const useOpenBook = ({ setLoading, handleBookDownload }: UseOpenBookOptio
       if (appService?.hasWindow && settings.openBookInNewWindow) {
         showReaderWindow(appService, [book.hash], queryParams);
       } else {
+        if (typeof document !== 'undefined') {
+          document.documentElement.removeAttribute('data-nav-direction');
+        }
         setTimeout(() => {
           navigateToReader(router, [book.hash], queryParams);
         }, 0);

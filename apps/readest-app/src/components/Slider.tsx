@@ -47,6 +47,7 @@ const Slider: React.FC<SliderProps> = ({
 
   // Default linear mapping functions
   const defaultValueToPosition = (val: number, minVal: number, maxVal: number) => {
+    if (maxVal === minVal) return 0;
     return ((val - minVal) / (maxVal - minVal)) * 100;
   };
 
@@ -56,10 +57,23 @@ const Slider: React.FC<SliderProps> = ({
 
   const valueToPos = valueToPosition || defaultValueToPosition;
   const posToValue = positionToValue || defaultPositionToValue;
+  const stepDecimals = (() => {
+    const str = String(step);
+    const dot = str.indexOf('.');
+    return dot === -1 ? 0 : str.length - dot - 1;
+  })();
+  const precisionFactor = 10 ** stepDecimals;
 
   const handleChange = (e: React.ChangeEvent) => {
-    const position = parseInt((e.target as HTMLInputElement).value, 10);
-    const newValue = Math.round(posToValue(position, min, max) / step) * step;
+    const position = Number.parseFloat((e.target as HTMLInputElement).value);
+    if (!Number.isFinite(position)) return;
+    const raw =
+      step > 0
+        ? Math.round(posToValue(position, min, max) / step) * step
+        : posToValue(position, min, max);
+    const clamped = Math.max(min, Math.min(max, raw));
+    const newValue =
+      stepDecimals > 0 ? Math.round(clamped * precisionFactor) / precisionFactor : clamped;
     setValue(newValue);
     if (onChange) {
       onChange(newValue);
@@ -95,7 +109,10 @@ const Slider: React.FC<SliderProps> = ({
   // and the visuals did not, so the thumb ran away from the drag (#6157).
   return (
     <div aria-label={label} className={`slider bg-base-200 mx-auto w-full rounded-xl ${className}`}>
-      <div className='relative' style={{ height: `${heightPx}px` }}>
+      <div
+        className='focus-within:ring-primary/50 relative rounded-full focus-within:ring-2'
+        style={{ height: `${heightPx}px` }}
+      >
         {/* Background track */}
         <div className='bg-base-300/40 absolute h-full w-full rounded-full'></div>
         {/* Filled portion */}
@@ -135,7 +152,7 @@ const Slider: React.FC<SliderProps> = ({
           type='range'
           min={0}
           max={100}
-          step={step}
+          step='any'
           value={percentage}
           className='slider-input absolute inset-0 h-full min-h-12 w-full cursor-pointer opacity-0'
           onChange={handleChange}

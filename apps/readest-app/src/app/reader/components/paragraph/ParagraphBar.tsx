@@ -225,7 +225,7 @@ const ParagraphBar: React.FC<ParagraphBarProps> = ({
         // `fixed` (not `absolute`) so the bar centers on the viewport like the
         // overlay paragraph; `absolute` centered it on the gridcell, which is
         // pushed off-center when the sidebar is pinned (#4474).
-        'fixed bottom-6 left-1/2 z-50 -translate-x-1/2',
+        'fixed bottom-6 left-1/2 z-[38] -translate-x-1/2',
         // Plain fade, like the reader's other transient chrome — the slide,
         // scale, and blur it used to animate read as a different app (#5275).
         'transition-opacity duration-300 ease-out',

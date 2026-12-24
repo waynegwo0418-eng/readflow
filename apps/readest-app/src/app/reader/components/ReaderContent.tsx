@@ -69,7 +69,7 @@ const NOTION_FLUSH_TIMEOUT_MS = 3000;
 // The library has mounted. Its shelf rows can't be awaited: the virtual list
 // measures before placing rows, and nothing is measured while the transition
 // holds the old page on screen. The app may also serve the library at `/`.
-const libraryArrived = () => !!document.querySelector('.bookshelf');
+const libraryArrived = () => !!document.querySelector('[data-library-root], .bookshelf');
 
 const ReaderContent: React.FC<{ ids?: string; settings: SystemSettings }> = ({ ids, settings }) => {
   const _ = useTranslation();
@@ -465,11 +465,23 @@ const ReaderContent: React.FC<{ ids?: string; settings: SystemSettings }> = ({ i
   };
 
   const isWebPwa = appService?.appPlatform === 'web' && appService.hasSafeAreaInset;
+  const firstBookKey = bookKeys?.[0] ?? '';
+  const bookData = firstBookKey ? getBookData(firstBookKey) : null;
+  const viewSettings = firstBookKey ? getViewSettings(firstBookKey) : null;
+  const isWaitingForBook =
+    !!firstBookKey && (!bookData || !bookData.book || !bookData.bookDoc || !viewSettings);
+
+  useEffect(() => {
+    if (!isWaitingForBook || errorLoading) {
+      setLoading(false);
+      return;
+    }
+    const timer = setTimeout(() => setLoading(true), 200);
+    return () => clearTimeout(timer);
+  }, [isWaitingForBook, errorLoading]);
+
   if (!bookKeys || bookKeys.length === 0) return null;
-  const bookData = getBookData(bookKeys[0]!);
-  const viewSettings = getViewSettings(bookKeys[0]!);
-  if (!bookData || !bookData.book || !bookData.bookDoc || !viewSettings) {
-    setTimeout(() => setLoading(true), 200);
+  if (isWaitingForBook) {
     return (
       loading &&
       !errorLoading && (

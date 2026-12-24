@@ -40,8 +40,8 @@ export const CHINESE_RHYTHM_CAPS: Record<CascadeRhythm, number> = {
 };
 
 // All common invisible control / zero-width / soft-hyphen chars that JS `\s` / `.trim()` leave intact
-const INVISIBLE_CHARS_RE = /[\u200B-\u200F\u2028-\u202F\u2060-\u206F\uFEFF\u00AD\u034F]/g;
-const SINGLE_INVISIBLE_CHAR_RE = /[\u200B-\u200F\u2028-\u202F\u2060-\u206F\uFEFF\u00AD\u034F]/;
+const INVISIBLE_CHARS_RE = /(?:[\u200B-\u200F\u2028-\u202F\u2060-\u206F\uFEFF\u00AD]|\u034F)/g;
+const SINGLE_INVISIBLE_CHAR_RE = /(?:[\u200B-\u200F\u2028-\u202F\u2060-\u206F\uFEFF\u00AD]|\u034F)/;
 
 export const CLOSING_OR_TERMINAL_CHAR_RE = /[”’」』）)》】"'＂＇〞〟‟﹂﹄。．｡！？!?，,、；;：:…]/;
 
@@ -263,16 +263,17 @@ function glueAtomicTokens(rawWords: WordSegment[]): WordSegment[] {
       let accText = cur.text;
       let foundClose = false;
       const isQuote = ch === '“' || ch === '『' || ch === '「';
+      const maxGlueLen = isQuote ? 14 : 18;
       while (j < rawWords.length) {
         accText += rawWords[j]!.text;
         if (rawWords[j]!.text.includes(expectedClose)) {
           foundClose = true;
           break;
         }
-        if (isQuote && accText.length > 14) break;
+        if (accText.length > maxGlueLen) break;
         j++;
       }
-      if (foundClose && (!isQuote || accText.length <= 14)) {
+      if (foundClose && accText.length <= maxGlueLen) {
         bracketGlued.push({
           text: accText,
           start: cur.start,
@@ -619,11 +620,12 @@ export function splitSentenceIntoBreathLines(
       let level: 0 | 1 | 2;
       if (out.length === 0) {
         level = 0;
+      } else if (CLAUSE_RESET_RE.test(partText)) {
+        // Keep discourse pivots inside the calm 0->1->2 staircase by rebounding to level 1.
+        level = 1;
       } else if (sIdx > 0 || part.isSubSplit) {
         const prevLevel = out[out.length - 1]!.level;
         level = prevLevel === 0 ? 1 : 2;
-      } else if (CLAUSE_RESET_RE.test(partText)) {
-        level = 1;
       } else {
         level = 1;
       }

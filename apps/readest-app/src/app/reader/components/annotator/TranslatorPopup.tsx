@@ -6,8 +6,8 @@ import { useReaderStore } from '@/store/readerStore';
 import { useBookDataStore } from '@/store/bookDataStore';
 import { saveViewSettings } from '@/helpers/settings';
 import { useAuth } from '@/context/AuthContext';
-import { useSettingsStore } from '@/store/settingsStore';
 import { useTranslation } from '@/hooks/useTranslation';
+import { eventDispatcher } from '@/utils/event';
 import { useTranslator } from '@/hooks/useTranslator';
 import { TRANSLATOR_LANGS } from '@/services/constants';
 import { isCustomTranslatorAllowed } from '@/utils/access';
@@ -58,15 +58,14 @@ const TranslatorPopup: React.FC<TranslatorPopupProps> = ({
   const { token } = useAuth();
   const { envConfig } = useEnv();
   const { getViewSettings } = useReaderStore();
-  const { settings, setSettings } = useSettingsStore();
   const [providers, setProviders] = useState<TranslatorType[]>([]);
-  const [sourceLang, setSourceLang] = useState(
-    getViewSettings(bookKey)?.translateSourceLang ?? 'AUTO',
-  );
-  const [targetLang, setTargetLang] = useState(settings.globalReadSettings.translateTargetLang);
-  const [provider, setProvider] = useState(settings.globalReadSettings.translationProvider);
+  const initialViewSettings = getViewSettings(bookKey);
+  const [sourceLang, setSourceLang] = useState(initialViewSettings?.translateSourceLang ?? 'AUTO');
+  const [targetLang, setTargetLang] = useState(initialViewSettings?.translateTargetLang ?? '');
+  const [provider, setProvider] = useState(initialViewSettings?.translationProvider ?? 'azure');
   const [translation, setTranslation] = useState<string | null>(null);
   const [detectedSourceLang, setDetectedSourceLang] = useState<string | null>(null);
+  const [retryTick, setRetryTick] = useState(0);
 
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -90,9 +89,9 @@ const TranslatorPopup: React.FC<TranslatorPopupProps> = ({
   };
 
   const handleTargetLangChange = (event: React.ChangeEvent<HTMLSelectElement>) => {
-    settings.globalReadSettings.translateTargetLang = event.target.value;
-    setSettings(settings);
-    setTargetLang(event.target.value);
+    const next = event.target.value;
+    setTargetLang(next);
+    saveViewSettings(envConfig, bookKey, 'translateTargetLang', next, true, false);
   };
 
   const handleProviderChange = (event: React.ChangeEvent<HTMLSelectElement>) => {
@@ -103,9 +102,15 @@ const TranslatorPopup: React.FC<TranslatorPopupProps> = ({
     const selectedTranslator =
       availableTranslators.find((t) => t.name === requestedProvider) || availableTranslators[0]!;
     if (selectedTranslator) {
-      settings.globalReadSettings.translationProvider = selectedTranslator.name;
-      setSettings(settings);
       setProvider(selectedTranslator.name);
+      saveViewSettings(
+        envConfig,
+        bookKey,
+        'translationProvider',
+        selectedTranslator.name,
+        true,
+        false,
+      );
     }
   };
 
@@ -121,6 +126,7 @@ const TranslatorPopup: React.FC<TranslatorPopupProps> = ({
   }, [translators, token]);
 
   useEffect(() => {
+    let cancelled = false;
     setLoading(true);
     const fetchTranslation = async () => {
       setError(null);
@@ -130,6 +136,7 @@ const TranslatorPopup: React.FC<TranslatorPopupProps> = ({
       try {
         const input = text.replaceAll('\n', '').trim();
         const result = await translate([input]);
+        if (cancelled) return;
         const translatedText = result[0];
         const detectedSource = null;
 
@@ -145,6 +152,7 @@ const TranslatorPopup: React.FC<TranslatorPopupProps> = ({
           setDetectedSourceLang(detectedSource);
         }
       } catch (err) {
+        if (cancelled) return;
         console.error(err);
         // Only blame a missing login when this provider actually needs one;
         // Azure/Google/Yandex run without a Readest account in the app.
@@ -155,13 +163,18 @@ const TranslatorPopup: React.FC<TranslatorPopupProps> = ({
           setErrorDetail(err instanceof Error ? err.message : String(err));
         }
       } finally {
-        setLoading(false);
+        if (!cancelled) {
+          setLoading(false);
+        }
       }
     };
 
-    fetchTranslation();
+    void fetchTranslation();
+    return () => {
+      cancelled = true;
+    };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [text, token, sourceLang, targetLang, provider, translate]);
+  }, [text, token, sourceLang, targetLang, provider, translate, retryTick]);
 
   return (
     <div>
@@ -234,11 +247,36 @@ const TranslatorPopup: React.FC<TranslatorPopupProps> = ({
                   {errorDetail && (
                     <p className='mt-1 break-words text-xs text-base-content/60'>{errorDetail}</p>
                   )}
+                  <button
+                    type='button'
+                    onClick={() => setRetryTick((n) => n + 1)}
+                    className='btn btn-outline btn-xs mt-2 rounded-full'
+                  >
+                    {_('Retry')}
+                  </button>
                 </div>
               ) : (
-                <p dir='auto' className='text-base'>
-                  {translation || _('No translation available.')}
-                </p>
+                <div>
+                  <p dir='auto' className='text-base'>
+                    {translation || _('No translation available.')}
+                  </p>
+                  {translation && (
+                    <button
+                      type='button'
+                      onClick={() => {
+                        void navigator.clipboard?.writeText(translation);
+                        eventDispatcher.dispatch('toast', {
+                          type: 'success',
+                          message: _('Copied'),
+                          timeout: 1500,
+                        });
+                      }}
+                      className='btn btn-ghost btn-xs mt-2 px-2 text-base-content/70'
+                    >
+                      {_('Copy')}
+                    </button>
+                  )}
+                </div>
               )}
             </div>
           )}

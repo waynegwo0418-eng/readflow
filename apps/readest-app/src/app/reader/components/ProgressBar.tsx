@@ -329,7 +329,8 @@ const ProgressBar: React.FC<ProgressBarProps> = ({
     (pillTappable || chip) &&
     clsx(
       'progress-pill rounded-md px-1.5',
-      pillTappable && 'pointer-events-auto cursor-pointer',
+      pillTappable && !dismissed && 'pointer-events-auto cursor-pointer',
+      pillTappable && dismissed && 'pointer-events-none',
       chip && 'eink-bordered',
       chip?.kind === 'theme' && 'bg-base-100/85',
     );
@@ -437,8 +438,8 @@ const ProgressBar: React.FC<ProgressBarProps> = ({
         onClick={hasFooterContent ? () => setDismissed((prev) => !prev) : undefined}
         className={clsx(
           'progress-strip flex items-center',
-          stripTappable && 'pointer-events-auto cursor-pointer',
-          dismissed && 'opacity-0',
+          stripTappable && !dismissed && 'pointer-events-auto cursor-pointer',
+          dismissed && 'pointer-events-none opacity-0',
           // Hide immediately so a page turn during the old 300 ms fade cannot
           // repaint a partly visible footer. Showing may still fade in.
           !isEink && !dismissed && 'transition-opacity duration-300',

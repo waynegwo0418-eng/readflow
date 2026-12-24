@@ -14,6 +14,8 @@ const Button: React.FC<ButtonProps> = ({ icon, onClick, disabled = false, label,
   const { appService } = useEnv();
   return (
     <button
+      type='button'
+      disabled={disabled}
       className={clsx(
         // 32px of icon is below the 44px mobile touch target (DESIGN.md), and
         // in the reader bars a miss falls through to the book and turns the

@@ -1,6 +1,7 @@
 'use client';
 
 import BookshelvesDialog from './components/BookshelvesDialog';
+import ShareBookDialog from './components/ShareBookDialog';
 
 import clsx from 'clsx';
 import * as React from 'react';
@@ -321,6 +322,7 @@ const LibraryPageContent = ({ searchParams }: { searchParams: ReadonlyURLSearchP
   const librarySearchTargetRef = useRef(librarySearchTarget);
   const librarySearchConfigRef = useRef(librarySearchConfig);
   const [showDetailsBook, setShowDetailsBook] = useState<Book | null>(null);
+  const [shareDialogBook, setShareDialogBook] = useState<Book | null>(null);
   const [failedImportsModal, setFailedImportsModal] = useState<FailedImport[] | null>(null);
   const hasExplicitLibraryUrlParams = Boolean(
     searchParams?.get('q') ||
@@ -2093,6 +2095,26 @@ const LibraryPageContent = ({ searchParams }: { searchParams: ReadonlyURLSearchP
     };
   }, [activeTab]);
 
+  useEffect(() => {
+    const handleShareIntent = (event: CustomEvent) => {
+      const book = (event.detail as { book?: Book } | undefined)?.book;
+      if (!book) return;
+      if (!user) {
+        eventDispatcher.dispatch('toast', {
+          type: 'info',
+          message: _('Sign in to share books'),
+          timeout: 2500,
+        });
+        return;
+      }
+      setShareDialogBook(book);
+    };
+    eventDispatcher.on('show-share-dialog', handleShareIntent);
+    return () => {
+      eventDispatcher.off('show-share-dialog', handleShareIntent);
+    };
+  }, [user, _]);
+
   const handleOpenWebDAVSettings = useCallback(() => {
     setRequestedPanel('Integrations');
     setRequestedSubPage('webdav');
@@ -2247,6 +2269,7 @@ const LibraryPageContent = ({ searchParams }: { searchParams: ReadonlyURLSearchP
   return (
     <div
       ref={pageRef}
+      data-library-root='true'
       aria-label={_('Your Library')}
       className={clsx(
         'library-page text-base-content full-height drop-zone relative flex select-none flex-col overflow-hidden',
@@ -2280,6 +2303,7 @@ const LibraryPageContent = ({ searchParams }: { searchParams: ReadonlyURLSearchP
               <LibraryHeader
                 isSelectMode={isSelectMode}
                 isSelectAll={isSelectAll}
+                isActive={activeTab === 'library'}
                 onPullLibrary={pullLibrary}
                 onImportBooksFromFiles={handleImportBooksFromFiles}
                 onImportPastedText={() => setShowImportPastedText(true)}
@@ -2368,9 +2392,12 @@ const LibraryPageContent = ({ searchParams }: { searchParams: ReadonlyURLSearchP
                 groupBy={currentVirtualGroup.groupBy}
                 groupName={currentVirtualGroup.groupName}
                 localized={currentVirtualGroup.localized}
+                isActive={activeTab === 'library'}
               />
             )}
-            <BookshelvesDialog />
+            <ModalPortal>
+              <BookshelvesDialog />
+            </ModalPortal>
             {showBookshelf && (
               <div aria-label={_('Your Bookshelf')} className='flex min-h-0 grow flex-col'>
                 <div
@@ -2463,7 +2490,12 @@ const LibraryPageContent = ({ searchParams }: { searchParams: ReadonlyURLSearchP
               initialSubView={statsInitialSubView}
               onSubViewConsumed={handleConsumedStatsSubView}
               onRefreshStats={refreshStatsAndMemories}
-              onSyncStats={handleQuickHomeSync}
+              onSyncStats={
+                getActiveFileSyncBackends(settings).length > 0 ||
+                (isReadestCloudEnabled(settings) && !!user)
+                  ? handleQuickHomeSync
+                  : undefined
+              }
               onOpenBook={handleOpenBookFromTab}
               onOpenSettings={handleOpenSettingsFromTab}
             />
@@ -2642,6 +2674,13 @@ const LibraryPageContent = ({ searchParams }: { searchParams: ReadonlyURLSearchP
         onImport={handleImportPastedText}
       />
       <ClipSignInAlert />
+      <ModalPortal>
+        <ShareBookDialog
+          isOpen={!!shareDialogBook}
+          book={shareDialogBook}
+          onClose={() => setShareDialogBook(null)}
+        />
+      </ModalPortal>
       <Toast />
     </div>
   );

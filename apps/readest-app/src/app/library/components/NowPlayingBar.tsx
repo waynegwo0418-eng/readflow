@@ -171,7 +171,7 @@ const NowPlayingBar = ({ isSelectMode, hasBottomTabBar = false }: NowPlayingBarP
       role='status'
       aria-label={`${_('Reading aloud')}: ${title}`}
       className={clsx(
-        'fixed bottom-0 start-1/2 z-40 -translate-x-1/2 rtl:translate-x-1/2',
+        'pointer-events-none fixed bottom-0 start-1/2 z-40 -translate-x-1/2 rtl:translate-x-1/2',
         'motion-safe:transition-all motion-safe:duration-200',
         entered ? 'translate-y-0 opacity-100' : 'translate-y-2 opacity-0',
       )}
@@ -188,11 +188,13 @@ const NowPlayingBar = ({ isSelectMode, hasBottomTabBar = false }: NowPlayingBarP
         tabIndex={0}
         onClick={handleOpen}
         onKeyDown={(e) => {
+          if (e.target !== e.currentTarget) return;
+          if (e.key === ' ') e.preventDefault();
           if (e.key === 'Enter' || e.key === ' ') handleOpen();
         }}
         aria-label={`${_('Open Book')}: ${title}`}
         className={clsx(
-          'not-eink:bg-base-300 eink-bordered flex items-center gap-2 rounded-full shadow-lg',
+          'pointer-events-auto not-eink:bg-base-300 eink-bordered flex items-center gap-2 rounded-full shadow-lg',
           'h-14 max-w-[calc(100vw-2rem)] min-w-[60vw] sm:min-w-0 cursor-pointer px-2',
           'focus-visible:ring-primary focus-visible:ring-2 focus-visible:outline-hidden',
         )}

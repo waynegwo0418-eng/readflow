@@ -69,7 +69,8 @@ const AutoScrollControl: React.FC<AutoScrollControlProps> = ({
   const _ = useTranslation();
   const { appService } = useEnv();
   const isMobile = !!(appService?.isMobileApp || appService?.isMobile);
-  const { hoveredBookKey } = useReaderStore();
+  const { hoveredBookKey, viewStates } = useReaderStore();
+  const isTtsActive = !!viewStates?.[bookKey]?.ttsEnabled;
   const iconSize = useResponsiveSize(18);
 
   const [isBarVisible, setIsBarVisible] = useState(true);
@@ -130,7 +131,10 @@ const AutoScrollControl: React.FC<AutoScrollControlProps> = ({
       {!isMobile && !isVisible && hoveredBookKey !== bookKey && (
         <div
           aria-hidden='true'
-          className='pointer-events-auto absolute bottom-2 left-1/2 z-40 h-10 w-44 -translate-x-1/2'
+          className={clsx(
+            'pointer-events-auto absolute left-1/2 z-[34] h-10 w-44 -translate-x-1/2',
+            isTtsActive ? 'bottom-24' : 'bottom-2',
+          )}
           onMouseEnter={() => {
             setIsBarVisible(true);
             startHideTimer();
@@ -142,8 +146,10 @@ const AutoScrollControl: React.FC<AutoScrollControlProps> = ({
           // `absolute` so the pill centers on the book's grid cell rather than
           // the viewport: with a pinned sidebar (or a split view) the reading
           // column is off the window center and the pill must stay under the
-          // text it controls.
-          'absolute bottom-6 left-1/2 z-50 max-w-[calc(100%-1rem)] -translate-x-1/2',
+          // text it controls. Keep z-[35] below TTSMiniPlayer (z-40) and
+          // unpinned SideBar/Notebook (z-[45]).
+          'absolute left-1/2 z-[35] max-w-[calc(100%-1rem)] -translate-x-1/2',
+          isTtsActive ? 'bottom-24' : 'bottom-6',
           'transition-[opacity,transform] duration-200 ease-out',
           isVisible
             ? 'pointer-events-auto translate-y-0 scale-100 opacity-100'

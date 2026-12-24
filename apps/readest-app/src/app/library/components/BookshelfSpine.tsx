@@ -2,6 +2,7 @@ import clsx from 'clsx';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { MdCheckCircle, MdCheckCircleOutline, MdFolder, MdRotateRight } from 'react-icons/md';
 import type { Book, BooksGroup } from '@/types/book';
+import ModalPortal from '@/components/ModalPortal';
 import { useTranslation } from '@/hooks/useTranslation';
 import { useSettingsStore } from '@/store/settingsStore';
 import { getProgressPercentage, resolveBookReadingStatus } from '../utils/libraryUtils';
@@ -339,52 +340,54 @@ export const BookshelfSpine: React.FC<BookshelfSpineProps> = ({
       ))}
 
       {poseMenu && (
-        <div
-          data-spine-pose-menu='true'
-          onClick={(e) => e.stopPropagation()}
-          style={{
-            left: `${Math.min(
-              (typeof window !== 'undefined' ? window.innerWidth : 400) - 110,
-              Math.max(110, poseMenu.x),
-            )}px`,
-            top: `${Math.max(12, poseMenu.y - 44)}px`,
-          }}
-          className='bg-base-100 border-base-content/15 fixed z-50 flex -translate-x-1/2 items-center gap-1 rounded-full border px-2 py-1 shadow-lg whitespace-nowrap'
-        >
-          <button
-            type='button'
-            onClick={() => {
-              const row = rows.find((r) => r.items.some((p) => p.id === poseMenu.placed.id));
-              const isLeading = row ? row.items[0]?.id === poseMenu.placed.id : false;
-              handleCyclePose(poseMenu.placed, isLeading);
-              setPoseMenu(null);
+        <ModalPortal>
+          <div
+            data-spine-pose-menu='true'
+            onClick={(e) => e.stopPropagation()}
+            style={{
+              left: `${Math.min(
+                (typeof window !== 'undefined' ? window.innerWidth : 400) - 110,
+                Math.max(110, poseMenu.x),
+              )}px`,
+              top: `${Math.max(12, poseMenu.y - 44)}px`,
             }}
-            className='btn btn-ghost btn-xs gap-1 rounded-full'
+            className='bg-base-100 border-base-content/15 fixed z-[70] flex -translate-x-1/2 items-center gap-1 rounded-full border px-2 py-1 shadow-lg whitespace-nowrap'
           >
-            <MdRotateRight className='h-3.5 w-3.5' />
-            <span>
-              {_('Spine Pose')}:{' '}
-              {poseMenu.placed.pose === 'upright'
-                ? _('Upright')
-                : poseMenu.placed.pose === 'leaning'
-                  ? _('Leaning')
-                  : _('Flat')}
-            </span>
-          </button>
-          {onShowDetails && (
             <button
               type='button'
               onClick={() => {
-                const targetBook = poseMenu.item;
+                const row = rows.find((r) => r.items.some((p) => p.id === poseMenu.placed.id));
+                const isLeading = row ? row.items[0]?.id === poseMenu.placed.id : false;
+                handleCyclePose(poseMenu.placed, isLeading);
                 setPoseMenu(null);
-                onShowDetails(targetBook);
               }}
-              className='btn btn-ghost btn-xs rounded-full'
+              className='btn btn-ghost btn-xs gap-1 rounded-full'
             >
-              {_('Info')}
+              <MdRotateRight className='h-3.5 w-3.5' />
+              <span>
+                {_('Spine Pose')}:{' '}
+                {poseMenu.placed.pose === 'upright'
+                  ? _('Upright')
+                  : poseMenu.placed.pose === 'leaning'
+                    ? _('Leaning')
+                    : _('Flat')}
+              </span>
             </button>
-          )}
-        </div>
+            {onShowDetails && (
+              <button
+                type='button'
+                onClick={() => {
+                  const targetBook = poseMenu.item;
+                  setPoseMenu(null);
+                  onShowDetails(targetBook);
+                }}
+                className='btn btn-ghost btn-xs rounded-full'
+              >
+                {_('Info')}
+              </button>
+            )}
+          </div>
+        </ModalPortal>
       )}
     </div>
   );
