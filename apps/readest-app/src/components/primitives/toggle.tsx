@@ -1,3 +1,4 @@
+import clsx from 'clsx';
 import * as React from 'react';
 
 const Toggle = React.forwardRef<
@@ -7,7 +8,7 @@ const Toggle = React.forwardRef<
   <input
     ref={ref}
     type='checkbox'
-    className={`toggle checked:[--tglbg:theme(colors.base-300)] ${className}`}
+    className={clsx('toggle toggle-primary transition-colors duration-150', className)}
     {...props}
   />
 ));

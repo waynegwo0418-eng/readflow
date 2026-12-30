@@ -328,7 +328,9 @@ const HeaderBar: React.FC<HeaderBarProps> = ({
             appService?.hasRoundedWindow &&
             (uiRtl ? 'rounded-window-top-right' : 'rounded-window-top-left'),
           isHoveredAnim && 'hover-bar-anim',
-          isHeaderVisible ? 'pointer-events-auto visible' : 'pointer-events-none opacity-0',
+          isHeaderVisible
+            ? 'pointer-events-auto visible translate-y-0 opacity-100'
+            : 'pointer-events-none -translate-y-2 opacity-0',
           isDropdownOpen && 'header-bar-pinned',
         )}
         style={{

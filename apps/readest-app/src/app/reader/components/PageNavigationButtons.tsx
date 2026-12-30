@@ -93,7 +93,7 @@ const PageNavigationButtons: React.FC<PageNavigationButtonsProps> = ({
       <div
         className={clsx(
           'absolute left-2 -translate-y-1/2',
-          'flex items-center gap-1',
+          'flex items-center gap-1 transition-all duration-200 ease-out',
           isPageNavigationButtonsVisible ? 'top-1/2 opacity-100' : 'bottom-2 opacity-0',
           !isPageNavigationButtonsVisible ? 'pointer-events-none' : '',
         )}
@@ -145,7 +145,7 @@ const PageNavigationButtons: React.FC<PageNavigationButtonsProps> = ({
       <div
         className={clsx(
           'absolute right-2 -translate-y-1/2',
-          'flex items-center gap-1',
+          'flex items-center gap-1 transition-all duration-200 ease-out',
           isPageNavigationButtonsVisible ? 'top-1/2 opacity-100' : 'bottom-2 opacity-0',
           !isPageNavigationButtonsVisible ? 'pointer-events-none' : '',
         )}

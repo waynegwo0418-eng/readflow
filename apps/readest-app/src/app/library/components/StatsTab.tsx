@@ -501,7 +501,7 @@ export const StatsTab: React.FC<StatsTabProps> = ({
                       setAnchorDate(new Date());
                     }}
                     className={clsx(
-                      'rounded-full py-1.5 text-xs font-semibold transition-colors',
+                      'rounded-full py-1.5 text-xs font-semibold transition-all duration-150 active:scale-[0.97]',
                       active
                         ? 'bg-primary text-primary-content shadow-2xs'
                         : 'text-base-content/70 hover:text-base-content',

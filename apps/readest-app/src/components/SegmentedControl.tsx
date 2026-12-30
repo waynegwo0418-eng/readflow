@@ -74,7 +74,7 @@ const SegmentedControl = <T extends string | number>({
               if (!selected) onChange(option.value);
             }}
             className={clsx(
-              'rounded-md font-medium transition-colors disabled:opacity-50',
+              'rounded-md font-medium transition-all duration-150 active:scale-[0.97] disabled:opacity-50',
               fullWidth && 'flex-1',
               sizeClasses,
               // Picking a segment isn't a call to action, so no brand color: the

@@ -2287,7 +2287,7 @@ const LibraryPageContent = ({ searchParams }: { searchParams: ReadonlyURLSearchP
             className={clsx(
               'flex min-h-0 flex-1 flex-col',
               activeTab === 'library'
-                ? 'relative z-10'
+                ? 'rf-tab-enter relative z-10'
                 : 'invisible pointer-events-none absolute inset-0 z-0',
             )}
           >
@@ -2444,7 +2444,7 @@ const LibraryPageContent = ({ searchParams }: { searchParams: ReadonlyURLSearchP
             className={clsx(
               'flex min-h-0 flex-1 flex-col',
               activeTab === 'home'
-                ? 'relative z-10'
+                ? 'rf-tab-enter relative z-10'
                 : 'invisible pointer-events-none absolute inset-0 z-0',
             )}
           >
@@ -2472,7 +2472,7 @@ const LibraryPageContent = ({ searchParams }: { searchParams: ReadonlyURLSearchP
             className={clsx(
               'flex min-h-0 flex-1 flex-col',
               activeTab === 'stats'
-                ? 'relative z-10'
+                ? 'rf-tab-enter relative z-10'
                 : 'invisible pointer-events-none absolute inset-0 z-0',
             )}
           >

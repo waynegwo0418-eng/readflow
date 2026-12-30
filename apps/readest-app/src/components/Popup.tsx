@@ -181,8 +181,8 @@ const Popup = ({
         // `[data-eink] .popup-container` in globals.css already forces the 1px
         // base-content border and base-100 background, so no eink-bordered here.
         className={clsx(
-          'popup-container text-base-content absolute z-50 rounded-lg border font-sans',
-          'not-eink:border-base-content/20 not-eink:shadow-2xl',
+          'popup-container rf-popup-enter text-base-content absolute z-50 rounded-xl border font-sans',
+          'not-eink:border-[var(--border-subtle)] not-eink:shadow-[var(--shadow-float)]',
           'bg-base-300 theme-dark:bg-base-100',
           className,
         )}

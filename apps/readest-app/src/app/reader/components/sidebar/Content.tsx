@@ -67,31 +67,31 @@ const SidebarContent: React.FC<{
     // search), so an open search bar never survives a tab switch.
     setSearchBarVisible(false);
     if (transitionTimeoutRef.current) clearTimeout(transitionTimeoutRef.current);
-    setFade(true);
+    transitionTimeoutRef.current = null;
     setActiveTab(tab);
-    transitionTimeoutRef.current = setTimeout(() => {
-      transitionTimeoutRef.current = null;
-      setTargetTab(tab);
-      setFade(false);
-      const latestConfig = getConfig(sideBarBookKey);
-      if (latestConfig) {
-        setConfig(sideBarBookKey, {
-          viewSettings: { ...latestConfig.viewSettings, sideBarTab: tab },
-        });
-      }
-    }, 300);
+    setTargetTab(tab);
+    setFade(false);
+    const latestConfig = getConfig(sideBarBookKey);
+    if (latestConfig) {
+      setConfig(sideBarBookKey, {
+        viewSettings: { ...latestConfig.viewSettings, sideBarTab: tab },
+      });
+    }
   };
 
   return (
     <>
       <div
+        data-lenis-prevent
         className={clsx(
           'sidebar-content flex h-full min-h-0 grow flex-col shadow-inner',
           'font-sans text-base font-normal sm:text-sm',
         )}
       >
         {targetTab === 'history' ? (
-          <ChatHistoryView bookKey={sideBarBookKey} />
+          <div key='history' className='rf-tab-enter flex min-h-0 flex-1 flex-col'>
+            <ChatHistoryView bookKey={sideBarBookKey} />
+          </div>
         ) : (
           <OverlayScrollbarsComponent
             className='min-h-0 flex-1'
@@ -106,13 +106,8 @@ const SidebarContent: React.FC<{
             defer
           >
             <div
-              className={clsx(
-                'scroll-container h-full transition-opacity duration-300 ease-in-out',
-                {
-                  'opacity-0': fade,
-                  'opacity-100': !fade,
-                },
-              )}
+              key={targetTab}
+              className={clsx('scroll-container rf-tab-enter h-full', fade && 'opacity-0')}
             >
               {targetTab === 'toc' && (bookDoc.toc || bookDoc.getPageThumbnail) && (
                 <TOCView toc={bookDoc.toc ?? []} bookDoc={bookDoc} bookKey={sideBarBookKey} />

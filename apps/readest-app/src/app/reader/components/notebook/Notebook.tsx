@@ -244,10 +244,12 @@ const Notebook: React.FC = () => {
       )}
       <div
         ref={notebookRef}
+        data-lenis-prevent
         className={clsx(
           'notebook-container flex min-w-60 select-none flex-col',
           uiRtl ? 'left-0' : 'right-0',
           'full-height font-sans text-base font-normal transition-[padding-top] duration-300 sm:text-sm',
+          !viewSettings?.isEink && !isMobile && (uiRtl ? 'rf-slide-in-start' : 'rf-slide-in-end'),
           viewSettings?.isEink ? 'bg-base-100' : 'bg-base-200',
           appService?.hasRoundedWindow &&
             (uiRtl

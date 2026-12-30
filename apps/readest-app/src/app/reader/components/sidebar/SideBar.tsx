@@ -218,9 +218,11 @@ const SideBar = ({}) => {
       )}
       <div
         ref={sidebarRef}
+        data-lenis-prevent
         className={clsx(
           'sidebar-container flex min-w-60 select-none flex-col',
           'full-height transition-[padding-top] duration-300',
+          !viewSettings?.isEink && !isMobile && (uiRtl ? 'rf-slide-in-end' : 'rf-slide-in-start'),
           viewSettings?.isEink ? 'bg-base-100' : 'bg-base-200',
           appService?.hasRoundedWindow &&
             (uiRtl

@@ -87,7 +87,7 @@ export default function JumpReturn({
         bottom: gridInsets.bottom / 4 + Math.max(footer, player) + 56,
       }}
     >
-      <div className='bg-base-200 eink-bordered pointer-events-auto flex min-w-0 items-center rounded-xl shadow-lg'>
+      <div className='rf-tab-enter bg-base-200 eink-bordered pointer-events-auto flex min-w-0 items-center rounded-xl shadow-lg'>
         <button type='button' onClick={move} className='btn btn-ghost min-w-0 shrink px-3'>
           <span className='truncate'>{chapter ? `${label} · ${chapter}` : label}</span>
         </button>

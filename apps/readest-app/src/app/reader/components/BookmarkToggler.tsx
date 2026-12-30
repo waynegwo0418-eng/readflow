@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { RiBookmarkLine, RiBookmarkFill } from 'react-icons/ri';
+import { BookmarkSimple } from '@/components/icons';
 
 import { useSettingsStore } from '@/store/settingsStore';
 import { useBookDataStore, useBookConfig } from '@/store/bookDataStore';
@@ -115,11 +115,16 @@ const BookmarkToggler: React.FC<BookmarkTogglerProps> = ({ bookKey }) => {
   return (
     <Button
       icon={
-        isBookmarked ? (
-          <RiBookmarkFill className='text-base-content' size={iconSize18} />
-        ) : (
-          <RiBookmarkLine className='text-base-content' size={iconSize18} />
-        )
+        <BookmarkSimple
+          key={isBookmarked ? 'bm-on' : 'bm-off'}
+          size={iconSize18}
+          weight={isBookmarked ? 'fill' : 'regular'}
+          className={
+            isBookmarked
+              ? 'text-primary rf-bookmark-pop eink:text-base-content'
+              : 'text-base-content'
+          }
+        />
       }
       onClick={toggleBookmark}
       label={isBookmarked ? _('Remove Bookmark') : _('Add Bookmark')}

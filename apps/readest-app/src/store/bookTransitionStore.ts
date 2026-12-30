@@ -13,6 +13,7 @@ export interface BookHeroTransition {
   coverUrl: string | null;
   rect: HeroRect;
   phase: 'expanding' | 'revealing';
+  direction?: 'open' | 'close';
   startedAt: number;
 }
 
@@ -23,6 +24,7 @@ interface BookTransitionState {
     title: string;
     coverUrl: string | null;
     rect: HeroRect;
+    direction?: 'open' | 'close';
   }) => void;
   markReaderReady: (bookHash?: string) => void;
   cancelHeroTransition: () => void;
@@ -72,6 +74,11 @@ export const captureBookCoverHero = (
   const vw = window.innerWidth || 0;
   const vh = window.innerHeight || 0;
   for (const el of candidates) {
+    if (el.offsetParent === null) continue;
+    if (el.closest('[aria-hidden="true"]')) continue;
+    const style = window.getComputedStyle(el);
+    if (style.visibility === 'hidden' || style.display === 'none') continue;
+    if (Number.parseFloat(style.opacity || '1') <= 0.05) continue;
     const r = el.getBoundingClientRect();
     if (r.width <= 0 || r.height <= 0) continue;
     const intersects =
@@ -106,6 +113,7 @@ export const useBookTransitionStore = create<BookTransitionState>((set, get) => 
     set({
       active: {
         ...payload,
+        direction: payload.direction ?? 'open',
         phase: 'expanding',
         startedAt: Date.now(),
       },

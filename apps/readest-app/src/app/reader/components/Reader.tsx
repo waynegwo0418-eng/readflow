@@ -169,16 +169,13 @@ const Reader: React.FC<{ ids?: string }> = ({ ids }) => {
 
   useEffect(() => {
     if (!libraryLoaded || !settings.globalReadSettings) return;
-    let raf1 = 0;
-    let raf2 = 0;
-    raf1 = requestAnimationFrame(() => {
-      raf2 = requestAnimationFrame(() => {
-        useBookTransitionStore.getState().markReaderReady();
-      });
-    });
+    // FoliateViewer triggers markReaderReady once view init finishes; this
+    // fallback guarantees the overlay clears even if loading stalls or errors.
+    const fallbackTimer = setTimeout(() => {
+      useBookTransitionStore.getState().markReaderReady();
+    }, 900);
     return () => {
-      cancelAnimationFrame(raf1);
-      cancelAnimationFrame(raf2);
+      clearTimeout(fallbackTimer);
     };
   }, [libraryLoaded, settings.globalReadSettings]);
 
