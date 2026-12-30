@@ -162,7 +162,7 @@ const ShareLanding = () => {
     return (
       <main className='bg-base-200 flex min-h-dvh flex-col items-center justify-center p-4 sm:p-8'>
         <Card>
-          <BrandHeader title={_('Loading shared book…')} alt={_('Readest logo')} />
+          <BrandHeader title={_('Loading shared book…')} alt={_('ReadFlow logo')} />
           <div
             className='mt-6 flex flex-col items-center gap-3 py-4'
             role='status'

@@ -4,22 +4,20 @@
   "start_url": "/",
   "display": "standalone",
   "background_color": "#FAF7F0",
+  "theme_color": "#B64E27",
   "description": "ReadFlow personal ebook reader supporting sense-group reflow, sentence-per-paragraph mode, offline Chinese fonts, and WebDAV/WeRead integration.",
   "icons": [
     {
-      "src": "/icon.png",
+      "src": "/icon-192.png",
       "type": "image/png",
-      "sizes": "192x192"
+      "sizes": "192x192",
+      "purpose": "any maskable"
     },
     {
       "src": "/icon.png",
       "type": "image/png",
-      "sizes": "256x256"
-    },
-    {
-      "src": "/icon.png",
-      "type": "image/png",
-      "sizes": "512x512"
+      "sizes": "512x512",
+      "purpose": "any maskable"
     }
   ],
   "splash_pages": null

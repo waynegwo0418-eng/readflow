@@ -1,15 +1,21 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024" width="1024" height="1024">
   <defs>
-    <linearGradient id="rfPaperBg" x1="0" y1="0" x2="1" y2="1">
-      <stop offset="0%" stop-color="#FBF8F1"/>
-      <stop offset="55%" stop-color="#F6F0E4"/>
-      <stop offset="100%" stop-color="#ECE2D0"/>
+    <linearGradient id="rfBg" x1="0.1" y1="0" x2="0.92" y2="1">
+      <stop offset="0%" stop-color="#D97343"/>
+      <stop offset="46%" stop-color="#B64E27"/>
+      <stop offset="100%" stop-color="#762A13"/>
     </linearGradient>
-    <radialGradient id="rfGlowBg" cx="50%" cy="46%" r="50%">
-      <stop offset="0%" stop-color="#FFFFFF" stop-opacity="0.58"/>
-      <stop offset="100%" stop-color="#FFFFFF" stop-opacity="0"/>
+    <radialGradient id="rfStudioGlow" cx="28%" cy="22%" r="64%">
+      <stop offset="0%" stop-color="#F6AD7A" stop-opacity="0.34"/>
+      <stop offset="48%" stop-color="#E07D4B" stop-opacity="0.08"/>
+      <stop offset="100%" stop-color="#4A170A" stop-opacity="0"/>
+    </radialGradient>
+    <radialGradient id="rfVignette" cx="50%" cy="54%" r="68%">
+      <stop offset="56%" stop-color="#3C1206" stop-opacity="0"/>
+      <stop offset="100%" stop-color="#3A1106" stop-opacity="0.28"/>
     </radialGradient>
   </defs>
-  <rect x="0" y="0" width="1024" height="1024" fill="url(#rfPaperBg)"/>
-  <rect x="0" y="0" width="1024" height="1024" fill="url(#rfGlowBg)"/>
+  <rect width="1024" height="1024" fill="url(#rfBg)"/>
+  <rect width="1024" height="1024" fill="url(#rfStudioGlow)"/>
+  <rect width="1024" height="1024" fill="url(#rfVignette)"/>
 </svg>

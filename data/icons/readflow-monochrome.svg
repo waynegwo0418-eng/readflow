@@ -1,13 +1,11 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024" width="1024" height="1024">
-  <!-- Pure monochrome silhouette for Android 13+ Material You themed icons -->
-  <g transform="translate(512 512) scale(0.76) translate(-512 -514)">
-    <path
-      fill="#FFFFFF"
-      fill-rule="evenodd"
-      d="M180 318 C180 282 206 258 242 260 L452 272 C484 274 504 290 512 310 C520 290 540 274 572 272 L670 266 L670 554 L711 514 L752 550 L752 262 L782 260 C818 258 844 282 844 318 L844 714 C844 748 818 772 782 768 L566 746 C538 743 522 754 512 770 C502 754 486 743 458 746 L242 768 C206 772 180 748 180 714 Z
-         M240 326 L240 676 L464 660 C482 658 494 664 500 674 L500 338 C494 326 482 318 462 316 Z
-         M524 338 L524 674 C530 664 542 658 560 660 L784 676 L784 326 L752 328 L752 550 L711 514 L670 554 L670 332 L562 316 C542 318 530 326 524 338 Z"
-    />
-    <path d="M684 266 L738 263 L738 522 L711 495 L684 525 Z" fill="#FFFFFF"/>
+  <!-- Clean non-overlapping single-color silhouette for Android 13+ themed icon & TTS notification -->
+  <g transform="translate(512 520) scale(0.72) translate(-512 -500)" fill="#FFFFFF">
+    <!-- Lifted turning leaf -->
+    <path d="M498 340 C482 282 432 228 358 218 C326 214 300 236 300 268 L300 584 C300 616 324 640 356 638 C418 634 468 660 498 714 Z"/>
+    <!-- Left wing outer edge -->
+    <path d="M206 322 C206 288 232 264 266 268 L266 592 C266 644 304 678 354 678 L412 676 C444 676 472 690 492 716 L492 740 C474 714 446 698 410 700 L262 712 C230 714 206 692 206 660 Z"/>
+    <!-- Right open page with carved bookmark notch -->
+    <path d="M818 320 C818 286 790 260 754 264 L736 266 L736 498 C736 510 722 516 712 508 L676 476 L640 508 C630 516 616 510 616 498 L616 280 L608 280 C566 286 538 308 526 346 L526 732 C542 704 574 686 618 690 L762 706 C794 710 818 686 818 654 Z"/>
   </g>
 </svg>
