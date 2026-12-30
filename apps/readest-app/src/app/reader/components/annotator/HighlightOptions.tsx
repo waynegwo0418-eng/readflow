@@ -1,7 +1,6 @@
 import clsx from 'clsx';
 import React, { useEffect, useLayoutEffect, useRef, useState } from 'react';
-import { FaCheck } from 'react-icons/fa';
-import { MdLibraryAddCheck } from 'react-icons/md';
+import { Check, Checks } from '@/components/icons';
 import { DEFAULT_HIGHLIGHT_COLORS, HighlightColor, HighlightStyle } from '@/types/book';
 import { useEnv } from '@/context/EnvContext';
 import { useThemeStore } from '@/store/themeStore';
@@ -34,7 +33,7 @@ interface HighlightOptionsProps {
   onDismiss?: () => void;
 }
 
-const OPTIONS_HEIGHT_PIX = 28;
+const OPTIONS_HEIGHT_PIX = 34;
 const OPTIONS_PADDING_PIX = 16;
 const LABEL_PREVIEW_MS = 2200;
 
@@ -79,8 +78,8 @@ const HighlightOptions: React.FC<HighlightOptionsProps> = ({
   const size6 = useResponsiveSize(6);
   const size8 = useResponsiveSize(8);
   const size10 = useResponsiveSize(10);
-  const size16 = useResponsiveSize(16);
-  const size30 = useResponsiveSize(30);
+  const size16 = useResponsiveSize(22);
+  const size30 = useResponsiveSize(34);
   // Keep four colors visible for compact toolbars and five for larger toolbars.
   const minColors = compact ? 4 : 5;
   const colorStripMinLength = minColors * size16 + (minColors - 1) * size6 + 2 * size8 + 2;
@@ -335,7 +334,7 @@ const HighlightOptions: React.FC<HighlightOptionsProps> = ({
           )}
           style={{ width: size30, height: size30 }}
         >
-          <MdLibraryAddCheck size={size16} />
+          <Checks size={size16} />
         </button>
       )}
 
@@ -349,6 +348,7 @@ const HighlightOptions: React.FC<HighlightOptionsProps> = ({
       )}
       <div
         ref={colorStripRef}
+        data-lenis-prevent
         {...stripPointerHandlers}
         className={clsx(
           'not-eink:border-base-content/20 eink-bordered not-eink:shadow-xs flex items-center rounded-3xl border',
@@ -399,8 +399,9 @@ const HighlightOptions: React.FC<HighlightOptionsProps> = ({
                   className='flex items-center justify-center rounded-full p-0'
                 >
                   {selectedColor === color && (
-                    <FaCheck
-                      size={size10}
+                    <Check
+                      size={size10 + 2}
+                      weight='bold'
                       // Use dark ink over light pastel highlight swatches so the
                       // check remains legible in dark themes; on B&W e-ink the
                       // disc is base-content so flip to einkBgColor.

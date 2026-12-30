@@ -64,7 +64,7 @@ const QuickActionMenu: React.FC<QuickActionMenuProps> = ({
           label={_('Instant {{action}}', { action: _(button.label) })}
           tooltip={_(button.tooltip)}
           buttonClass={selectedAction === button.type ? 'bg-base-300/85' : ''}
-          Icon={button.Icon}
+          Icon={<button.Icon size={16} />}
           onClick={() => handleActionClick(button.type)}
         />
       ))}

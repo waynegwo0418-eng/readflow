@@ -8,15 +8,14 @@ import { THEME_PRE_HYDRATION_SCRIPT } from '@/styles/themePreHydration';
 
 import '../styles/globals.css';
 
-const url = 'https://web.readest.com/';
-// What search results show for web.readest.com, so it names what people search
-// for. The installed apps set their own window titles, and the reader replaces
-// this with the book's title.
+const url = 'https://github.com/waynegwo0418-eng/readflow';
+// Metadata for web builds and social previews. Installed apps set their own
+// window titles, and the reader replaces this with the book's title.
 const title = 'ReadFlow — Personal Ebook Reader';
 const description =
   'Read EPUB, PDF, MOBI, TXT and more with scientific bilingual sense-group reflow, ' +
   'sentence-per-paragraph mode, OLED black theme, and real paper textures.';
-const previewImage = 'https://cdn.readest.com/images/open_graph_preview_read_now.png';
+const previewImage = '/icon.png';
 
 export const metadata: Metadata = {
   metadataBase: new URL(url),

@@ -1,5 +1,5 @@
 import React from 'react';
-import { MdChevronRight } from 'react-icons/md';
+import { CaretRight } from '@/components/icons';
 import { BoxedList, SettingsRow, SettingsSelect } from '@/components/settings/primitives';
 import SectionTitle from '@/components/settings/primitives/SectionTitle';
 import { useTranslation } from '@/hooks/useTranslation';
@@ -52,13 +52,13 @@ const Sparkline: React.FC<{ paces: (number | null)[] }> = ({ paces }) => {
           strokeWidth={1.5}
           strokeLinejoin='round'
           vectorEffect='non-scaling-stroke'
-          className='stroke-base-content/80'
+          className='stroke-primary eink:stroke-base-content'
         />
       </svg>
       {points.map(({ i, x, y }) => (
         <span
           key={i}
-          className='bg-base-content absolute size-1 -translate-x-1/2 -translate-y-1/2 rounded-full'
+          className='bg-primary eink:bg-base-content absolute size-1 -translate-x-1/2 -translate-y-1/2 rounded-full'
           style={{ left: `${x}%`, top: `${y}%` }}
         />
       ))}
@@ -97,7 +97,7 @@ export const ReadingSpeedSection: React.FC<ReadingSpeedSectionProps> = ({
           onClick={() => onOpen(languages[0]!.key)}
         >
           {_('Details')}
-          <MdChevronRight aria-hidden='true' className='h-4 w-4 rtl:-scale-x-100' />
+          <CaretRight aria-hidden='true' size={16} className='rtl:-scale-x-100' />
         </button>
       </div>
       <BoxedList>

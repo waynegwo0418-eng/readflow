@@ -1,6 +1,6 @@
 import clsx from 'clsx';
 import React, { useRef, useState } from 'react';
-import { MdChevronLeft, MdChevronRight } from 'react-icons/md';
+import { CaretLeft, CaretRight } from '@/components/icons';
 import { useTranslation } from '@/hooks/useTranslation';
 import { toDateKey } from '@/services/statistics/readingStats';
 import { formatDuration } from '@/utils/duration';
@@ -10,11 +10,11 @@ import { getLocale } from '@/utils/misc';
 // column count so their cells line up.
 const WEEKS = 28;
 const LEVEL_CLASSES = [
-  'bg-base-200',
-  'bg-base-content/20',
-  'bg-base-content/40',
-  'bg-base-content/65',
-  'bg-base-content',
+  'bg-base-200 eink:border eink:border-base-content/20',
+  'bg-primary/20 eink:bg-base-content/25',
+  'bg-primary/45 eink:bg-base-content/45',
+  'bg-primary/70 eink:bg-base-content/70',
+  'bg-primary eink:bg-base-content',
 ];
 
 interface ReadingHeatmapProps {
@@ -112,7 +112,7 @@ const ReadingHeatmap: React.FC<ReadingHeatmapProps> = ({ daily }) => {
             onClick={() => changeYear(-1)}
             className='btn btn-ghost btn-circle h-8 min-h-8 w-8 p-0 disabled:bg-transparent'
           >
-            <MdChevronLeft className='h-5 w-5 rtl:-scale-x-100' />
+            <CaretLeft size={18} className='rtl:-scale-x-100' />
           </button>
           <button
             type='button'
@@ -121,7 +121,7 @@ const ReadingHeatmap: React.FC<ReadingHeatmapProps> = ({ daily }) => {
             onClick={() => changeYear(1)}
             className='btn btn-ghost btn-circle h-8 min-h-8 w-8 p-0 disabled:bg-transparent'
           >
-            <MdChevronRight className='h-5 w-5 rtl:-scale-x-100' />
+            <CaretRight size={18} className='rtl:-scale-x-100' />
           </button>
         </div>
       </div>
@@ -142,44 +142,46 @@ const ReadingHeatmap: React.FC<ReadingHeatmapProps> = ({ daily }) => {
           const days = getHalfYear(year, startMonth);
           const columns = { gridTemplateColumns: `repeat(${WEEKS}, minmax(0, 1fr))` };
           return (
-            <div key={startMonth} className='flex flex-col gap-1'>
-              <div className='text-base-content/70 grid text-[0.75em]' style={columns}>
-                {days.map((day, index) =>
-                  day?.getDate() === 1 ? (
-                    <span
-                      key={day.getMonth()}
-                      className='col-span-4 whitespace-nowrap'
-                      style={{ gridColumnStart: Math.floor(index / 7) + 1 }}
-                    >
-                      {day.toLocaleDateString(locale, { month: 'short' })}
-                    </span>
-                  ) : null,
-                )}
-              </div>
-              <div
-                aria-hidden='true'
-                className='grid grid-flow-col grid-rows-7 gap-[3px]'
-                style={columns}
-              >
-                {days.map((day, index) => {
-                  if (!day) return <span key={`pad-${index}`} />;
-                  const key = toDateKey(day);
-                  return (
-                    <span
-                      key={key}
-                      data-date={key}
-                      title={`${formatDay(key)} · ${time(daily.get(key) ?? 0)}`}
-                      className={clsx(
-                        'aspect-square cursor-pointer rounded-[2px] outline-offset-1',
-                        LEVEL_CLASSES[getLevel(daily.get(key) ?? 0)],
-                        key > todayKey && 'opacity-40',
-                        selected === key
-                          ? 'outline-base-content outline outline-1'
-                          : 'hover:outline-base-content/40 hover:outline hover:outline-1',
-                      )}
-                    />
-                  );
-                })}
+            <div key={startMonth} data-lenis-prevent className='no-scrollbar overflow-x-auto'>
+              <div className='flex min-w-[320px] flex-col gap-1'>
+                <div className='text-base-content/70 grid text-[0.75em]' style={columns}>
+                  {days.map((day, index) =>
+                    day?.getDate() === 1 ? (
+                      <span
+                        key={day.getMonth()}
+                        className='col-span-4 whitespace-nowrap'
+                        style={{ gridColumnStart: Math.floor(index / 7) + 1 }}
+                      >
+                        {day.toLocaleDateString(locale, { month: 'short' })}
+                      </span>
+                    ) : null,
+                  )}
+                </div>
+                <div
+                  aria-hidden='true'
+                  className='grid grid-flow-col grid-rows-7 gap-[3px]'
+                  style={columns}
+                >
+                  {days.map((day, index) => {
+                    if (!day) return <span key={`pad-${index}`} />;
+                    const key = toDateKey(day);
+                    return (
+                      <span
+                        key={key}
+                        data-date={key}
+                        title={`${formatDay(key)} · ${time(daily.get(key) ?? 0)}`}
+                        className={clsx(
+                          'aspect-square min-h-[10px] min-w-[10px] cursor-pointer rounded-[3px] outline-offset-1',
+                          LEVEL_CLASSES[getLevel(daily.get(key) ?? 0)],
+                          key > todayKey && 'opacity-40',
+                          selected === key
+                            ? 'outline-primary outline-2'
+                            : 'hover:outline-primary/50 hover:outline-1',
+                        )}
+                      />
+                    );
+                  })}
+                </div>
               </div>
             </div>
           );

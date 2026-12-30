@@ -21,10 +21,10 @@ const TextButton: React.FC<TextButtonProps> = ({
   type = 'button',
 }) => {
   const variantClasses = {
-    primary: 'text-blue-500 hover:text-blue-600',
-    secondary: 'text-gray-500 hover:text-gray-600',
-    danger: 'text-red-500 hover:text-red-600',
-    success: 'text-green-500 hover:text-green-600',
+    primary: 'text-primary hover:opacity-80',
+    secondary: 'text-base-content/60 hover:text-base-content/80',
+    danger: 'text-error hover:opacity-80',
+    success: 'text-success hover:opacity-80',
   };
 
   const sizeClasses = {

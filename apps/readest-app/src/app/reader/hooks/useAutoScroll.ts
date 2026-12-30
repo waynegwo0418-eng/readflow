@@ -32,6 +32,8 @@ export interface AutoScrollState {
   sleepTimerMinutes: number | null;
   /** Epoch ms timestamp when sleep timer expires, or null when off. */
   sleepDeadline: number | null;
+  /** Remaining sleep timer seconds frozen while paused, or null when off. */
+  remainingSleepSeconds: number | null;
   /** The session wipes pages in (paginated mode) instead of scrolling. */
   wipe: boolean;
   /** The line a page wipe draws. */
@@ -87,6 +89,7 @@ export const useAutoScroll = (
   const [speedFeedbackVersion, setSpeedFeedbackVersion] = useState(0);
   const [sleepTimerMinutes, setSleepTimerMinutes] = useState<number | null>(null);
   const [sleepDeadline, setSleepDeadline] = useState<number | null>(null);
+  const [remainingSleepSeconds, setRemainingSleepSeconds] = useState<number | null>(null);
   const sleepDeadlineRef = useRef<number | null>(null);
   const [wipe, setWipe] = useState(false);
   // The session's mode, for the scroller callbacks created once below.
@@ -138,6 +141,7 @@ export const useAutoScroll = (
     sleepDeadlineRef.current = null;
     setSleepTimerMinutes(null);
     setSleepDeadline(null);
+    setRemainingSleepSeconds(null);
     setAutoScrollEnabled(bookKey, false);
     if (!closingRef.current) {
       saveViewSettings(envConfig, bookKey, 'autoScrollRunning', false, true, false);
@@ -444,6 +448,23 @@ export const useAutoScroll = (
   const stopSessionRef = useRef(stopSession);
   stopSessionRef.current = stopSession;
 
+  const pauseSleepTimer = () => {
+    if (sleepDeadlineRef.current !== null) {
+      const rem = Math.max(1, Math.ceil((sleepDeadlineRef.current - Date.now()) / 1000));
+      sleepDeadlineRef.current = null;
+      setSleepDeadline(null);
+      setRemainingSleepSeconds(rem);
+    }
+  };
+  const resumeSleepTimer = () => {
+    if (remainingSleepSeconds !== null && remainingSleepSeconds > 0) {
+      const deadline = Date.now() + remainingSleepSeconds * 1000;
+      sleepDeadlineRef.current = deadline;
+      setRemainingSleepSeconds(null);
+      setSleepDeadline(deadline);
+    }
+  };
+
   const togglePause = () => {
     if (!sessionActiveRef.current) return;
     if (gpuEngineActiveRef.current) {
@@ -458,10 +479,12 @@ export const useAutoScroll = (
         }
         sessionPausedRef.current = false;
         setPaused(false);
+        resumeSleepTimer();
       } else {
         renderer?.pauseAutoScrollEngine?.();
         sessionPausedRef.current = true;
         setPaused(true);
+        pauseSleepTimer();
       }
       return;
     }
@@ -479,6 +502,7 @@ export const useAutoScroll = (
         viewRef.current.renderer.autoScrolling = true;
       }
       scroller.resume();
+      resumeSleepTimer();
     } else {
       exactPosRef.current = null;
       lastWholePosRef.current = null;
@@ -489,6 +513,7 @@ export const useAutoScroll = (
         viewRef.current.renderer.autoScrolling = false;
       }
       scroller.pause();
+      pauseSleepTimer();
       void wiperRef.current?.suspend();
     }
     sessionPausedRef.current = scroller.paused;
@@ -524,12 +549,21 @@ export const useAutoScroll = (
       sleepDeadlineRef.current = null;
       setSleepTimerMinutes(null);
       setSleepDeadline(null);
+      setRemainingSleepSeconds(null);
       return;
     }
-    const deadline = Date.now() + Math.round(minutes * 60) * 1000;
-    sleepDeadlineRef.current = deadline;
+    const secs = Math.round(minutes * 60);
     setSleepTimerMinutes(minutes);
-    setSleepDeadline(deadline);
+    if (sessionPausedRef.current) {
+      sleepDeadlineRef.current = null;
+      setSleepDeadline(null);
+      setRemainingSleepSeconds(secs);
+    } else {
+      const deadline = Date.now() + secs * 1000;
+      sleepDeadlineRef.current = deadline;
+      setRemainingSleepSeconds(null);
+      setSleepDeadline(deadline);
+    }
   }, []);
 
   const cycleSleepTimer = useCallback(() => {
@@ -876,6 +910,7 @@ export const useAutoScroll = (
     speedFeedbackVersion,
     sleepTimerMinutes,
     sleepDeadline,
+    remainingSleepSeconds,
     wipe,
     wipeLineRef,
     wipeCopyRef,

@@ -1,4 +1,5 @@
-import React, { useEffect, useState } from 'react';
+import clsx from 'clsx';
+import React, { useEffect, useRef, useState } from 'react';
 
 interface SliderProps {
   label: string;
@@ -44,6 +45,8 @@ const Slider: React.FC<SliderProps> = ({
   positionToValue,
 }) => {
   const [value, setValue] = useState(initialValue);
+  const isDraggingRef = useRef(false);
+  const [isDragging, setIsDragging] = useState(false);
 
   // Default linear mapping functions
   const defaultValueToPosition = (val: number, minVal: number, maxVal: number) => {
@@ -81,7 +84,10 @@ const Slider: React.FC<SliderProps> = ({
   };
 
   useEffect(() => {
-    setValue(initialValue);
+    // Do not let async progress/store updates snap the thumb backwards mid-drag.
+    if (!isDraggingRef.current) {
+      setValue(initialValue);
+    }
   }, [initialValue]);
 
   const percentage = Math.max(0, Math.min(100, valueToPos(value, min, max)));
@@ -117,7 +123,7 @@ const Slider: React.FC<SliderProps> = ({
         <div className='bg-base-300/40 absolute h-full w-full rounded-full'></div>
         {/* Filled portion */}
         <div
-          className='slider-fill bg-base-300 absolute h-full rounded-full'
+          className='slider-fill bg-primary/30 absolute h-full rounded-full transition-[background-color] duration-150'
           style={{
             width: fillWidth,
             insetInlineStart: 0,
@@ -130,7 +136,10 @@ const Slider: React.FC<SliderProps> = ({
         </div>
         {/* Thumb bubble */}
         <div
-          className='slider-thumb pointer-events-none absolute top-0 z-10'
+          className={clsx(
+            'slider-thumb pointer-events-none absolute top-0 z-10 transition-transform duration-150',
+            isDragging && 'scale-110',
+          )}
           style={{
             insetInlineStart: thumbPosition,
             // The bubble is exactly `heightPx` wide, so a negative start margin
@@ -155,6 +164,30 @@ const Slider: React.FC<SliderProps> = ({
           step='any'
           value={percentage}
           className='slider-input absolute inset-0 h-full min-h-12 w-full cursor-pointer opacity-0'
+          onPointerDown={() => {
+            isDraggingRef.current = true;
+            setIsDragging(true);
+          }}
+          onPointerUp={() => {
+            isDraggingRef.current = false;
+            setIsDragging(false);
+          }}
+          onPointerCancel={() => {
+            isDraggingRef.current = false;
+            setIsDragging(false);
+          }}
+          onTouchStart={() => {
+            isDraggingRef.current = true;
+            setIsDragging(true);
+          }}
+          onTouchEnd={() => {
+            isDraggingRef.current = false;
+            setIsDragging(false);
+          }}
+          onBlur={() => {
+            isDraggingRef.current = false;
+            setIsDragging(false);
+          }}
           onChange={handleChange}
           aria-label={label}
           aria-valuemin={min}

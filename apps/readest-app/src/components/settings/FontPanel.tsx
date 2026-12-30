@@ -213,18 +213,20 @@ const FontPanel: React.FC<SettingsPanelPanelProp> = ({ bookKey, onRegisterReset 
         setDownloadingCloudFont(font);
         eventDispatcher.dispatch('toast', {
           type: 'info',
-          message: `正在下载字体「${_(font)}」到本地离线缓存…`,
+          message: _('Downloading font "{{font}}" for offline use…', { font: _(font) }),
         });
         try {
           const catalog = await fetchMoonFontCatalog();
           const item = findMoonFontForAlias(font, catalog);
           if (!item) {
-            throw new Error(`未在字体商店找到「${_(font)}」`);
+            throw new Error(
+              _('Font "{{font}}" was not found in the font store', { font: _(font) }),
+            );
           }
           const file = await downloadMoonFontFile(item);
           const fontInfo = await appService?.importFont(file);
           if (!fontInfo) {
-            throw new Error('本地导入字体失败');
+            throw new Error(_('Failed to import font locally'));
           }
           const customFont = addFont(fontInfo.path, {
             name: fontInfo.name,
@@ -247,7 +249,7 @@ const FontPanel: React.FC<SettingsPanelPanelProp> = ({ bookKey, onRegisterReset 
           }
           eventDispatcher.dispatch('toast', {
             type: 'info',
-            message: `字体「${_(font)}」已离线缓存并生效`,
+            message: _('Font "{{font}}" cached offline and applied', { font: _(font) }),
           });
         } catch (err) {
           eventDispatcher.dispatch('toast', {
@@ -329,51 +331,67 @@ const FontPanel: React.FC<SettingsPanelPanelProp> = ({ bookKey, onRegisterReset 
   }, [appService]);
 
   useEffect(() => {
+    if (defaultFont === viewSettings.defaultFont) return;
     saveViewSettings(envConfig, bookKey, 'defaultFont', defaultFont);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [defaultFont]);
 
   useEffect(() => {
+    if (defaultCJKFont === viewSettings.defaultCJKFont) return;
     saveViewSettings(envConfig, bookKey, 'defaultCJKFont', defaultCJKFont);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [defaultCJKFont]);
 
   useEffect(() => {
+    if (defaultFontSize === viewSettings.defaultFontSize) return;
     saveViewSettings(envConfig, bookKey, 'defaultFontSize', defaultFontSize);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [defaultFontSize]);
 
   useEffect(() => {
+    if (minFontSize === viewSettings.minimumFontSize) return;
     saveViewSettings(envConfig, bookKey, 'minimumFontSize', minFontSize);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [minFontSize]);
 
   useEffect(() => {
+    if (fontWeight === viewSettings.fontWeight) return;
     saveViewSettings(envConfig, bookKey, 'fontWeight', fontWeight);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [fontWeight]);
 
   useEffect(() => {
+    if (serifFont === viewSettings.serifFont) return;
     saveViewSettings(envConfig, bookKey, 'serifFont', serifFont);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [serifFont]);
 
   useEffect(() => {
+    if (sansSerifFont === viewSettings.sansSerifFont) return;
     saveViewSettings(envConfig, bookKey, 'sansSerifFont', sansSerifFont);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [sansSerifFont]);
 
   useEffect(() => {
+    if (monospaceFont === viewSettings.monospaceFont) return;
     saveViewSettings(envConfig, bookKey, 'monospaceFont', monospaceFont);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [monospaceFont]);
 
   useEffect(() => {
+    const prev = viewSettings.ignorePublisherFonts ?? [];
+    if (
+      ignorePublisherFonts.length === prev.length &&
+      ignorePublisherFonts.every((f, i) => f === prev[i])
+    ) {
+      return;
+    }
     saveViewSettings(envConfig, bookKey, 'ignorePublisherFonts', ignorePublisherFonts);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [ignorePublisherFonts]);
 
   useEffect(() => {
+    if (overrideFont === viewSettings.overrideFont) return;
     saveViewSettings(envConfig, bookKey, 'overrideFont', overrideFont);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [overrideFont]);

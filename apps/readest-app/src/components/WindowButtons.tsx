@@ -254,7 +254,7 @@ const WindowButtons: React.FC<WindowButtonsProps> = ({
       ref={parentRef}
       className={clsx(
         'window-buttons flex h-8 items-center justify-end space-x-2',
-        showClose || showMaximize || showMinimize ? 'visible' : 'hidden',
+        !(showClose || showMaximize || showMinimize) && 'hidden',
         className,
       )}
     >

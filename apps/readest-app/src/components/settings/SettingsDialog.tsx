@@ -5,14 +5,22 @@ import { useSettingsStore } from '@/store/settingsStore';
 import { useResponsiveSize } from '@/hooks/useResponsiveSize';
 import { useTranslation } from '@/hooks/useTranslation';
 import { useCommandPalette } from '@/components/command-palette';
-import { RiFontSize, RiShareLine } from 'react-icons/ri';
-import { RiDashboardLine, RiTranslate2 } from 'react-icons/ri';
-import { VscSymbolColor } from 'react-icons/vsc';
-import { PiDotsThreeVerticalBold, PiRobot, PiSpeakerHigh } from 'react-icons/pi';
-import { LiaHandPointerSolid } from 'react-icons/lia';
-import { IoAccessibilityOutline } from 'react-icons/io5';
-import { MdArrowBackIosNew, MdChevronRight, MdClose } from 'react-icons/md';
-import { FiSearch } from 'react-icons/fi';
+import {
+  CaretLeft,
+  CaretRight,
+  DotsThreeVertical,
+  HandTap,
+  MagnifyingGlass,
+  Palette,
+  Robot,
+  ShareNetwork,
+  Sliders,
+  SpeakerHigh,
+  TextAa,
+  Translate,
+  Wheelchair,
+  X,
+} from '@/components/icons';
 import { getDirFromUILanguage } from '@/utils/rtl';
 import { getCommandPaletteShortcut } from '@/services/environment';
 import FontPanel from './FontPanel';
@@ -92,49 +100,49 @@ const SettingsDialog: React.FC<{ bookKey: string }> = ({ bookKey }) => {
   const tabConfig = [
     {
       tab: 'Font',
-      icon: RiFontSize,
+      icon: TextAa,
       label: _('Font'),
     },
     {
       tab: 'Layout',
-      icon: RiDashboardLine,
+      icon: Sliders,
       label: _('Layout'),
     },
     {
       tab: 'Theme',
-      icon: VscSymbolColor,
+      icon: Palette,
       label: _('Theme'),
     },
     {
       tab: 'Control',
-      icon: LiaHandPointerSolid,
+      icon: HandTap,
       label: _('Behavior'),
     },
     {
       tab: 'Language',
-      icon: RiTranslate2,
+      icon: Translate,
       label: _('Language'),
     },
     {
       tab: 'Integrations',
-      icon: RiShareLine,
+      icon: ShareNetwork,
       label: _('Integrations'),
     },
     {
       tab: 'AI',
-      icon: PiRobot,
+      icon: Robot,
       label: _('AI Assistant'),
       disabled: process.env.NODE_ENV === 'production',
     },
     {
       tab: 'TTS',
-      icon: PiSpeakerHigh,
+      icon: SpeakerHigh,
       label: _('TTS'),
       disabled: !settings?.showTTSButton,
     },
     {
       tab: 'Custom',
-      icon: IoAccessibilityOutline,
+      icon: Wheelchair,
       label: _('Custom'),
     },
   ] as TabConfig[];
@@ -462,13 +470,13 @@ const SettingsDialog: React.FC<{ bookKey: string }> = ({ bookKey }) => {
         title={`${_('Search Settings')} (${getCommandPaletteShortcut()})`}
         className='btn btn-ghost flex h-8 min-h-8 w-8 items-center justify-center p-0'
       >
-        <FiSearch />
+        <MagnifyingGlass size={16} />
       </button>
       <Dropdown
         label={_('Settings Menu')}
         className='dropdown-bottom dropdown-end'
         buttonClassName='btn btn-ghost h-8 min-h-8 w-8 p-0 flex items-center justify-center'
-        toggleButton={<PiDotsThreeVerticalBold />}
+        toggleButton={<DotsThreeVertical size={18} weight='bold' />}
       >
         <DialogMenu
           bookKey={bookKey}
@@ -483,10 +491,10 @@ const SettingsDialog: React.FC<{ bookKey: string }> = ({ bookKey }) => {
         onClick={handleClose}
         aria-label={_('Close')}
         className={
-          'bg-base-300/65 eink:bg-transparent btn btn-ghost btn-circle hidden h-6 min-h-6 w-6 p-0 sm:flex'
+          'bg-base-300/65 eink:bg-transparent btn btn-ghost btn-circle hidden h-7 min-h-7 w-7 p-0 sm:flex'
         }
       >
-        <MdClose size={closeIconSize} />
+        <X size={closeIconSize} />
       </button>
     </div>
   );
@@ -524,7 +532,7 @@ const SettingsDialog: React.FC<{ bookKey: string }> = ({ bookKey }) => {
                 'btn btn-ghost btn-circle absolute start-3 flex h-8 min-h-8 w-8 hover:bg-transparent focus:outline-hidden'
               }
             >
-              <MdArrowBackIosNew className='rtl:-scale-x-100' />
+              <CaretLeft size={18} className='rtl:-scale-x-100' />
             </button>
             <div className='tab-title flex text-base font-semibold'>
               {currentPanel?.label || ''}
@@ -576,7 +584,7 @@ const SettingsDialog: React.FC<{ bookKey: string }> = ({ bookKey }) => {
                 tabIndex={-1}
                 className='btn btn-ghost btn-circle flex h-8 min-h-8 w-8 shrink-0 items-center justify-center p-0'
               >
-                <MdChevronRight className='rtl:-scale-x-100' />
+                <CaretRight size={18} className='rtl:-scale-x-100' />
               </button>
             )}
             <div className='hidden sm:flex'>{windowControls}</div>

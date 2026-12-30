@@ -111,10 +111,12 @@ export const themeVariables = (palette: Palette, scheme: ColorScheme): Record<st
   '--surface-canvas': palette['base-100'],
   '--surface-elevated':
     scheme === 'dark'
-      ? tinycolor(palette['base-100']).lighten(4).toHexString()
+      ? palette['base-100'].toLowerCase() === '#000000'
+        ? '#161618'
+        : tinycolor(palette['base-100']).lighten(8).toHexString()
       : tinycolor(palette['base-100']).lighten(2).toHexString(),
   '--surface-subtle': palette['base-200'],
-  '--border-subtle': scheme === 'dark' ? 'rgba(255, 255, 255, 0.08)' : 'rgba(31, 27, 24, 0.08)',
+  '--border-subtle': scheme === 'dark' ? 'rgba(255, 255, 255, 0.12)' : 'rgba(31, 27, 24, 0.08)',
   '--shadow-card':
     scheme === 'dark'
       ? '0 1px 2px rgba(0, 0, 0, 0.45), 0 8px 24px rgba(0, 0, 0, 0.28)'

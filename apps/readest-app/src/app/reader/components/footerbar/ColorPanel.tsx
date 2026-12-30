@@ -143,9 +143,39 @@ export const ColorPanel: React.FC<ColorPanelProps> = ({
       <div className='w-full'>
         <div className='flex items-center justify-between p-2'>
           <span className='text-sm font-medium'>{_('Color')}</span>
+          <button
+            type='button'
+            onClick={() => cycleThemeMode()}
+            aria-label={_('Theme Mode')}
+            data-testid='color-panel-theme-mode-toggle'
+            className={clsx(
+              'eink-bordered border-base-content/15 bg-base-100/90 text-base-content hover:bg-base-300/60',
+              'flex min-h-8 items-center gap-1.5 rounded-full border px-3 py-1 text-xs font-medium transition-all active:scale-95',
+            )}
+          >
+            {themeMode === 'light' ? (
+              <PiSun size={15} />
+            ) : themeMode === 'dark' ? (
+              <PiMoon size={15} />
+            ) : themeMode === 'ambient' ? (
+              <MdOutlineSensors size={15} />
+            ) : (
+              <TbSunMoon size={15} />
+            )}
+            <span>
+              {themeMode === 'light'
+                ? _('Light')
+                : themeMode === 'dark'
+                  ? _('Dark')
+                  : themeMode === 'ambient'
+                    ? _('Ambient')
+                    : _('Auto')}
+            </span>
+          </button>
         </div>
         <div
           className='flex gap-3 overflow-x-auto p-2'
+          data-lenis-prevent
           style={{ scrollbarWidth: 'none', msOverflowStyle: 'none' }}
         >
           {allThemes.map(({ name, label, colors }) => (

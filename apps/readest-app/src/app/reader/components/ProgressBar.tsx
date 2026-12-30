@@ -322,15 +322,14 @@ const ProgressBar: React.FC<ProgressBarProps> = ({
     bandReserved,
   });
   // The segment is the tap target for #5293 wherever the info floats over the
-  // text -- that has to hold even when the reader turns the backdrop off, or
-  // "Background: none" would silently take tap-to-toggle away with it.
+  // text -- keep a subtle hit target active even when dismissed so tapping the
+  // bottom edge always restores the footer (no permanent pointer-events-none lock).
   const pillTappable = !!viewSettings.scrolled && !isVertical && !bandReserved;
   const pillClass =
     (pillTappable || chip) &&
     clsx(
       'progress-pill rounded-md px-1.5',
-      pillTappable && !dismissed && 'pointer-events-auto cursor-pointer',
-      pillTappable && dismissed && 'pointer-events-none',
+      pillTappable && 'pointer-events-auto cursor-pointer',
       chip && 'eink-bordered',
       chip?.kind === 'theme' && 'bg-base-100/85',
     );
@@ -438,8 +437,8 @@ const ProgressBar: React.FC<ProgressBarProps> = ({
         onClick={hasFooterContent ? () => setDismissed((prev) => !prev) : undefined}
         className={clsx(
           'progress-strip flex items-center',
-          stripTappable && !dismissed && 'pointer-events-auto cursor-pointer',
-          dismissed && 'pointer-events-none opacity-0',
+          stripTappable && 'pointer-events-auto cursor-pointer',
+          dismissed && 'opacity-0',
           // Hide immediately so a page turn during the old 300 ms fade cannot
           // repaint a partly visible footer. Showing may still fade in.
           !isEink && !dismissed && 'transition-opacity duration-300',

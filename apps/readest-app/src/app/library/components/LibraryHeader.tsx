@@ -4,6 +4,7 @@ import {
   CaretDown,
   ClockCounterClockwise,
   DotsThreeCircle,
+  FileMagnifyingGlass,
   List,
   ListChecks,
   MagnifyingGlass,
@@ -204,9 +205,9 @@ const LibraryHeader: React.FC<LibraryHeaderProps> = ({
                 onClick={() => onSearchTargetChange(searchTarget === 'text' ? 'books' : 'text')}
               >
                 {searchTarget === 'text' ? (
-                  <MagnifyingGlass size={18} weight='duotone' />
+                  <FileMagnifyingGlass size={17} weight='duotone' className='text-primary' />
                 ) : (
-                  <MagnifyingGlass size={15} />
+                  <MagnifyingGlass size={16} />
                 )}
               </button>
             </div>
@@ -247,18 +248,27 @@ const LibraryHeader: React.FC<LibraryHeaderProps> = ({
               onChange={handleSearchChange}
               spellCheck='false'
               className={clsx(
-                'window-drag-input search-input input h-9 w-full rounded-full ps-10 sm:h-7',
-                searchTarget === 'text'
-                  ? 'pe-20'
-                  : searchQuery
-                    ? 'pe-40 max-[361px]:pe-28'
-                    : 'pe-32',
-                'bg-base-300/45 border-0',
-                'font-sans text-sm font-light',
-                'placeholder:text-base-content/50 truncate',
+                'window-drag-input search-input input h-10 w-full rounded-full ps-10 sm:h-9',
+                searchTarget === 'text' ? 'pe-16' : searchQuery ? 'pe-9' : 'pe-4',
+                'bg-base-300/45 border border-transparent focus:border-primary/30',
+                'font-sans text-sm font-normal',
+                'placeholder:text-base-content/50 truncate transition-colors',
                 'focus:outline-hidden focus:ring-0',
               )}
             />
+            {searchQuery && (
+              <button
+                type='button'
+                onClick={() => onSearchQueryChange('')}
+                className={clsx(
+                  'text-base-content/45 hover:text-base-content/75 absolute flex h-7 w-7 items-center justify-center rounded-full transition-colors',
+                  searchTarget === 'text' ? 'end-10' : 'end-1.5',
+                )}
+                aria-label={_('Clear Search')}
+              >
+                <XCircle size={16} weight='fill' />
+              </button>
+            )}
             {searchTarget === 'text' && (
               <div
                 className={clsx(
@@ -286,64 +296,39 @@ const LibraryHeader: React.FC<LibraryHeaderProps> = ({
               </div>
             )}
           </div>
-          <div
-            className={clsx(
-              'text-base-content/50 absolute flex items-center gap-1',
-              searchTarget === 'text' ? 'end-14' : 'end-7',
-            )}
-          >
-            {searchQuery && (
-              <button
-                type='button'
-                onClick={() => onSearchQueryChange('')}
-                className='text-base-content/40 hover:text-base-content/60 pe-1'
-                aria-label={_('Clear Search')}
+          {searchTarget !== 'text' && (
+            <div className='ms-1.5 flex shrink-0 items-center gap-1'>
+              <Dropdown
+                label={_('Import Books')}
+                className='exclude-title-bar-mousedown dropdown-bottom dropdown-end cursor-pointer'
+                menuClassName='no-triangle mt-1'
+                buttonClassName='btn btn-ghost btn-circle touch-target h-9 min-h-9 w-9 p-0 transition-transform duration-150 active:scale-95'
+                toggleButton={<Plus role='none' size={19} />}
               >
-                <XCircle size={16} weight='fill' />
+                <ImportMenu
+                  onImportBooksFromFiles={onImportBooksFromFiles}
+                  onImportPastedText={onImportPastedText}
+                  onImportBooksFromDirectory={onImportBooksFromDirectory}
+                  onImportFromWebBrowser={onImportFromWebBrowser}
+                  onImportBookFromNovelUrl={onImportBookFromNovelUrl}
+                  onOpenCatalogManager={onOpenCatalogManager}
+                  onOpenFeeds={onOpenFeeds}
+                />
+              </Dropdown>
+              <button
+                onClick={onToggleSelectMode}
+                aria-label={_('Select Books')}
+                title={_('Select Books')}
+                className='btn btn-ghost btn-circle touch-target flex h-9 min-h-9 w-9 items-center justify-center p-0 transition-transform duration-150 active:scale-95'
+              >
+                {isSelectMode ? (
+                  <ListChecks role='none' size={19} weight='duotone' className='text-primary' />
+                ) : (
+                  <ListChecks role='none' size={19} className='text-base-content/70' />
+                )}
               </button>
-            )}
-            {searchTarget !== 'text' && (
-              <>
-                <span
-                  className={clsx(
-                    'bg-base-content/50 mx-2 h-4 w-[0.5px]',
-                    searchQuery && 'max-[361px]:hidden',
-                  )}
-                ></span>
-                <Dropdown
-                  label={_('Import Books')}
-                  containerClassName={searchQuery ? 'max-[361px]:hidden' : undefined}
-                  className={clsx(
-                    'exclude-title-bar-mousedown dropdown-bottom dropdown-center cursor-pointer',
-                  )}
-                  buttonClassName='p-0 h-6 min-h-6 w-6 flex touch-target items-center justify-center bg-transparent!'
-                  toggleButton={<Plus role='none' size={20} className='m-0.5' />}
-                >
-                  <ImportMenu
-                    onImportBooksFromFiles={onImportBooksFromFiles}
-                    onImportPastedText={onImportPastedText}
-                    onImportBooksFromDirectory={onImportBooksFromDirectory}
-                    onImportFromWebBrowser={onImportFromWebBrowser}
-                    onImportBookFromNovelUrl={onImportBookFromNovelUrl}
-                    onOpenCatalogManager={onOpenCatalogManager}
-                    onOpenFeeds={onOpenFeeds}
-                  />
-                </Dropdown>
-                <button
-                  onClick={onToggleSelectMode}
-                  aria-label={_('Select Books')}
-                  title={_('Select Books')}
-                  className='touch-target focus-visible:ring-base-content/15 ms-3 flex h-8 min-h-8 w-8 items-center justify-center rounded-full focus-visible:outline-hidden focus-visible:ring-2'
-                >
-                  {isSelectMode ? (
-                    <ListChecks role='none' size={22} weight='duotone' className='text-primary' />
-                  ) : (
-                    <ListChecks role='none' size={22} className='text-base-content/60' />
-                  )}
-                </button>
-              </>
-            )}
-          </div>
+            </div>
+          )}
           {showHistory && (
             <div
               ref={historyRef}
@@ -352,7 +337,7 @@ const LibraryHeader: React.FC<LibraryHeaderProps> = ({
               aria-label={_('Search history')}
               className='settings-content absolute start-4 end-0 top-full z-20 mt-2'
             >
-              <BoxedList cardClassName='rounded-lg' innerClassName='ps-0!'>
+              <BoxedList cardClassName='rounded-xl shadow-lg' innerClassName='ps-0!'>
                 <div className='flex min-h-11 items-center justify-between gap-2 px-3'>
                   <SettingLabel>{_('Search history')}</SettingLabel>
                   <button
@@ -430,7 +415,7 @@ const LibraryHeader: React.FC<LibraryHeaderProps> = ({
               </span>
             </button>
             {/* Mounted without buttons so the header still drags the window (#6917). */}
-            {appService?.hasWindowBar && (
+            {appService?.hasWindowBar && isActive && (
               <WindowButtons
                 headerRef={headerRef}
                 showMinimize={false}
@@ -457,7 +442,7 @@ const LibraryHeader: React.FC<LibraryHeaderProps> = ({
             >
               <SettingsMenu onPullLibrary={onPullLibrary} />
             </Dropdown>
-            {appService?.hasWindowBar && (
+            {appService?.hasWindowBar && isActive && (
               <WindowButtons
                 headerRef={headerRef}
                 showMinimize={windowButtonVisible}

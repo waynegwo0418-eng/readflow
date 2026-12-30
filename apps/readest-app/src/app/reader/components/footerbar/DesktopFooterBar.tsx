@@ -1,10 +1,15 @@
 import clsx from 'clsx';
 import React, { useCallback, useEffect, useRef } from 'react';
-import { FaHeadphones } from 'react-icons/fa6';
-import { MdOutlineSettings } from 'react-icons/md';
-import { RiArrowLeftSLine, RiArrowRightSLine } from 'react-icons/ri';
-import { RiArrowGoBackLine, RiArrowGoForwardLine } from 'react-icons/ri';
-import { RiArrowLeftDoubleLine, RiArrowRightDoubleLine } from 'react-icons/ri';
+import {
+  ArrowUUpLeft,
+  ArrowUUpRight,
+  CaretDoubleLeft,
+  CaretDoubleRight,
+  CaretLeft,
+  CaretRight,
+  GearSix,
+  Headphones,
+} from '@/components/icons';
 import { useReaderStore } from '@/store/readerStore';
 import { useSettingsStore } from '@/store/settingsStore';
 import { useTranslation } from '@/hooks/useTranslation';
@@ -92,8 +97,8 @@ const DesktopFooterBar: React.FC<FooterBarChildProps> = ({
         <Button
           icon={getNavigationIcon(
             viewSettings?.rtl,
-            <RiArrowLeftDoubleLine />,
-            <RiArrowRightDoubleLine />,
+            <CaretDoubleLeft size={16} />,
+            <CaretDoubleRight size={16} />,
           )}
           onClick={navigationHandlers.onPrevSection}
           label={_('Previous Section')}
@@ -101,49 +106,83 @@ const DesktopFooterBar: React.FC<FooterBarChildProps> = ({
       )}
       {!viewSettings?.showPaginationButtons && (
         <Button
-          icon={getNavigationIcon(viewSettings?.rtl, <RiArrowLeftSLine />, <RiArrowRightSLine />)}
+          icon={getNavigationIcon(
+            viewSettings?.rtl,
+            <CaretLeft size={16} />,
+            <CaretRight size={16} />,
+          )}
           onClick={navigationHandlers.onPrevPage}
           label={_('Previous Page')}
         />
       )}
       <Button
-        icon={getNavigationIcon(viewSettings?.rtl, <RiArrowGoBackLine />, <RiArrowGoForwardLine />)}
+        icon={getNavigationIcon(
+          viewSettings?.rtl,
+          <ArrowUUpLeft size={16} />,
+          <ArrowUUpRight size={16} />,
+        )}
         onClick={navigationHandlers.onGoBack}
         label={_('Go Back')}
         disabled={!view?.history.canGoBack}
       />
       <Button
-        icon={getNavigationIcon(viewSettings?.rtl, <RiArrowGoForwardLine />, <RiArrowGoBackLine />)}
+        icon={getNavigationIcon(
+          viewSettings?.rtl,
+          <ArrowUUpRight size={16} />,
+          <ArrowUUpLeft size={16} />,
+        )}
         onClick={navigationHandlers.onGoForward}
         label={_('Go Forward')}
         disabled={!view?.history.canGoForward}
       />
       <PageJumpInput bookKey={bookKey} previewFraction={previewFraction} className='mx-2 text-sm' />
-      <input
-        ref={rangeInputRef}
-        type='range'
-        className='text-base-content mx-2 min-w-0 flex-1'
-        min={0}
-        max={100}
-        aria-label={_('Jump to Location')}
-        value={progressValue}
-        onChange={(e) => handleProgressChange(parseInt(e.target.value, 10))}
-      />
+      <div className='relative mx-2 flex min-w-0 flex-1 items-center'>
+        {previewFraction !== null && (
+          <div
+            className='rf-surface-glass pointer-events-none absolute -top-9 z-30 -translate-x-1/2 whitespace-nowrap rounded-full px-2.5 py-0.5 text-[11px] font-medium tabular-nums shadow-sm'
+            style={{ left: `${Math.max(8, Math.min(92, previewFraction * 100))}%` }}
+          >
+            {progress?.sectionLabel ? `${progress.sectionLabel} · ` : ''}
+            {Math.round(previewFraction * 100)}%
+          </div>
+        )}
+        <input
+          ref={rangeInputRef}
+          type='range'
+          className='text-base-content w-full min-w-0 accent-[var(--color-primary)]'
+          min={0}
+          max={100}
+          step={0.1}
+          aria-label={_('Jump to Location')}
+          value={progressValue}
+          onChange={(e) => handleProgressChange(parseFloat(e.target.value))}
+        />
+      </div>
       {showTTSButton && (
         <Button
-          icon={<FaHeadphones className={viewState?.ttsEnabled ? 'text-blue-500' : ''} />}
+          icon={
+            <Headphones
+              size={16}
+              weight={viewState?.ttsEnabled ? 'duotone' : 'regular'}
+              className={viewState?.ttsEnabled ? 'text-primary' : ''}
+            />
+          }
           onClick={onSpeakText!}
           label={_('Speak')}
         />
       )}
       <Button
-        icon={<MdOutlineSettings />}
+        icon={<GearSix size={16} />}
         onClick={() => onOpenSettings?.()}
         label={_('Settings')}
       />
       {!viewSettings?.showPaginationButtons && (
         <Button
-          icon={getNavigationIcon(viewSettings?.rtl, <RiArrowRightSLine />, <RiArrowLeftSLine />)}
+          icon={getNavigationIcon(
+            viewSettings?.rtl,
+            <CaretRight size={16} />,
+            <CaretLeft size={16} />,
+          )}
           onClick={navigationHandlers.onNextPage}
           label={_('Next Page')}
         />
@@ -152,8 +191,8 @@ const DesktopFooterBar: React.FC<FooterBarChildProps> = ({
         <Button
           icon={getNavigationIcon(
             viewSettings?.rtl,
-            <RiArrowRightDoubleLine />,
-            <RiArrowLeftDoubleLine />,
+            <CaretDoubleRight size={16} />,
+            <CaretDoubleLeft size={16} />,
           )}
           onClick={navigationHandlers.onNextSection}
           label={_('Next Section')}

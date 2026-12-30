@@ -25,4 +25,4 @@
 export const isForcedMobileLayout = (isMobileApp?: boolean, isIPhoneDuo = false) =>
   !!isMobileApp &&
   window.innerWidth >= 640 &&
-  (isIPhoneDuo || window.innerWidth <= window.innerHeight);
+  (isIPhoneDuo || window.innerWidth <= window.innerHeight || window.innerHeight < 520);

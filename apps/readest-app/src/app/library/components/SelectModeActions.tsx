@@ -1,18 +1,18 @@
 import clsx from 'clsx';
 import { useEffect, useRef } from 'react';
 import {
-  MdDelete,
-  MdOpenInNew,
-  MdOutlineCancel,
-  MdInfoOutline,
-  MdCheckCircleOutline,
-  MdOutlineCloudDownload,
-  MdWifiTethering,
-  MdLabelOutline,
-  MdOutlineArchive,
-} from 'react-icons/md';
-import { IoShareSocialOutline } from 'react-icons/io5';
-import { LuFolderPlus } from 'react-icons/lu';
+  Archive,
+  ArrowSquareOut,
+  CheckCircle,
+  CloudArrowDown,
+  FolderSimplePlus,
+  Info,
+  ShareNetwork,
+  Tag,
+  TrashSimple,
+  WifiHigh,
+  XCircle,
+} from '@/components/icons';
 import { useKeyDownActions } from '@/hooks/useKeyDownActions';
 import { useTranslation } from '@/hooks/useTranslation';
 import { isMd5 } from '@/utils/md5';
@@ -109,9 +109,9 @@ const SelectModeActions: React.FC<SelectModeActionsProps> = ({
     >
       <div
         className={clsx(
-          'text-base-content text-xs shadow-lg',
-          'not-eink:bg-base-300 eink:bg-base-100 eink:border eink:border-base-content',
-          'mx-auto w-fit max-w-[calc(100vw-1rem)] rounded-lg p-4',
+          'text-base-content text-xs shadow-[var(--shadow-float)]',
+          'not-eink:rf-surface-glass eink:bg-base-100 border border-[var(--border-subtle)] eink:border-base-content',
+          'mx-auto w-fit max-w-[calc(100vw-1rem)] rounded-2xl p-4',
           'flex flex-wrap items-center justify-center gap-x-6 gap-y-3',
           'max-[500px]:grid max-[500px]:grid-cols-4 max-[500px]:gap-x-6 max-[500px]:gap-y-3',
         )}
@@ -121,11 +121,11 @@ const SelectModeActions: React.FC<SelectModeActionsProps> = ({
           disabled={!hasSelection || !hasValidBooks}
           onClick={onOpen}
           className={clsx(
-            'flex flex-col items-center justify-center gap-1',
+            'flex flex-col items-center justify-center gap-1 transition-transform active:scale-95',
             (!hasSelection || !hasValidBooks) && 'btn-disabled opacity-50',
           )}
         >
-          <MdOpenInNew />
+          <ArrowSquareOut size={18} />
           <div>{_('Open')}</div>
         </button>
         <button
@@ -133,11 +133,11 @@ const SelectModeActions: React.FC<SelectModeActionsProps> = ({
           disabled={!hasSelection}
           onClick={onGroup}
           className={clsx(
-            'flex flex-col items-center justify-center gap-1',
+            'flex flex-col items-center justify-center gap-1 transition-transform active:scale-95',
             !hasSelection && 'btn-disabled opacity-50',
           )}
         >
-          <LuFolderPlus />
+          <FolderSimplePlus size={18} />
           <div>{_('Group')}</div>
         </button>
         <button
@@ -145,11 +145,11 @@ const SelectModeActions: React.FC<SelectModeActionsProps> = ({
           disabled={!hasSelection}
           onClick={onTag}
           className={clsx(
-            'flex flex-col items-center justify-center gap-1',
+            'flex flex-col items-center justify-center gap-1 transition-transform active:scale-95',
             !hasSelection && 'btn-disabled opacity-50',
           )}
         >
-          <MdLabelOutline />
+          <Tag size={18} />
           <div>{_('Tag')}</div>
         </button>
         <button
@@ -157,11 +157,11 @@ const SelectModeActions: React.FC<SelectModeActionsProps> = ({
           disabled={!hasSelection || !hasValidBooks}
           onClick={onStatus}
           className={clsx(
-            'flex flex-col items-center justify-center gap-1',
+            'flex flex-col items-center justify-center gap-1 transition-transform active:scale-95',
             (!hasSelection || !hasValidBooks) && 'btn-disabled opacity-50',
           )}
         >
-          <MdCheckCircleOutline />
+          <CheckCircle size={18} />
           <div>{_('Status')}</div>
         </button>
         <button
@@ -169,11 +169,11 @@ const SelectModeActions: React.FC<SelectModeActionsProps> = ({
           disabled={!hasSingleSelection || !hasValidBooks}
           onClick={onDetails}
           className={clsx(
-            'flex flex-col items-center justify-center gap-1',
+            'flex flex-col items-center justify-center gap-1 transition-transform active:scale-95',
             (!hasSingleSelection || !hasValidBooks) && 'btn-disabled opacity-50',
           )}
         >
-          <MdInfoOutline />
+          <Info size={18} />
           <div>{_('Details')}</div>
         </button>
         <button
@@ -181,11 +181,11 @@ const SelectModeActions: React.FC<SelectModeActionsProps> = ({
           disabled={!canDownload}
           onClick={onDownload}
           className={clsx(
-            'flex flex-col items-center justify-center gap-1',
+            'flex flex-col items-center justify-center gap-1 transition-transform active:scale-95',
             !canDownload && 'btn-disabled opacity-50',
           )}
         >
-          <MdOutlineCloudDownload />
+          <CloudArrowDown size={18} />
           <div>{_('Download')}</div>
         </button>
         {sendEnabled && (
@@ -194,11 +194,11 @@ const SelectModeActions: React.FC<SelectModeActionsProps> = ({
             disabled={!hasSingleSelection || !hasValidBooks}
             onClick={onSend}
             className={clsx(
-              'flex flex-col items-center justify-center gap-1',
+              'flex flex-col items-center justify-center gap-1 transition-transform active:scale-95',
               (!hasSingleSelection || !hasValidBooks) && 'btn-disabled opacity-50',
             )}
           >
-            <IoShareSocialOutline />
+            <ShareNetwork size={18} />
             <div>{_('Send')}</div>
           </button>
         )}
@@ -208,11 +208,11 @@ const SelectModeActions: React.FC<SelectModeActionsProps> = ({
             disabled={!hasSelection || !hasValidBooks}
             onClick={onSendNearby}
             className={clsx(
-              'flex flex-col items-center justify-center gap-1',
+              'flex flex-col items-center justify-center gap-1 transition-transform active:scale-95',
               (!hasSelection || !hasValidBooks) && 'btn-disabled opacity-50',
             )}
           >
-            <MdWifiTethering />
+            <WifiHigh size={18} />
             <div>{_('Nearby')}</div>
           </button>
         )}
@@ -222,11 +222,11 @@ const SelectModeActions: React.FC<SelectModeActionsProps> = ({
             disabled={!hasSelection || !hasValidBooks}
             onClick={onPack}
             className={clsx(
-              'flex flex-col items-center justify-center gap-1',
+              'flex flex-col items-center justify-center gap-1 transition-transform active:scale-95',
               (!hasSelection || !hasValidBooks) && 'btn-disabled opacity-50',
             )}
           >
-            <MdOutlineArchive />
+            <Archive size={18} />
             <div>{_('Pack')}</div>
           </button>
         )}
@@ -235,19 +235,19 @@ const SelectModeActions: React.FC<SelectModeActionsProps> = ({
           disabled={!hasSelection}
           onClick={onDelete}
           className={clsx(
-            'flex flex-col items-center justify-center gap-1',
+            'flex flex-col items-center justify-center gap-1 transition-transform active:scale-95',
             !hasSelection && 'btn-disabled opacity-50',
           )}
         >
-          <MdDelete className='text-red-500' />
-          <div className='text-red-500'>{_('Delete')}</div>
+          <TrashSimple size={18} className='text-error' />
+          <div className='text-error'>{_('Delete')}</div>
         </button>
         <button
           type='button'
           onClick={onCancel}
-          className='flex flex-col items-center justify-center gap-1'
+          className='flex flex-col items-center justify-center gap-1 transition-transform active:scale-95'
         >
-          <MdOutlineCancel />
+          <XCircle size={18} />
           <div>{_('Cancel')}</div>
         </button>
       </div>

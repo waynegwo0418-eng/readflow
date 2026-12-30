@@ -1,12 +1,13 @@
 import clsx from 'clsx';
 import { useState } from 'react';
-import { MdCheckCircle, MdCheckCircleOutline, MdOutlineOfflinePin } from 'react-icons/md';
 import {
-  LiaCloudUploadAltSolid,
-  LiaCloudDownloadAltSolid,
-  LiaHeadphonesSolid,
-  LiaInfoCircleSolid,
-} from 'react-icons/lia';
+  CheckCircle,
+  CloudArrowDown,
+  CloudArrowUp,
+  Headphones,
+  Info,
+  SealCheck,
+} from '@/components/icons';
 
 import { Book } from '@/types/book';
 import { useEnv } from '@/context/EnvContext';
@@ -197,9 +198,9 @@ const BookItem: React.FC<BookItemProps> = ({
         {isSelectMode && (
           <div className='absolute bottom-1 end-1'>
             {bookSelected ? (
-              <MdCheckCircle className='fill-blue-500' />
+              <CheckCircle size={18} weight='fill' className='text-primary' />
             ) : (
-              <MdCheckCircleOutline className='fill-gray-300 drop-shadow-xs' />
+              <CheckCircle size={18} className='text-base-content/50 drop-shadow-xs' />
             )}
           </div>
         )}
@@ -309,7 +310,7 @@ const BookItem: React.FC<BookItemProps> = ({
                   }}
                 >
                   <div className='pt-0.5 sm:pt-px'>
-                    <LiaInfoCircleSolid size={iconSize15} />
+                    <Info size={iconSize15} />
                   </div>
                 </button>
               )}
@@ -319,7 +320,7 @@ const BookItem: React.FC<BookItemProps> = ({
                   title={isAbsBook ? _('Audiobook') : _('Includes narration')}
                   aria-label={isAbsBook ? _('Audiobook') : _('Includes narration')}
                 >
-                  <LiaHeadphonesSolid size={iconSize15} />
+                  <Headphones size={iconSize15} />
                 </div>
               )}
               {book.absDownloadedAt && (
@@ -328,7 +329,7 @@ const BookItem: React.FC<BookItemProps> = ({
                   title={_('Available Offline')}
                   aria-label={_('Available Offline')}
                 >
-                  <MdOutlineOfflinePin size={iconSize15} />
+                  <SealCheck size={iconSize15} weight='duotone' />
                 </div>
               )}
               {isTransferring
@@ -362,10 +363,10 @@ const BookItem: React.FC<BookItemProps> = ({
                       }}
                     >
                       {!book.uploadedAt && isReadestCloudStorageActive(settings) && (
-                        <LiaCloudUploadAltSolid size={iconSize15} />
+                        <CloudArrowUp size={iconSize15} />
                       )}
                       {book.uploadedAt && !book.downloadedAt && (
-                        <LiaCloudDownloadAltSolid size={iconSize15} />
+                        <CloudArrowDown size={iconSize15} />
                       )}
                     </button>
                   )}

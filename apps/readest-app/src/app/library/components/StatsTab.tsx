@@ -228,12 +228,14 @@ export const StatsTab: React.FC<StatsTabProps> = ({
               isTrafficLightVisible && 'pl-16!',
             )}
           >
-            <WindowButtons
-              headerRef={titlebarRef}
-              showMinimize={windowButtonVisible}
-              showMaximize={windowButtonVisible}
-              showClose={windowButtonVisible}
-            />
+            {isActive && (
+              <WindowButtons
+                headerRef={titlebarRef}
+                showMinimize={windowButtonVisible}
+                showMaximize={windowButtonVisible}
+                showClose={windowButtonVisible}
+              />
+            )}
           </div>
         )}
         <div
@@ -414,15 +416,17 @@ export const StatsTab: React.FC<StatsTabProps> = ({
           ref={titlebarRef}
           className={clsx(
             'titlebar z-20 flex h-10 w-full shrink-0 items-center justify-end pe-3 ps-4 sm:h-[44px] sm:pe-4',
-            isTrafficLightVisible && 'ps-16!',
+            isTrafficLightVisible && 'pl-16!',
           )}
         >
-          <WindowButtons
-            headerRef={titlebarRef}
-            showMinimize={windowButtonVisible}
-            showMaximize={windowButtonVisible}
-            showClose={windowButtonVisible}
-          />
+          {isActive && (
+            <WindowButtons
+              headerRef={titlebarRef}
+              showMinimize={windowButtonVisible}
+              showMaximize={windowButtonVisible}
+              showClose={windowButtonVisible}
+            />
+          )}
         </div>
       )}
       <div
@@ -562,7 +566,14 @@ export const StatsTab: React.FC<StatsTabProps> = ({
               <div>
                 <p className='text-base-content/55 text-xs font-medium'>{periodLabel}</p>
                 <p className='text-base-content mt-0.5 text-2xl font-bold tabular-nums'>
-                  {loadingStats && !stats ? '…' : formatTime(insights.totalSeconds)}
+                  {loadingStats && !stats ? (
+                    <span
+                      aria-label={_('Loading...')}
+                      className='rf-shimmer bg-base-200/80 inline-block h-7 w-24 rounded-lg align-middle'
+                    />
+                  ) : (
+                    formatTime(insights.totalSeconds)
+                  )}
                 </p>
               </div>
               <div className='text-end'>

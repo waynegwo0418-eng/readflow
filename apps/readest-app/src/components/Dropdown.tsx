@@ -190,6 +190,13 @@ const Dropdown: React.FC<DropdownProps> = ({
           open={isOpen}
           role='none'
           className={clsx('dropdown flex items-center justify-center', className)}
+          onKeyDown={(e) => {
+            if (isOpen && e.key === 'Escape') {
+              e.stopPropagation();
+              e.preventDefault();
+              setIsDropdownOpen(false);
+            }
+          }}
         >
           <summary aria-hidden='true' tabIndex={-1} className='list-none' />
           {isOpen && childrenWithToggle}

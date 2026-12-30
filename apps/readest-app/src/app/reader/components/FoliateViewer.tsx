@@ -1892,6 +1892,7 @@ const FoliateViewer: React.FC<{
           speed={autoScroll.speed}
           sleepTimerMinutes={autoScroll.sleepTimerMinutes}
           sleepDeadline={autoScroll.sleepDeadline}
+          remainingSleepSeconds={autoScroll.remainingSleepSeconds}
           onCycleSleepTimer={autoScroll.cycleSleepTimer}
           onTogglePause={autoScroll.togglePause}
           onAdjustSpeed={autoScroll.adjustSpeed}
@@ -1908,7 +1909,7 @@ const FoliateViewer: React.FC<{
       )}
       <ParagraphControl bookKey={bookKey} viewRef={viewRef} gridInsets={gridInsets} />
       {((!docLoaded.current && loading) || navigating || viewState?.loading) && (
-        <div className='absolute left-0 top-0 z-10 flex h-full w-full items-center justify-center'>
+        <div className='pointer-events-none absolute left-0 top-0 z-[5] flex h-full w-full items-center justify-center'>
           <Spinner loading={true} />
         </div>
       )}

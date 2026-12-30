@@ -1,8 +1,6 @@
 import clsx from 'clsx';
 import React, { useRef } from 'react';
-import { FiSearch } from 'react-icons/fi';
-import { MdOutlineMenu, MdOutlinePushPin, MdPushPin } from 'react-icons/md';
-import { MdArrowBackIosNew } from 'react-icons/md';
+import { CaretLeft, List, MagnifyingGlass, PushPin } from '@/components/icons';
 import { useTranslation } from '@/hooks/useTranslation';
 import { useTrafficLight } from '@/hooks/useTrafficLight';
 import { useResponsiveSize } from '@/hooks/useResponsiveSize';
@@ -41,10 +39,13 @@ const SidebarHeader: React.FC<{
       <div className='flex items-center gap-x-8'>
         <button
           title={_('Close')}
+          aria-label={_('Close')}
           onClick={onClose}
-          className={'btn btn-ghost btn-circle flex h-6 min-h-6 w-6 hover:bg-transparent sm:hidden'}
+          className={
+            'btn btn-ghost btn-circle touch-target flex h-9 min-h-9 w-9 hover:bg-transparent sm:hidden'
+          }
         >
-          <MdArrowBackIosNew size={iconSize22} className={uiRtl ? 'rotate-180' : undefined} />
+          <CaretLeft size={iconSize22} className={uiRtl ? 'rotate-180' : undefined} />
         </button>
         {/* ms-1.5 matches the px-1.5 of the header bar's tool scroller, so the
             toggler does not shift when the sidebar opens over it. */}
@@ -61,7 +62,7 @@ const SidebarHeader: React.FC<{
             isSearchBarVisible ? 'bg-base-300' : '',
           )}
         >
-          <FiSearch size={iconSize18} className='text-base-content' />
+          <MagnifyingGlass size={iconSize18} className='text-base-content' />
         </button>
         <Dropdown
           label={_('Book Menu')}
@@ -73,7 +74,7 @@ const SidebarHeader: React.FC<{
           menuClassName={clsx('no-triangle mt-1', window.innerWidth < 640 ? '' : 'relative!')}
           buttonClassName='btn btn-ghost h-8 min-h-8 w-8 p-0'
           containerClassName='h-8'
-          toggleButton={<MdOutlineMenu className='fill-base-content' />}
+          toggleButton={<List size={iconSize18} className='text-base-content' />}
         >
           <BookMenu />
         </Dropdown>
@@ -83,11 +84,11 @@ const SidebarHeader: React.FC<{
             onClick={onTogglePin}
             className={clsx(
               'sidebar-pin-btn btn btn-ghost btn-circle hidden h-6 min-h-6 w-6 sm:flex',
-              isPinned ? 'bg-base-300' : 'bg-base-300/65',
-              'eink:bg-transparent',
+              isPinned ? 'bg-base-300 text-primary' : 'bg-base-300/65',
+              'eink:bg-transparent eink:text-base-content',
             )}
           >
-            {isPinned ? <MdPushPin size={iconSize15} /> : <MdOutlinePushPin size={iconSize15} />}
+            <PushPin size={iconSize15} weight={isPinned ? 'fill' : 'regular'} />
           </button>
         </div>
       </div>

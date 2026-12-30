@@ -1,10 +1,13 @@
 import clsx from 'clsx';
 import React from 'react';
-import { IoIosList as TOCIcon } from 'react-icons/io';
-import { RxSlider as SliderIcon } from 'react-icons/rx';
-import { RiFontFamily as FontIcon } from 'react-icons/ri';
-import { PiSun as ColorIcon } from 'react-icons/pi';
-import { MdOutlineHeadphones as TTSIcon, MdOutlineSettings } from 'react-icons/md';
+import {
+  GearSix,
+  Headphones,
+  ListBullets,
+  Palette,
+  SlidersHorizontal,
+  TextAa,
+} from '@/components/icons';
 import { useEnv } from '@/context/EnvContext';
 import { useReaderStore } from '@/store/readerStore';
 import { useSettingsStore } from '@/store/settingsStore';
@@ -40,20 +43,19 @@ export const NavigationBar: React.FC<NavigationBarProps> = ({
   const { isSideBarVisible, isSideBarPinned } = useSidebarStore();
 
   const viewState = getViewState(bookKey);
-  const tocIconSize = useResponsiveSize(23);
-  const fontIconSize = useResponsiveSize(18);
-  const navPadding = isMobile ? `${gridInsets.bottom * 0.33 + 16}px` : '0px';
+  const iconSize = useResponsiveSize(20);
+  const navPadding = isMobile ? `${gridInsets.bottom * 0.33 + 12}px` : '0px';
 
   return (
     <div
       className={clsx(
-        'not-eink:bg-base-200 eink:bg-base-100 z-30 mt-auto flex w-full justify-between px-8 py-4',
-        'eink:border-base-content eink:border-t',
+        'not-eink:rf-surface-glass eink:bg-base-100 z-30 mt-auto flex w-full justify-between px-6 py-2.5',
+        'not-eink:border-base-content/10 eink:border-base-content border-t',
         !forceMobileLayout && 'sm:hidden',
       )}
       style={{
         paddingBottom: appService?.isAndroidApp
-          ? `calc(env(safe-area-inset-bottom) + 16px)`
+          ? `calc(env(safe-area-inset-bottom) + 12px)`
           : navPadding,
         ...insetStyle,
       }}
@@ -61,37 +63,59 @@ export const NavigationBar: React.FC<NavigationBarProps> = ({
       {isSideBarVisible && isSideBarPinned ? null : (
         <Button
           label={_('Table of Contents')}
-          icon={<TOCIcon size={tocIconSize} />}
+          icon={<ListBullets size={iconSize} />}
           onClick={() => onSetActionTab('toc')}
         />
       )}
       <Button
         label={_('Color')}
-        icon={<ColorIcon className={clsx(actionTab === 'color' && 'text-blue-500')} />}
+        icon={
+          <Palette
+            size={iconSize}
+            weight={actionTab === 'color' ? 'duotone' : 'regular'}
+            className={clsx(actionTab === 'color' && 'text-primary')}
+          />
+        }
         onClick={() => onSetActionTab('color')}
       />
       <Button
         label={_('Reading Progress')}
-        icon={<SliderIcon className={clsx(actionTab === 'progress' && 'text-blue-500')} />}
+        icon={
+          <SlidersHorizontal
+            size={iconSize}
+            weight={actionTab === 'progress' ? 'duotone' : 'regular'}
+            className={clsx(actionTab === 'progress' && 'text-primary')}
+          />
+        }
         onClick={() => onSetActionTab('progress')}
       />
       <Button
         label={_('Font & Layout')}
         icon={
-          <FontIcon size={fontIconSize} className={clsx(actionTab === 'font' && 'text-blue-500')} />
+          <TextAa
+            size={iconSize}
+            weight={actionTab === 'font' ? 'duotone' : 'regular'}
+            className={clsx(actionTab === 'font' && 'text-primary')}
+          />
         }
         onClick={() => onSetActionTab('font')}
       />
       {showTTSButton && (
         <Button
           label={_('Speak')}
-          icon={<TTSIcon className={viewState?.ttsEnabled ? 'text-blue-500' : ''} />}
+          icon={
+            <Headphones
+              size={iconSize}
+              weight={viewState?.ttsEnabled ? 'duotone' : 'regular'}
+              className={viewState?.ttsEnabled ? 'text-primary' : ''}
+            />
+          }
           onClick={() => onSetActionTab('tts')}
         />
       )}
       <Button
         label={_('Settings')}
-        icon={<MdOutlineSettings size={fontIconSize} />}
+        icon={<GearSix size={iconSize} />}
         onClick={() => onSetActionTab('settings')}
       />
     </div>

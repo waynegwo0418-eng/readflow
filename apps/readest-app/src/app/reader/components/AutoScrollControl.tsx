@@ -118,11 +118,12 @@ const AutoScrollControl: React.FC<AutoScrollControlProps> = ({
     }
   }, [speed, isMobile, startHideTimer]);
 
-  const isVisible = isBarVisible && hoveredBookKey !== bookKey;
+  // Keep sleep timer & exit reachable whenever reader chrome is visible on mobile
+  const isVisible = isBarVisible || (isMobile && hoveredBookKey === bookKey);
 
   const buttonClass = clsx(
-    'flex items-center justify-center rounded-full p-1.5',
-    'transition-all duration-200 ease-out',
+    'touch-target flex min-h-9 min-w-9 items-center justify-center rounded-full p-2',
+    'transition-all duration-150 ease-out',
     'not-eink:hover:bg-base-200 active:scale-90',
   );
 
@@ -149,7 +150,11 @@ const AutoScrollControl: React.FC<AutoScrollControlProps> = ({
           // text it controls. Keep z-[35] below TTSMiniPlayer (z-40) and
           // unpinned SideBar/Notebook (z-[45]).
           'absolute left-1/2 z-[35] max-w-[calc(100%-1rem)] -translate-x-1/2',
-          isTtsActive ? 'bottom-24' : 'bottom-6',
+          isTtsActive
+            ? 'bottom-28'
+            : isMobile && hoveredBookKey === bookKey
+              ? 'bottom-24'
+              : 'bottom-9',
           'transition-[opacity,transform] duration-200 ease-out',
           isVisible
             ? 'pointer-events-auto translate-y-0 scale-100 opacity-100'

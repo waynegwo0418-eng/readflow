@@ -98,7 +98,9 @@ const NumberInput: React.FC<NumberInputProps> = ({
           />
         </form>
         <button
+          type='button'
           tabIndex={disabled ? -1 : 0}
+          disabled={currentNumericValue <= min || disabled}
           aria-label={_('Decrease')}
           onClick={decrement}
           className={`btn btn-circle btn-sm ${currentNumericValue <= min || disabled ? 'btn-disabled bg-neutral/5!' : 'eink-bordered'}`}
@@ -106,7 +108,9 @@ const NumberInput: React.FC<NumberInputProps> = ({
           <FiMinus className='h-4 w-4' />
         </button>
         <button
+          type='button'
           tabIndex={disabled ? -1 : 0}
+          disabled={currentNumericValue >= max || disabled}
           aria-label={_('Increase')}
           onClick={increment}
           className={`btn btn-circle btn-sm ${currentNumericValue >= max || disabled ? 'btn-disabled bg-neutral/5!' : 'eink-bordered'}`}

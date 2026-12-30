@@ -13,6 +13,7 @@ interface ThemeColorSelectorProps {
   onThemeColorChange: (name: string) => void;
   onEditTheme: (name: string) => void;
   onCreateTheme: () => void;
+  'data-setting-id'?: string;
 }
 
 const ThemeColorSelector: React.FC<ThemeColorSelectorProps> = ({
@@ -22,22 +23,27 @@ const ThemeColorSelector: React.FC<ThemeColorSelectorProps> = ({
   onThemeColorChange,
   onEditTheme,
   onCreateTheme,
+  'data-setting-id': dataSettingId,
 }) => {
   const _ = useTranslation();
   const iconSize16 = useResponsiveSize(16);
   const iconSize24 = useResponsiveSize(24);
 
   return (
-    <div>
+    <div data-setting-id={dataSettingId}>
       <SectionTitle className='mb-2'>{_('Theme Color')}</SectionTitle>
       <div className='grid grid-cols-3 gap-4'>
         {themes.map(({ name, label, colors, isCustomizable }) => (
-          <button
+          <div
             key={name}
+            role='radio'
+            aria-checked={themeColor === name}
+            aria-label={_(label)}
             tabIndex={0}
             onClick={() => onThemeColorChange(name)}
             onKeyDown={(e) => {
               if (e.key === 'Enter' || e.key === ' ') {
+                e.preventDefault();
                 onThemeColorChange(name);
               }
               e.stopPropagation();
@@ -47,7 +53,7 @@ const ThemeColorSelector: React.FC<ThemeColorSelectorProps> = ({
             // background, light or dark. The transparent border on inactive
             // cards reserves the same 2px so selecting/deselecting doesn't
             // shift the grid.
-            className={`relative flex cursor-pointer flex-col items-center justify-end rounded-lg border-2 p-3 shadow-md ${
+            className={`relative flex cursor-pointer flex-col items-center justify-end rounded-xl border-2 p-3 shadow-sm transition-transform duration-150 active:scale-95 ${
               themeColor === name ? 'border-current' : 'border-transparent'
             }`}
             style={{
@@ -56,23 +62,22 @@ const ThemeColorSelector: React.FC<ThemeColorSelectorProps> = ({
               minHeight: '80px',
             }}
           >
-            <input
-              aria-label={_(label)}
-              type='radio'
-              name='theme'
-              value={name}
-              checked={themeColor === name}
-              onChange={() => onThemeColorChange(name)}
-              className='hidden'
-            />
             <span className='max-w-full truncate text-lg font-bold'>Aa</span>
             <span className='max-w-full truncate font-semibold'>{_(label)}</span>
             {isCustomizable && themeColor === name && (
-              <button onClick={() => onEditTheme(name)}>
-                <BiPencil size={iconSize16} className='absolute end-2 top-2' />
+              <button
+                type='button'
+                aria-label={_('Edit Theme')}
+                onClick={(e) => {
+                  e.stopPropagation();
+                  onEditTheme(name);
+                }}
+                className='absolute end-1.5 top-1.5 flex h-7 w-7 items-center justify-center rounded-full hover:bg-black/10'
+              >
+                <BiPencil size={iconSize16} />
               </button>
             )}
-          </button>
+          </div>
         ))}
         <button
           className='relative flex cursor-pointer flex-col gap-1 items-center justify-end rounded-lg border border-dashed p-3 shadow-md'

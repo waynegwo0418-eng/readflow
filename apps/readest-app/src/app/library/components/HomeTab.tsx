@@ -51,6 +51,7 @@ interface HomeTabProps {
   onOpenWebDAV: () => void;
   onQuickSync?: () => void;
   isSyncing?: boolean;
+  isActive?: boolean;
   onOpenSettings: () => void;
   onSwitchTab: (tab: 'home' | 'library' | 'stats', statsSubView?: 'overview' | 'memory') => void;
 }
@@ -81,6 +82,7 @@ export const HomeTab: React.FC<HomeTabProps> = ({
   onOpenWebDAV,
   onQuickSync,
   isSyncing = false,
+  isActive = true,
   onOpenSettings,
   onSwitchTab,
 }) => {
@@ -92,11 +94,12 @@ export const HomeTab: React.FC<HomeTabProps> = ({
   const isEink = !!settings.globalViewSettings?.isEink;
   const goalMinutes = settings.dailyReadingGoalMinutes ?? 30;
   const [goalSheetOpen, setGoalSheetOpen] = useState(false);
+  const [selectedDayKey, setSelectedDayKey] = useState<string | null>(null);
   const [memoryId, setMemoryId] = useState<string | null>(null);
 
   // Pull-to-resume gesture state
   const scrollContainerRef = useRef<HTMLDivElement>(null);
-  useDesktopSmoothScroll(scrollContainerRef);
+  useDesktopSmoothScroll(scrollContainerRef, isActive);
   const recentStripRef = useRef<HTMLDivElement>(null);
   const titlebarRef = useRef<HTMLDivElement>(null);
   const { isTrafficLightVisible } = useTrafficLight(titlebarRef);
@@ -215,15 +218,17 @@ export const HomeTab: React.FC<HomeTabProps> = ({
           ref={titlebarRef}
           className={clsx(
             'titlebar z-20 flex h-10 w-full shrink-0 items-center justify-end pe-3 ps-4 sm:h-[44px] sm:pe-4',
-            isTrafficLightVisible && 'ps-16!',
+            isTrafficLightVisible && 'pl-16!',
           )}
         >
-          <WindowButtons
-            headerRef={titlebarRef}
-            showMinimize={windowButtonVisible}
-            showMaximize={windowButtonVisible}
-            showClose={windowButtonVisible}
-          />
+          {isActive && (
+            <WindowButtons
+              headerRef={titlebarRef}
+              showMinimize={windowButtonVisible}
+              showMaximize={windowButtonVisible}
+              showClose={windowButtonVisible}
+            />
+          )}
         </div>
       )}
       <div className='relative flex min-h-0 flex-1 flex-col'>
@@ -319,9 +324,13 @@ export const HomeTab: React.FC<HomeTabProps> = ({
                   disabled={isSyncing}
                   aria-label={isSyncing ? _('Syncing...') : _('Sync Now')}
                   title={isSyncing ? _('Syncing...') : _('Sync Now')}
-                  className='btn btn-ghost btn-sm btn-circle bg-base-100/80 border-base-content/10 border'
+                  className='btn btn-ghost btn-sm btn-circle bg-base-100/80 border-base-content/10 border transition-transform duration-150 active:scale-95'
                 >
-                  <CloudArrowUp size={16} className={clsx(isSyncing && 'animate-spin')} />
+                  {isSyncing ? (
+                    <ArrowsClockwise size={16} className='animate-spin text-primary' />
+                  ) : (
+                    <CloudArrowUp size={16} />
+                  )}
                 </button>
                 <button
                   type='button'
@@ -510,7 +519,9 @@ export const HomeTab: React.FC<HomeTabProps> = ({
 
                     <div className='flex flex-col gap-1'>
                       <span className='text-base-content text-sm font-semibold tabular-nums'>
-                        {formatDuration(todayMinutes, _)}
+                        {goalProgress >= 1
+                          ? _('Goal reached!')
+                          : `${Math.round(goalProgress * 100)}% · ${formatDuration(goalMinutes, _)}`}
                       </span>
                       <div className='text-base-content/65 flex items-center gap-1 text-xs'>
                         <Flame
@@ -545,10 +556,18 @@ export const HomeTab: React.FC<HomeTabProps> = ({
                         const met = goalMinutes > 0 ? secs >= goalMinutes * 60 : secs >= 60;
                         const partial = !met && secs >= 60;
                         const isToday = key === todayKey;
+                        const isSelected = selectedDayKey === key;
                         const label = day.toLocaleDateString(locale, { weekday: 'narrow' });
 
                         return (
-                          <div key={key} className='flex flex-col items-center gap-1'>
+                          <button
+                            key={key}
+                            type='button'
+                            aria-pressed={isSelected}
+                            aria-label={`${key}: ${formatDuration(Math.floor(secs / 60), _)}`}
+                            onClick={() => setSelectedDayKey(isSelected ? null : key)}
+                            className='flex flex-col items-center gap-1 rounded-lg py-0.5 transition-transform active:scale-95'
+                          >
                             <span
                               className={clsx(
                                 'text-[10px]',
@@ -568,14 +587,29 @@ export const HomeTab: React.FC<HomeTabProps> = ({
                                     : isToday
                                       ? 'border-primary/60 text-base-content border border-dashed'
                                       : 'bg-base-200 text-base-content/45',
+                                isSelected &&
+                                  'ring-primary ring-2 ring-offset-1 ring-offset-base-100',
                               )}
                             >
                               {day.getDate()}
                             </span>
-                          </div>
+                          </button>
                         );
                       })}
                     </div>
+                    {selectedDayKey && (
+                      <p
+                        role='status'
+                        className='text-base-content/70 self-end text-[11px] font-medium tabular-nums'
+                      >
+                        {new Date(`${selectedDayKey}T00:00:00`).toLocaleDateString(locale, {
+                          month: 'short',
+                          day: 'numeric',
+                          weekday: 'short',
+                        })}{' '}
+                        · {formatDuration(Math.floor((daily.get(selectedDayKey) ?? 0) / 60), _)}
+                      </p>
+                    )}
 
                     <button
                       type='button'
@@ -700,6 +734,7 @@ export const HomeTab: React.FC<HomeTabProps> = ({
                   )}
                   <div
                     ref={recentStripRef}
+                    data-lenis-prevent
                     className='no-scrollbar flex snap-x gap-3 overflow-x-auto pb-1'
                   >
                     {recentBooks.map((book) => {
@@ -743,6 +778,18 @@ export const HomeTab: React.FC<HomeTabProps> = ({
                       );
                     })}
                   </div>
+                  {recentBooks.length > 3 && (
+                    <>
+                      <div
+                        aria-hidden='true'
+                        className='from-base-200/80 eink:hidden pointer-events-none absolute inset-y-0 start-0 w-4 bg-gradient-to-r to-transparent rtl:bg-gradient-to-l'
+                      />
+                      <div
+                        aria-hidden='true'
+                        className='from-base-200/80 eink:hidden pointer-events-none absolute inset-y-0 end-0 w-6 bg-gradient-to-l to-transparent rtl:bg-gradient-to-r'
+                      />
+                    </>
+                  )}
                 </div>
               </section>
             )}
@@ -767,7 +814,8 @@ export const HomeTab: React.FC<HomeTabProps> = ({
                       key={book.hash}
                       type='button'
                       onClick={() => onOpenBook(book)}
-                      className='flex flex-col text-start'
+                      data-book-cover-hash={book.hash}
+                      className='flex flex-col text-start transition-transform duration-150 active:scale-[0.97]'
                     >
                       <div className='aspect-28/41 w-full overflow-hidden rounded-lg shadow-sm'>
                         <BookCover

@@ -3,9 +3,14 @@ import React, { useCallback, useEffect, useRef, useState } from 'react';
 import {
   ArrowsVertical,
   Books,
-  List,
+  Minus,
+  Moon,
   PauseCircle,
   PlayCircle,
+  Plus,
+  SlidersHorizontal,
+  Sun,
+  TextAa,
   TextAlignLeft,
 } from '@/components/icons';
 
@@ -77,7 +82,8 @@ const HeaderBar: React.FC<HeaderBarProps> = ({
   const { isTrafficLightVisible } = useTrafficLight(headerRef);
   const { trafficLightInFullscreen, setTrafficLightVisibility } = useTrafficLightStore();
   const { bookKeys, hoveredBookKey } = useReaderStore();
-  const { isDarkMode, systemUIVisible, statusBarHeight, isIPhoneDuo } = useThemeStore();
+  const { isDarkMode, systemUIVisible, statusBarHeight, isIPhoneDuo, setThemeColor, setThemeMode } =
+    useThemeStore();
   const { isSideBarVisible, getIsSideBarVisible } = useSidebarStore();
   const { isNotebookVisible, getIsNotebookVisible } = useNotebookStore();
   // macOS draws the traffic lights at the window's top left, over the panel
@@ -309,8 +315,9 @@ const HeaderBar: React.FC<HeaderBarProps> = ({
           // The desktop wrapper has no z-index, so at z-10 the open menu ties
           // with the page chrome rendered later (the footer's tap strip) and
           // loses where they overlap (#7966).
-          isDropdownOpen ? 'z-[55]' : 'z-10',
-          `shadow-xs eink:border-b eink:border-base-content transition-[opacity,margin-top] duration-300`,
+          // Sit above FoliateViewer loading spinner (z-[5]) and below Toast (z-[60]).
+          isDropdownOpen ? 'z-[45]' : 'z-20',
+          'not-eink:border-base-content/10 not-eink:border-b shadow-xs eink:border-b eink:border-base-content transition-[opacity,margin-top,transform] duration-250 ease-out',
           // The traffic lights sit on the left: the header's start, or its end
           // in an RTL UI.
           trafficLightInHeader && !uiRtl ? 'pl-20' : isSideBarVisible ? 'ps-4' : 'ps-4 sm:ps-1.5',
@@ -363,7 +370,8 @@ const HeaderBar: React.FC<HeaderBarProps> = ({
             )}
             <button
               title={_('Go to Library')}
-              className='btn btn-ghost hidden h-8 min-h-8 w-8 p-0 sm:flex'
+              aria-label={_('Go to Library')}
+              className='btn btn-ghost touch-target flex h-8 min-h-8 w-8 p-0 transition-transform duration-150 active:scale-95'
               onClick={onGoToLibrary}
             >
               <Books size={iconSize18} weight='regular' />
@@ -472,15 +480,140 @@ const HeaderBar: React.FC<HeaderBarProps> = ({
           </div>
         </div>
 
-        <div className='header-tools-end bg-base-100 z-20 ms-auto flex h-full min-w-max items-center gap-x-4 ps-2 max-[350px]:gap-x-2'>
+        <div className='header-tools-end bg-base-100 z-20 ms-auto flex h-full min-w-max items-center gap-x-2 ps-2 sm:gap-x-3 max-[350px]:gap-x-1'>
+          {/* Desktop 1-tap Appearance Quick Popover (Aa) */}
+          <div className='hidden sm:flex'>
+            <Dropdown
+              label={_('Font & Appearance')}
+              containerClassName='h-8'
+              className='exclude-title-bar-mousedown dropdown-bottom dropdown-end'
+              buttonClassName='btn btn-ghost h-8 min-h-8 w-8 p-0 mt-0 transition-transform duration-150 active:scale-95'
+              toggleButton={<TextAa size={iconSize18} />}
+              onToggle={handleToggleDropdown}
+            >
+              <div className='flex w-56 flex-col gap-3 p-1.5 font-sans'>
+                <div className='flex items-center justify-between'>
+                  <span className='text-base-content/70 text-xs font-semibold'>
+                    {_('Font Size')}
+                  </span>
+                  <div className='flex items-center gap-1'>
+                    <button
+                      type='button'
+                      aria-label={_('Decrease font size')}
+                      className='btn btn-ghost btn-xs border-base-content/15 h-7 min-h-7 w-7 rounded-full border p-0 active:scale-95'
+                      onClick={() => {
+                        const cur = viewSettings?.defaultFontSize ?? 16;
+                        void saveViewSettings(
+                          envConfig,
+                          bookKey,
+                          'defaultFontSize',
+                          Math.max(10, cur - 1),
+                        );
+                      }}
+                    >
+                      <Minus size={13} />
+                    </button>
+                    <span className='min-w-[2.5rem] text-center text-xs font-medium tabular-nums'>
+                      {viewSettings?.defaultFontSize ?? 16}
+                    </span>
+                    <button
+                      type='button'
+                      aria-label={_('Increase font size')}
+                      className='btn btn-ghost btn-xs border-base-content/15 h-7 min-h-7 w-7 rounded-full border p-0 active:scale-95'
+                      onClick={() => {
+                        const cur = viewSettings?.defaultFontSize ?? 16;
+                        void saveViewSettings(
+                          envConfig,
+                          bookKey,
+                          'defaultFontSize',
+                          Math.min(48, cur + 1),
+                        );
+                      }}
+                    >
+                      <Plus size={13} />
+                    </button>
+                  </div>
+                </div>
+                <div className='flex items-center justify-between'>
+                  <span className='text-base-content/70 text-xs font-semibold'>
+                    {_('Line Height')}
+                  </span>
+                  <div className='flex items-center gap-1'>
+                    <button
+                      type='button'
+                      aria-label={_('Decrease line height')}
+                      className='btn btn-ghost btn-xs border-base-content/15 h-7 min-h-7 w-7 rounded-full border p-0 active:scale-95'
+                      onClick={() => {
+                        const cur = viewSettings?.lineHeight ?? 1.6;
+                        const next = Math.max(1.0, Math.round((cur - 0.1) * 10) / 10);
+                        void saveViewSettings(envConfig, bookKey, 'lineHeight', next);
+                      }}
+                    >
+                      <Minus size={13} />
+                    </button>
+                    <span className='min-w-[2.5rem] text-center text-xs font-medium tabular-nums'>
+                      {(viewSettings?.lineHeight ?? 1.6).toFixed(1)}
+                    </span>
+                    <button
+                      type='button'
+                      aria-label={_('Increase line height')}
+                      className='btn btn-ghost btn-xs border-base-content/15 h-7 min-h-7 w-7 rounded-full border p-0 active:scale-95'
+                      onClick={() => {
+                        const cur = viewSettings?.lineHeight ?? 1.6;
+                        const next = Math.min(3.0, Math.round((cur + 0.1) * 10) / 10);
+                        void saveViewSettings(envConfig, bookKey, 'lineHeight', next);
+                      }}
+                    >
+                      <Plus size={13} />
+                    </button>
+                  </div>
+                </div>
+                <div className='flex items-center justify-between gap-1.5 pt-0.5'>
+                  {[
+                    { name: 'default', bg: '#FAF7F0', fg: '#1F1B18', label: 'Paper' },
+                    { name: 'sepia', bg: '#F1E8D0', fg: '#5B4636', label: 'Sepia' },
+                    { name: 'grass', bg: '#D7DBBD', fg: '#232C16', label: 'Grass' },
+                    { name: 'nord', bg: '#2E3440', fg: '#D8DEE9', label: 'Nord' },
+                    { name: 'oled', bg: '#000000', fg: '#D2CFC7', label: 'OLED' },
+                  ].map((sw) => (
+                    <button
+                      key={sw.name}
+                      type='button'
+                      title={_(sw.label)}
+                      aria-label={_(sw.label)}
+                      onClick={() => {
+                        setThemeColor(sw.name);
+                        if (sw.name === 'oled' || sw.name === 'nord') setThemeMode('dark');
+                      }}
+                      className='border-base-content/20 h-7 flex-1 rounded-lg border text-[10px] font-medium transition-transform active:scale-95'
+                      style={{ backgroundColor: sw.bg, color: sw.fg }}
+                    >
+                      Aa
+                    </button>
+                  ))}
+                </div>
+              </div>
+            </Dropdown>
+          </div>
+          {/* 1-tap Light / Dark toggle */}
+          <button
+            type='button'
+            title={isDarkMode ? _('Light Mode') : _('Dark Mode')}
+            aria-label={isDarkMode ? _('Light Mode') : _('Dark Mode')}
+            data-testid='header-theme-mode-toggle'
+            className='btn btn-ghost hidden h-8 min-h-8 w-8 p-0 transition-transform duration-150 active:scale-95 sm:flex'
+            onClick={() => setThemeMode(isDarkMode ? 'light' : 'dark')}
+          >
+            {isDarkMode ? <Sun size={iconSize18} /> : <Moon size={iconSize18} />}
+          </button>
           <TranslationToggler bookKey={bookKey} />
           <NotebookToggler bookKey={bookKey} />
           <Dropdown
             label={_('View Options')}
             containerClassName='h-8'
             className='exclude-title-bar-mousedown dropdown-bottom dropdown-end'
-            buttonClassName='btn btn-ghost h-8 min-h-8 w-8 p-0 mt-0'
-            toggleButton={<List size={iconSize18} />}
+            buttonClassName='btn btn-ghost h-8 min-h-8 w-8 p-0 mt-0 transition-transform duration-150 active:scale-95'
+            toggleButton={<SlidersHorizontal size={iconSize18} />}
             onToggle={handleToggleDropdown}
           >
             <ViewMenu
@@ -500,13 +633,11 @@ const HeaderBar: React.FC<HeaderBarProps> = ({
               />
             </ModalPortal>
           )}
-          {isReflowSheetOpen && (
-            <SenseGroupQuickSheet
-              isOpen={isReflowSheetOpen}
-              bookKey={bookKey}
-              onClose={() => setIsReflowSheetOpen(false)}
-            />
-          )}
+          <SenseGroupQuickSheet
+            isOpen={isReflowSheetOpen}
+            bookKey={bookKey}
+            onClose={() => setIsReflowSheetOpen(false)}
+          />
           <WindowButtons
             className='window-buttons flex items-center'
             headerRef={headerRef}

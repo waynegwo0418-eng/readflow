@@ -441,8 +441,8 @@
   }
 
   .window-button {
-    @apply inline-flex h-6 w-6 items-center justify-center rounded-full;
-    @apply transform transition duration-200 ease-in-out hover:scale-105;
+    @apply inline-flex h-7 w-7 items-center justify-center rounded-full;
+    @apply transform transition duration-150 ease-out hover:scale-105 active:scale-95;
   }
 
   .rounded-window {
@@ -520,6 +520,14 @@
      menu into the viewport from its measured box, and a menu mid-scale measures
      narrower than it ends up (#5259 regression guard in dropdown-viewport). */
   :where(.dropdown .dropdown-content) {
+    transition:
+      opacity 150ms cubic-bezier(0.22, 1, 0.36, 1),
+      transform 150ms cubic-bezier(0.22, 1, 0.36, 1),
+      visibility 150ms;
+    transform-origin: top center;
+  }
+
+  html[data-eink='true'] :where(.dropdown .dropdown-content) {
     animation: none;
     transition: none;
   }
@@ -531,12 +539,16 @@
     .dropdown:not(details, .dropdown-open, .dropdown-hover:hover, :focus-within) .dropdown-content
   ) {
     visibility: hidden;
+    opacity: 0;
+    transform: translateY(-4px);
+    pointer-events: none;
   }
 
   .dropdown-content {
     @apply bg-base-100;
     padding: 10px;
-    box-shadow: 0 2px 5px rgba(0, 0, 0, 0.15);
+    border: 1px solid var(--border-subtle, rgba(31, 27, 24, 0.1));
+    box-shadow: var(--shadow-float, 0 4px 16px rgba(0, 0, 0, 0.18));
     border-radius: 14px;
   }
 

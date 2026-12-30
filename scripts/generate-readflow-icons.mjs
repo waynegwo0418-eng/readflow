@@ -145,8 +145,9 @@ async function main() {
   );
 
   // 6. Web / PWA / public assets & copy to data/icons/readest-book.png
-  await renderSvgToPng(page, iconSvg, path.join(appDir, 'public', 'icon.png'), 512, { transparent: true, rounded: true });
-  await renderSvgToPng(page, iconSvg, path.join(appDir, 'public', 'icon-192.png'), 192, { transparent: true, rounded: true });
+  // Full-bleed opaque squares satisfy PWA "any maskable" and avoid double-rounding inside rounded-xl/2xl in-app wrappers.
+  await renderSvgToPng(page, iconSvg, path.join(appDir, 'public', 'icon.png'), 512, { transparent: false, rounded: false });
+  await renderSvgToPng(page, iconSvg, path.join(appDir, 'public', 'icon-192.png'), 192, { transparent: false, rounded: false });
   await renderSvgToPng(page, iconSvg, path.join(appDir, 'public', 'icon-tiny.png'), 128, { transparent: true, rounded: true });
   await renderSvgToPng(page, iconSvg, path.join(appDir, 'public', 'apple-touch-icon.png'), 180, { transparent: false });
   fs.copyFileSync(path.join(appDir, 'src-tauri', 'icons', 'icon.ico'), path.join(appDir, 'public', 'favicon.ico'));

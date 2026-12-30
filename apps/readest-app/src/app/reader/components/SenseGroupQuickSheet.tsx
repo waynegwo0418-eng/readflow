@@ -21,7 +21,50 @@ export interface ReflowPreviewSegment {
 export function buildReflowPreviewSegments(
   mode: ReflowMode,
   rhythm: CascadeRhythm,
+  isEnglish = false,
 ): ReflowPreviewSegment[] {
+  if (isEnglish) {
+    if (mode === 'original') {
+      return [
+        {
+          text: 'Reading is a quiet journey where we pause between lines, tracing the shape of ideas and listening to the echo within.',
+          isParaStart: true,
+          indentLevel: 0,
+        },
+        {
+          text: 'When typography learns to breathe, the eye no longer tires; every pause becomes a lantern for understanding.',
+          isParaStart: true,
+          indentLevel: 0,
+        },
+      ];
+    }
+    if (mode === 'sentence') {
+      return [
+        {
+          text: 'Reading is a quiet journey where we pause between lines.',
+          isParaStart: true,
+          indentLevel: 0,
+        },
+        {
+          text: 'We trace ideas and listen to the echo within.',
+          isParaStart: false,
+          indentLevel: 0,
+        },
+        {
+          text: 'When typography breathes, every pause lights understanding.',
+          isParaStart: true,
+          indentLevel: 0,
+        },
+      ];
+    }
+    return [
+      { text: 'Reading is a quiet journey,', isParaStart: true, indentLevel: 0 },
+      { text: 'where we pause between lines,', isParaStart: false, indentLevel: 1 },
+      { text: 'tracing the shape of ideas.', isParaStart: false, indentLevel: 2 },
+      { text: 'When typography learns to breathe,', isParaStart: true, indentLevel: 0 },
+      { text: 'every pause lights understanding.', isParaStart: false, indentLevel: 1 },
+    ];
+  }
   if (mode === 'original') {
     return [
       {
@@ -133,18 +176,30 @@ const SenseGroupQuickSheet: React.FC<SenseGroupQuickSheetProps> = ({
   const paraMarkerStyle: ParaMarkerStyle = viewSettings?.paraMarkerStyle || 'bar';
   const doubleClickSaveQuote = !!viewSettings?.doubleClickSaveQuote;
 
-  const previewSegments = buildReflowPreviewSegments(reflowMode, cascadeRhythm);
+  const isEnglishPreview = /^en\b/i.test(bookData?.book?.primaryLanguage ?? '');
+  const previewSegments = buildReflowPreviewSegments(reflowMode, cascadeRhythm, isEnglishPreview);
+  const [isApplying, setIsApplying] = React.useState(false);
 
   const handleSelectMode = async (nextMode: ReflowMode) => {
-    if (isDisabled || nextMode === reflowMode) return;
-    await saveViewSettings(envConfig, bookKey, 'reflowMode', nextMode, false, false);
-    recreateViewer(envConfig, bookKey);
+    if (isDisabled || isApplying || nextMode === reflowMode) return;
+    setIsApplying(true);
+    try {
+      await saveViewSettings(envConfig, bookKey, 'reflowMode', nextMode, false, false);
+      recreateViewer(envConfig, bookKey);
+    } finally {
+      setTimeout(() => setIsApplying(false), 300);
+    }
   };
 
   const handleSelectRhythm = async (nextRhythm: CascadeRhythm) => {
-    if (isDisabled || nextRhythm === cascadeRhythm) return;
-    await saveViewSettings(envConfig, bookKey, 'cascadeRhythm', nextRhythm, false, false);
-    recreateViewer(envConfig, bookKey);
+    if (isDisabled || isApplying || nextRhythm === cascadeRhythm) return;
+    setIsApplying(true);
+    try {
+      await saveViewSettings(envConfig, bookKey, 'cascadeRhythm', nextRhythm, false, false);
+      recreateViewer(envConfig, bookKey);
+    } finally {
+      setTimeout(() => setIsApplying(false), 300);
+    }
   };
 
   const handleToggleCascadeIndent = () => {
@@ -228,21 +283,22 @@ const SenseGroupQuickSheet: React.FC<SenseGroupQuickSheetProps> = ({
       {/* Reflow Mode */}
       <div className='space-y-2'>
         <span className='text-base-content/65 text-xs font-semibold'>{_('Reflow Mode')}</span>
-        <div className='grid grid-cols-3 gap-2'>
+        <div className='grid grid-cols-3 gap-1.5 sm:gap-2'>
           {modeOptions.map((opt) => {
             const active = reflowMode === opt.value;
             return (
               <button
                 key={opt.value}
                 type='button'
-                disabled={isDisabled}
+                disabled={isDisabled || isApplying}
                 aria-pressed={active}
                 onClick={() => void handleSelectMode(opt.value)}
                 className={clsx(
-                  'rounded-xl border px-2.5 py-2 text-xs font-medium transition-colors',
+                  'min-h-10 rounded-xl border px-1.5 py-2 text-[11px] font-medium leading-tight transition-all active:scale-[0.97] sm:px-2.5 sm:text-xs',
                   active
                     ? 'bg-primary text-primary-content border-primary shadow-xs'
                     : 'bg-base-100 border-base-content/12 text-base-content/80 hover:border-base-content/25',
+                  isApplying && 'opacity-70',
                 )}
               >
                 {opt.label}

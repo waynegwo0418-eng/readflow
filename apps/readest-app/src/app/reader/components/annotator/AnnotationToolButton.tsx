@@ -30,7 +30,7 @@ const AnnotationToolButton: React.FC<AnnotationToolButtonProps> = ({
         onClick={handleClick}
         aria-label={tooltipText}
         className={clsx(
-          'flex h-8 min-h-8 w-8 items-center justify-center p-0',
+          'touch-target flex h-8 min-h-8 w-8 items-center justify-center p-0 transition-transform duration-150 active:scale-95',
           disabled
             ? 'cursor-not-allowed opacity-50'
             : 'not-eink:hover:bg-base-200 eink:hover:border rounded-md',

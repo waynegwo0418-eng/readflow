@@ -216,8 +216,8 @@ const ReadingTimeChart: React.FC<ReadingTimeChartProps> = ({
                 className={clsx(
                   'mx-auto w-full max-w-10 rounded-t-sm transition-colors duration-150',
                   selected === index
-                    ? 'bg-base-content'
-                    : 'bg-base-content/55 group-hover:bg-base-content/80',
+                    ? 'bg-primary eink:bg-base-content'
+                    : 'bg-primary/55 group-hover:bg-primary/80 eink:bg-base-content/60',
                 )}
                 style={{
                   height: item.seconds > 0 ? `${Math.max(2, (item.seconds / max) * 100)}%` : 0,

@@ -129,11 +129,9 @@ const SidebarContent: React.FC<{
       </div>
       <div
         className='shrink-0'
-        style={
-          {
-            // paddingBottom: 'calc(env(safe-area-inset-bottom, 0px) / 2)',
-          }
-        }
+        style={{
+          paddingBottom: 'env(safe-area-inset-bottom, 0px)',
+        }}
       >
         <TabNavigation activeTab={activeTab} onTabChange={handleTabChange} />
       </div>

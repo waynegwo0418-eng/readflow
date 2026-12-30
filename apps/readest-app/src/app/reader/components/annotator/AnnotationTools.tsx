@@ -1,16 +1,22 @@
-import { IconType } from 'react-icons';
-import { FiSearch } from 'react-icons/fi';
-import { FiCopy } from 'react-icons/fi';
-import { FiLink } from 'react-icons/fi';
-import { FiShare } from 'react-icons/fi';
-import { MdQrCode2 } from 'react-icons/md';
-import { FiImage } from 'react-icons/fi';
-import { PiHighlighterFill } from 'react-icons/pi';
-import { LuBookA, LuBookOpenText, LuBookPlus, LuScanSearch, LuSparkles } from 'react-icons/lu';
-import { BsPencilSquare } from 'react-icons/bs';
-import { BsTranslate } from 'react-icons/bs';
-import { FaHeadphones } from 'react-icons/fa6';
-import { IoIosBuild } from 'react-icons/io';
+import type React from 'react';
+import {
+  BookBookmark,
+  BookOpenText,
+  Copy,
+  Headphones,
+  Highlighter,
+  Image,
+  Link,
+  MagnifyingGlass,
+  NotePencil,
+  Plus,
+  QrCode,
+  Scan,
+  ShareNetwork,
+  Sparkle,
+  Translate,
+  Wrench,
+} from '@/components/icons';
 import { AnnotationToolType } from '@/types/annotator';
 import { isSystemDictionarySupported } from '@/services/dictionaries/systemDictionary';
 import { useSettingsStore } from '@/store/settingsStore';
@@ -20,7 +26,7 @@ type AnnotationToolButton = {
   type: AnnotationToolType;
   label: string;
   tooltip: string;
-  Icon: IconType;
+  Icon: React.ElementType;
   quickAction?: boolean;
 };
 
@@ -31,7 +37,7 @@ function createAnnotationToolButtons<T extends AnnotationToolType>(
           type: K;
           label: string;
           tooltip: string;
-          Icon: IconType;
+          Icon: React.ElementType;
           quickAction?: boolean;
         };
       }[T][]
@@ -45,105 +51,105 @@ export const annotationToolButtons = createAnnotationToolButtons([
     type: 'copy',
     label: _('Copy'),
     tooltip: _('Copy text after selection'),
-    Icon: FiCopy,
+    Icon: Copy,
     quickAction: true,
   },
   {
     type: 'copylink',
     label: _('Copy Link'),
     tooltip: _('Copy link to text after selection'),
-    Icon: FiLink,
+    Icon: Link,
   },
   {
     type: 'highlight',
     label: _('Highlight'),
     tooltip: _('Highlight text after selection'),
-    Icon: PiHighlighterFill,
+    Icon: Highlighter,
     quickAction: true,
   },
   {
     type: 'annotate',
     label: _('Annotate'),
     tooltip: _('Annotate text after selection'),
-    Icon: BsPencilSquare,
+    Icon: NotePencil,
   },
   {
     type: 'search',
     label: _('Search'),
     tooltip: _('Search text after selection'),
-    Icon: FiSearch,
+    Icon: MagnifyingGlass,
     quickAction: true,
   },
   {
     type: 'dictionary',
     label: _('Dictionary'),
     tooltip: _('Look up text in dictionary after selection'),
-    Icon: LuBookA,
+    Icon: BookOpenText,
     quickAction: true,
   },
   {
     type: 'contextdictionary',
     label: _('Context Dictionary'),
     tooltip: _('Look up text in the context dictionary after selection'),
-    Icon: LuSparkles,
+    Icon: Sparkle,
   },
   {
     type: 'xray',
     label: _('X-Ray'),
     tooltip: _('Look up text in the X-Ray after selection'),
-    Icon: LuScanSearch,
+    Icon: Scan,
   },
   {
     type: 'systemdictionary',
     label: _('System Dictionary'),
     tooltip: _('Look up text in the system dictionary after selection'),
-    Icon: LuBookOpenText,
+    Icon: BookBookmark,
     quickAction: true,
   },
   {
     type: 'vocabulary',
     label: _('Add to Vocabulary'),
     tooltip: _('Add the selected word to the vocabulary list'),
-    Icon: LuBookPlus,
+    Icon: Plus,
   },
   {
     type: 'translate',
     label: _('Translate'),
     tooltip: _('Translate text after selection'),
-    Icon: BsTranslate,
+    Icon: Translate,
     quickAction: true,
   },
   {
     type: 'tts',
     label: _('Speak'),
     tooltip: _('Read text aloud after selection'),
-    Icon: FaHeadphones,
+    Icon: Headphones,
     quickAction: true,
   },
   {
     type: 'proofread',
     label: _('Proofread'),
     tooltip: _('Proofread text after selection'),
-    Icon: IoIosBuild,
+    Icon: Wrench,
   },
   {
     type: 'share',
     label: _('Share'),
     tooltip: _('Share text after selection'),
-    Icon: FiShare,
+    Icon: ShareNetwork,
     quickAction: true,
   },
   {
     type: 'shareqr',
     label: _('Share as QR Code'),
     tooltip: _('Show a QR code for the selected text'),
-    Icon: MdQrCode2,
+    Icon: QrCode,
   },
   {
     type: 'quotecard',
     label: _('Quote Card'),
     tooltip: _('Create a quote card image from the selection'),
-    Icon: FiImage,
+    Icon: Image,
   },
 ]);
 

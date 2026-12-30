@@ -310,7 +310,9 @@ const StreamItem = ({
   </div>
 );
 const StreamFooter = ({ context }: { context?: StreamContext }) => (
-  <div style={{ paddingBottom: context?.height || 34 }}>
+  <div
+    style={{ paddingBottom: `calc(${context?.height || 34}px + var(--now-playing-inset, 0px))` }}
+  >
     {/* Rides the pull-to-refresh rubber band with the shelf rows. */}
     {context?.action && <div className='transform-wrapper'>{context.action}</div>}
   </div>

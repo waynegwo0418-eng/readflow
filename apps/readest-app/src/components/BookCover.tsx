@@ -172,15 +172,18 @@ const BookCover: React.FC<BookCoverProps> = memo<BookCoverProps>(
                 onError={handleImageError}
               />
             )}
-            <div
-              className={`book-spine absolute inset-0 ${shouldShowSpine ? 'visible' : 'invisible'}`}
-            />
+            <div className={clsx('book-spine absolute inset-0', !shouldShowSpine && 'invisible')} />
           </>
         ) : (
-          <div className={clsx('flex h-full w-full justify-start')}>
+          <div
+            className={clsx(
+              'flex h-full w-full',
+              mode === 'grid' ? 'justify-center' : 'justify-start',
+            )}
+          >
             <div
               className={clsx(
-                'flex h-full max-h-full',
+                'relative flex h-full max-h-full',
                 mode === 'grid' ? 'items-end' : 'items-center',
               )}
             >
@@ -203,7 +206,7 @@ const BookCover: React.FC<BookCoverProps> = memo<BookCoverProps>(
                 />
               )}
               <div
-                className={`book-spine absolute inset-0 ${shouldShowSpine ? 'visible' : 'invisible'}`}
+                className={clsx('book-spine absolute inset-0', !shouldShowSpine && 'invisible')}
               />
             </div>
           </div>

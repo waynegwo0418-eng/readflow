@@ -1,6 +1,6 @@
 import clsx from 'clsx';
 import React from 'react';
-import { MdSpeed } from 'react-icons/md';
+import { Gauge } from '@/components/icons';
 import { speedToPosition } from '@/app/reader/utils/autoScrollSpeedGesture';
 
 interface AutoScrollSpeedOverlayProps {
@@ -31,7 +31,7 @@ const AutoScrollSpeedOverlay: React.FC<AutoScrollSpeedOverlayProps> = ({ visible
       aria-hidden
       dir='ltr'
       className={clsx(
-        'pointer-events-none absolute right-0 top-1/2 z-[15] -translate-y-1/2',
+        'pointer-events-none absolute right-0 top-1/2 z-[40] -translate-y-1/2',
         'not-eink:transition-opacity not-eink:duration-200 motion-reduce:transition-none',
         visible ? 'opacity-100' : 'opacity-0',
       )}
@@ -39,18 +39,18 @@ const AutoScrollSpeedOverlay: React.FC<AutoScrollSpeedOverlayProps> = ({ visible
     >
       <div
         className={clsx(
-          'eink-bordered flex flex-col items-center gap-2 rounded-full px-2 py-3',
-          'bg-base-100/90 not-eink:shadow-md',
+          'eink-bordered flex flex-col items-center gap-2 rounded-full border border-[var(--border-subtle)] px-2 py-3',
+          'not-eink:rf-surface-glass eink:bg-base-100 not-eink:shadow-[var(--shadow-float)]',
         )}
       >
-        <span className='text-base-content text-xs tabular-nums'>{speed}%</span>
+        <span className='text-base-content text-[11px] font-medium tabular-nums'>{speed}%</span>
         <div className='bg-base-content/20 relative h-40 w-1.5 overflow-hidden rounded-full'>
           <div
-            className='bg-base-content absolute bottom-0 left-0 w-full rounded-full'
+            className='bg-primary eink:bg-base-content absolute bottom-0 left-0 w-full rounded-full'
             style={{ height: `${fillPercent}%` }}
           />
         </div>
-        <MdSpeed className='text-base-content h-4 w-4' />
+        <Gauge size={16} weight='duotone' className='text-primary eink:text-base-content' />
       </div>
     </div>
   );

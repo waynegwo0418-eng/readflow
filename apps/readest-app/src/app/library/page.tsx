@@ -565,7 +565,7 @@ const LibraryPageContent = ({ searchParams }: { searchParams: ReadonlyURLSearchP
 
   useKeyDownActions({
     onCancel: triggerBackUpOneGroupLevel,
-    enabled: !!appService?.isAndroidApp && !!currentGroupPath,
+    enabled: !!appService?.isAndroidApp && !!currentGroupPath && activeTab === 'library',
   });
 
   useEffect(() => {
@@ -2333,7 +2333,7 @@ const LibraryPageContent = ({ searchParams }: { searchParams: ReadonlyURLSearchP
                 aria-label={_('Library Search Progress')}
                 aria-hidden={librarySearchProgress != null ? 'false' : 'true'}
                 className={clsx(
-                  'progress progress-success absolute bottom-0 left-0 right-0 h-1 translate-y-[2px] transition-opacity duration-200 sm:translate-y-[4px]',
+                  'progress progress-primary absolute bottom-0 left-0 right-0 h-0.5 translate-y-[2px] transition-opacity duration-200',
                   librarySearchProgress != null ? 'opacity-100' : 'opacity-0',
                 )}
                 value={librarySearchProgress ?? 0}
@@ -2343,7 +2343,8 @@ const LibraryPageContent = ({ searchParams }: { searchParams: ReadonlyURLSearchP
                 aria-label={_('Library Sync Progress')}
                 aria-hidden={isSyncing ? 'false' : 'true'}
                 className={clsx(
-                  'progress progress-success absolute bottom-0 left-0 right-0 h-1 translate-y-[2px] transition-opacity duration-200 sm:translate-y-[4px]',
+                  'progress progress-success absolute bottom-0 left-0 right-0 h-0.5 transition-opacity duration-200',
+                  librarySearchProgress != null ? 'translate-y-[5px]' : 'translate-y-[2px]',
                   isSyncing ? 'opacity-100' : 'opacity-0',
                 )}
                 value={syncProgress * 100}
@@ -2452,6 +2453,7 @@ const LibraryPageContent = ({ searchParams }: { searchParams: ReadonlyURLSearchP
               daily={libraryStats?.daily ?? EMPTY_DAILY_MAP}
               streaks={libraryStats?.streaks ?? EMPTY_STREAKS}
               memories={readingMemories}
+              isActive={activeTab === 'home'}
               onOpenBook={handleOpenBookFromTab}
               onShowBookDetails={handleShowDetailsBook}
               onImportBooks={setImportMenuAnchor}
@@ -2499,14 +2501,8 @@ const LibraryPageContent = ({ searchParams }: { searchParams: ReadonlyURLSearchP
           </div>
         )}
       </div>
-      {(loading || isSyncing || isPullingLibrary) && (
-        <div
-          className={clsx(
-            'fixed inset-0 z-50 flex items-center justify-center',
-            // The pull alone can take minutes, or hang: keep the empty library usable meanwhile.
-            !loading && 'pointer-events-none',
-          )}
-        >
+      {loading && (
+        <div className='pointer-events-none fixed inset-0 z-50 flex items-center justify-center'>
           <Spinner loading />
         </div>
       )}

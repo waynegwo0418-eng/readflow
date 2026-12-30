@@ -1,5 +1,5 @@
 import React from 'react';
-import { RiQuillPenLine } from 'react-icons/ri';
+import { NotePencil } from '@/components/icons';
 
 import { useEnv } from '@/context/EnvContext';
 import { useReaderStore } from '@/store/readerStore';
@@ -20,6 +20,7 @@ const NotebookToggler: React.FC<NotebookTogglerProps> = ({ bookKey }) => {
   const { sideBarBookKey, setSideBarBookKey } = useSidebarStore();
   const { isNotebookVisible, toggleNotebook } = useNotebookStore();
   const iconSize18 = useResponsiveSize(18);
+  const isActive = sideBarBookKey === bookKey && isNotebookVisible;
 
   const handleToggleSidebar = () => {
     if (appService?.isMobile) {
@@ -35,12 +36,13 @@ const NotebookToggler: React.FC<NotebookTogglerProps> = ({ bookKey }) => {
   return (
     <Button
       icon={
-        sideBarBookKey == bookKey && isNotebookVisible ? (
-          <RiQuillPenLine size={iconSize18} className='text-base-content' />
-        ) : (
-          <RiQuillPenLine size={iconSize18} className='text-base-content' />
-        )
+        <NotePencil
+          size={iconSize18}
+          weight={isActive ? 'duotone' : 'regular'}
+          className={isActive ? 'text-primary' : 'text-base-content'}
+        />
       }
+      className={isActive ? 'bg-primary/10' : undefined}
       onClick={handleToggleSidebar}
       label={_('Notebook')}
     ></Button>

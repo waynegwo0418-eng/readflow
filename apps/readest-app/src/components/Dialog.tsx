@@ -330,6 +330,10 @@ const Dialog: React.FC<DialogProps> = ({
         releaseBackKeyInterception();
         eventDispatcher.offSync('native-key-down', handleKeyDown);
       }
+      if (previousActiveElementRef.current) {
+        previousActiveElementRef.current.focus();
+        previousActiveElementRef.current = null;
+      }
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [isOpen]);
@@ -400,7 +404,14 @@ const Dialog: React.FC<DialogProps> = ({
         impactFeedback('light');
       }
       setTimeout(() => {
-        modal.style.transform = 'translateY(0%)';
+        // Clear ALL inline drag styles so reused dialogs never reopen stuck at
+        // opacity: 0 or height: 100%.
+        modal.style.transform = '';
+        modal.style.height = '';
+        modal.style.bottom = '';
+        modal.style.transition = '';
+        overlay.style.opacity = '';
+        overlay.style.transition = '';
       }, 300);
     } else if (
       snapHeight &&
