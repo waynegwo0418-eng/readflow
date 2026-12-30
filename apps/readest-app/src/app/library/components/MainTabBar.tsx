@@ -5,6 +5,7 @@ import { useEnv } from '@/context/EnvContext';
 import { useTranslation } from '@/hooks/useTranslation';
 import { useSettingsStore } from '@/store/settingsStore';
 import { useThemeStore } from '@/store/themeStore';
+import { hapticSelection } from '@/utils/haptics';
 
 export type MainTab = 'home' | 'library' | 'stats';
 
@@ -101,7 +102,10 @@ export const MainTabBar: React.FC<MainTabBarProps> = ({ activeTab, onChange, hid
               type='button'
               role='tab'
               aria-selected={active}
-              onClick={() => onChange(tab.id)}
+              onClick={() => {
+                if (!active) hapticSelection(appService?.hasHaptics);
+                onChange(tab.id);
+              }}
               className={clsx(
                 'relative z-10 flex h-11 flex-col items-center justify-center gap-0.5 rounded-full text-[11px] font-semibold transition-all duration-150 active:scale-[0.97]',
                 active

@@ -47,6 +47,7 @@ const HintInfo: React.FC<SectionInfoProps> = ({
   const sideBand = getVerticalChromeBand(gridInsets.right, contentInsets.right - gridInsets.right);
 
   const [hintMessage, setHintMessage] = React.useState<string | null>(null);
+  const [hintVersion, setHintVersion] = React.useState(0);
   const hintTimeout = useRef(2000);
   const dismissTimeout = useRef<ReturnType<typeof setTimeout> | null>(null);
 
@@ -54,6 +55,7 @@ const HintInfo: React.FC<SectionInfoProps> = ({
     const { message, bookKey: hintBookKey, timeout = 2000 } = event.detail;
     if (hintBookKey !== bookKey) return;
     setHintMessage(message);
+    setHintVersion((v) => v + 1);
     hintTimeout.current = timeout;
   };
 
@@ -67,11 +69,12 @@ const HintInfo: React.FC<SectionInfoProps> = ({
 
   useEffect(() => {
     if (dismissTimeout.current) clearTimeout(dismissTimeout.current);
+    if (!hintMessage) return;
     dismissTimeout.current = setTimeout(() => setHintMessage(''), hintTimeout.current);
     return () => {
       if (dismissTimeout.current) clearTimeout(dismissTimeout.current);
     };
-  }, [hintMessage]);
+  }, [hintMessage, hintVersion]);
 
   return (
     <>
@@ -127,6 +130,8 @@ const HintInfo: React.FC<SectionInfoProps> = ({
         <h2
           className={clsx(
             'text-center font-sans line-clamp-1',
+            !isEink && 'transition-opacity duration-200 motion-reduce:transition-none',
+            hintMessage ? 'opacity-100' : 'opacity-0',
             isEink ? 'text-sm font-normal' : 'text-base-content text-xs font-light',
           )}
         >

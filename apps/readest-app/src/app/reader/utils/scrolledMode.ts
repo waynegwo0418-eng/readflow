@@ -40,12 +40,12 @@ export function applyScrolledModeChange(params: {
   if (view) {
     applyPageTurnAttributes(view, updated, isFixedLayout);
   }
-  // Persist via saveViewSettings BEFORE updating local state, so
+  // Persist via saveViewSettings BEFORE calling setViewSettings, so
   // `viewSettings[key] !== value` evaluates true and writes config to disk.
-  // saveViewSettings performs the immutable store update synchronously.
   void saveViewSettings(envConfig, bookKey, 'scrolled', nextScrolled, false, false);
   if (!nextScrolled && wasWebtoonMode) {
     void saveViewSettings(envConfig, bookKey, 'webtoonMode', false, false, false);
   }
+  params.setViewSettings(bookKey, updated);
   return updated;
 }

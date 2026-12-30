@@ -10,6 +10,7 @@
 
 import { describe, it, expect, afterEach, beforeEach, vi } from 'vitest';
 import { act, cleanup, render, screen } from '@testing-library/react';
+import { resetHapticCooldownForTests } from '@/utils/haptics';
 
 vi.mock('@/hooks/useTranslation', () => ({
   useTranslation: () => (value: string) => value,
@@ -73,6 +74,7 @@ const Sheet = ({ onClose }: { onClose: () => void }) => (
 
 beforeEach(() => {
   vi.clearAllMocks();
+  resetHapticCooldownForTests();
   setViewport(390, 844);
 });
 afterEach(() => cleanup());

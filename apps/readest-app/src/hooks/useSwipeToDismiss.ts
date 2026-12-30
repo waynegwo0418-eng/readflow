@@ -1,6 +1,6 @@
 import { useRef } from 'react';
 
-import { impactFeedback } from '@tauri-apps/plugin-haptics';
+import { hapticTap } from '@/utils/haptics';
 import { useEnv } from '@/context/EnvContext';
 import { useDrag } from '@/hooks/useDrag';
 
@@ -57,7 +57,7 @@ export const useSwipeToDismiss = (
       overlay.style.opacity = '0';
       setTimeout(() => onDismiss(), 300);
       if (appService?.hasHaptics) {
-        impactFeedback('light');
+        hapticTap(appService.hasHaptics);
       }
     } else {
       panel.style.transition = 'transform 0.3s ease-out';

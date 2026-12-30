@@ -12,6 +12,7 @@ import { uniqueId } from '@/utils/misc';
 import Button from '@/components/Button';
 import { getCurrentPage } from '@/utils/book';
 import { eventDispatcher } from '@/utils/event';
+import { hapticTap } from '@/utils/haptics';
 import { isCfiInLocation, isLocationBookmarked } from '@/utils/cfi';
 import { nextBooknoteStamp } from '@/utils/booknoteStamp';
 import { useResponsiveSize } from '@/hooks/useResponsiveSize';
@@ -78,6 +79,8 @@ const BookmarkToggler: React.FC<BookmarkTogglerProps> = ({ bookKey }) => {
       if (updatedConfig) {
         saveConfig(envConfig, bookKey, updatedConfig, settings);
       }
+      hapticTap();
+      eventDispatcher.dispatch('hint', { bookKey, message: _('Bookmark added'), timeout: 1500 });
     } else {
       setIsBookmarked(false);
       bookmarks.forEach((item) => {
@@ -89,6 +92,8 @@ const BookmarkToggler: React.FC<BookmarkTogglerProps> = ({ bookKey }) => {
       if (updatedConfig) {
         saveConfig(envConfig, bookKey, updatedConfig, settings);
       }
+      hapticTap();
+      eventDispatcher.dispatch('hint', { bookKey, message: _('Bookmark removed'), timeout: 1500 });
     }
   };
 

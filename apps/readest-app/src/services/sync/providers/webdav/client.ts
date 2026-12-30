@@ -544,10 +544,13 @@ const requestWithMethod = async (
     Authorization: buildAuthHeader(config.username, config.password),
     ...(init.headers || {}),
   };
-  // Retry transient 408/429/5xx failures on idempotent methods (GET/HEAD/DELETE/
-  // MKCOL) as well as replayable PUTs so rate-limited servers like Nutstore (429)
-  // do not fail sync immediately on the first burst.
-  const attempts = ['PUT', 'MKCOL', 'GET', 'HEAD', 'DELETE'].includes(method) ? 3 : 1;
+  // Retry transient 408/429/5xx failures on replayable uploads/mkdirs and
+  // transient 429/502/503/504 bursts on GET/HEAD so rate-limited servers like
+  // Nutstore (429) do not fail sync immediately. Never retry timeouts, DELETE,
+  // or native OS/string errors (e.g. "Too many open files").
+  const attempts = ['PUT', 'MKCOL', 'GET', 'HEAD'].includes(method) ? 3 : 1;
+  const retryStatuses =
+    method === 'PUT' || method === 'MKCOL' ? [408, 429, 500, 502, 503, 504] : [429, 502, 503, 504];
   for (let attempt = 0; ; attempt++) {
     try {
       const response = await fetchWithTimeout(
@@ -556,17 +559,15 @@ const requestWithMethod = async (
         { method, headers, body: init.body ?? null },
         timeoutForMethod(method),
       );
-      if (attempt + 1 >= attempts || ![408, 429, 500, 502, 503, 504].includes(response.status)) {
+      if (!response || attempt + 1 >= attempts || !retryStatuses.includes(response.status)) {
         return response;
       }
       await response.body?.cancel();
     } catch (e) {
-      if (attempt + 1 >= attempts) {
-        throw new WebDAVRequestError(
-          (e instanceof Error ? e.message : String(e)) || 'Network error',
-          undefined,
-          'NETWORK',
-        );
+      const message = (e instanceof Error ? e.message : String(e)) || 'Network error';
+      const isNonRetryable = !(e instanceof Error) || /timed out/i.test(message);
+      if (isNonRetryable || attempt + 1 >= attempts) {
+        throw new WebDAVRequestError(message, undefined, 'NETWORK');
       }
     }
     await new Promise((resolve) => setTimeout(resolve, 250 * 2 ** attempt));

@@ -2,10 +2,19 @@
 
 import clsx from 'clsx';
 import { useEffect, useRef, useState } from 'react';
+import {
+  ArrowCounterClockwise,
+  ArrowLeft,
+  Check,
+  Copy,
+  House,
+  WarningCircle,
+} from '@/components/icons';
 import WindowButtons from '@/components/WindowButtons';
 import { useEnv } from '@/context/EnvContext';
 import { useTrafficLight } from '@/hooks/useTrafficLight';
 import { useTranslation } from '@/hooks/useTranslation';
+import { writeTextToClipboard } from '@/utils/clipboard';
 import { parseWebViewInfo } from '@/utils/ua';
 import { handleGlobalError } from '@/utils/error';
 
@@ -18,6 +27,7 @@ export default function ErrorPage({ error, reset }: ErrorPageProps) {
   const _ = useTranslation();
   const { appService } = useEnv();
   const [browserInfo, setBrowserInfo] = useState('');
+  const [copied, setCopied] = useState(false);
   const titlebarRef = useRef<HTMLDivElement>(null);
   const { isTrafficLightVisible } = useTrafficLight(titlebarRef);
   const windowButtonVisible = appService?.hasWindowBar && !isTrafficLightVisible;
@@ -42,6 +52,18 @@ export default function ErrorPage({ error, reset }: ErrorPageProps) {
     }
   };
 
+  const handleCopyDiagnostics = async () => {
+    const lines = [
+      `Message: ${error.message}`,
+      browserInfo ? `Browser: ${browserInfo}` : '',
+      error.digest ? `Error ID: ${error.digest}` : '',
+      error.stack ? `Stack:\n${error.stack.split('\n').slice(0, 8).join('\n')}` : '',
+    ].filter(Boolean);
+    await writeTextToClipboard(lines.join('\n'));
+    setCopied(true);
+    setTimeout(() => setCopied(false), 2000);
+  };
+
   return (
     <div className='bg-base-200 flex min-h-screen flex-col'>
       {appService?.hasWindowBar && (
@@ -60,91 +82,78 @@ export default function ErrorPage({ error, reset }: ErrorPageProps) {
           />
         </div>
       )}
-      <div className='hero flex-1'>
-        <div className='hero-content text-center'>
-          <div className='w-full max-w-2xl p-1'>
-            <div className='mb-8 mt-6'>
-              <div className='text-error animate-pulse text-8xl'>⚠️</div>
+      <div className='hero flex-1 px-4 py-8'>
+        <div className='rf-card w-full max-w-xl rounded-3xl p-6 text-center sm:p-8'>
+          <div className='bg-error/10 text-error mx-auto mb-5 flex h-16 w-16 items-center justify-center rounded-2xl'>
+            <WarningCircle size={34} weight='duotone' />
+          </div>
+
+          <h1 className='text-base-content mb-2 text-2xl font-bold tracking-tight sm:text-3xl'>
+            {_('Something went wrong')}
+          </h1>
+
+          <p className='text-base-content/65 mb-6 text-sm leading-relaxed'>
+            {_('Something went wrong. Please try again or return to your library.')}
+          </p>
+
+          <div className='bg-base-200/75 border-base-content/10 mb-6 overflow-hidden rounded-2xl border p-4 text-start'>
+            <div className='mb-2 flex items-center justify-between gap-2'>
+              <h3 className='text-base-content text-xs font-bold uppercase tracking-wider'>
+                {_('Error Details:')}
+              </h3>
+              <button
+                type='button'
+                onClick={() => void handleCopyDiagnostics()}
+                className='btn btn-ghost btn-xs gap-1 rounded-full'
+              >
+                {copied ? <Check size={14} weight='bold' /> : <Copy size={14} />}
+                <span>{copied ? _('Copied') : _('Copy Diagnostics')}</span>
+              </button>
             </div>
-
-            <h1 className='text-base-content mb-4 text-5xl font-bold'>Oops!</h1>
-
-            <p className='text-base-content/70 mb-8 text-lg'>
-              {_('Something went wrong. Please try again or return to your library.')}
+            <p className='overflow-wrap-anywhere text-error w-full break-words font-mono text-xs'>
+              {error.message}
             </p>
+            {browserInfo && (
+              <p className='overflow-wrap-anywhere text-base-content/70 mt-2 w-full break-words font-mono text-xs'>
+                Browser: {browserInfo}
+              </p>
+            )}
+            {error.stack && (
+              <p className='overflow-wrap-anywhere text-base-content/60 mt-2 w-full whitespace-pre-wrap break-words font-mono text-[11px]'>
+                {error.stack.split('\n').slice(0, 3).join('\n')}
+              </p>
+            )}
+            {error.digest && (
+              <p className='overflow-wrap-anywhere text-base-content/50 mt-2 w-full break-words text-xs'>
+                Error ID: {error.digest}
+              </p>
+            )}
+          </div>
 
-            <div className='alert alert-error mb-8 overflow-hidden'>
-              <div className='w-full min-w-0 flex-col items-start text-left'>
-                <h3 className='mb-2 font-bold'>{_('Error Details:')}</h3>
-                <p className='overflow-wrap-anywhere w-full break-words font-mono text-sm'>
-                  {error.message}
-                </p>
-                {browserInfo && (
-                  <p className='overflow-wrap-anywhere mt-2 w-full break-words font-mono text-sm'>
-                    Browser: {browserInfo}
-                  </p>
-                )}
-                {error.stack && (
-                  <p className='overflow-wrap-anywhere mt-2 w-full whitespace-pre-wrap break-words font-mono text-sm'>
-                    {error.stack.split('\n').slice(0, 3).join('\n')}
-                  </p>
-                )}
-                {error.digest && (
-                  <p className='overflow-wrap-anywhere mt-2 w-full break-words text-xs opacity-70'>
-                    Error ID: {error.digest}
-                  </p>
-                )}
-              </div>
-            </div>
+          <div className='flex flex-col gap-3'>
+            <button type='button' onClick={reset} className='btn btn-primary rounded-full'>
+              <ArrowCounterClockwise size={18} />
+              {_('Try Again')}
+            </button>
 
-            <div className='flex flex-col gap-4'>
-              <button onClick={reset} className='btn btn-primary btn-lg'>
-                <svg className='mr-2 h-5 w-5' fill='none' stroke='currentColor' viewBox='0 0 24 24'>
-                  <path
-                    strokeLinecap='round'
-                    strokeLinejoin='round'
-                    strokeWidth={2}
-                    d='M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15'
-                  />
-                </svg>
-                {_('Try Again')}
+            <div className='flex gap-3'>
+              <button
+                type='button'
+                onClick={handleGoBack}
+                className='btn btn-ghost border-base-content/10 flex-1 rounded-full border'
+              >
+                <ArrowLeft size={16} />
+                {_('Go Back')}
               </button>
 
-              <div className='flex gap-3'>
-                <button onClick={handleGoBack} className='btn btn-outline flex-1'>
-                  <svg
-                    className='mr-2 h-4 w-4'
-                    fill='none'
-                    stroke='currentColor'
-                    viewBox='0 0 24 24'
-                  >
-                    <path
-                      strokeLinecap='round'
-                      strokeLinejoin='round'
-                      strokeWidth={2}
-                      d='M10 19l-7-7m0 0l7-7m-7 7h18'
-                    />
-                  </svg>
-                  {_('Go Back')}
-                </button>
-
-                <button onClick={handleGoHome} className='btn btn-outline flex-1'>
-                  <svg
-                    className='mr-2 h-4 w-4'
-                    fill='none'
-                    stroke='currentColor'
-                    viewBox='0 0 24 24'
-                  >
-                    <path
-                      strokeLinecap='round'
-                      strokeLinejoin='round'
-                      strokeWidth={2}
-                      d='M3 12l2-2m0 0l7-7 7 7M5 10v10a1 1 0 001 1h3m10-11l2 2m-2-2v10a1 1 0 01-1 1h-3m-6 0a1 1 0 001-1v-4a1 1 0 011-1h2a1 1 0 011 1v4a1 1 0 001 1m-6 0h6'
-                    />
-                  </svg>
-                  {_('Your Library')}
-                </button>
-              </div>
+              <button
+                type='button'
+                onClick={handleGoHome}
+                className='btn btn-ghost border-base-content/10 flex-1 rounded-full border'
+              >
+                <House size={16} />
+                {_('Your Library')}
+              </button>
             </div>
           </div>
         </div>

@@ -35,8 +35,7 @@ const Ribbon: React.FC<{ isBwEink?: boolean }> = ({ isBwEink }) => {
         imageRendering='optimizeQuality'
       >
         <polygon
-          fill='#F44336'
-          className={clsx(isBwEink && 'fill-base-content stroke-base-100')}
+          className={clsx(isBwEink ? 'fill-base-content stroke-base-100' : 'fill-primary')}
           strokeWidth={isBwEink ? 2 : 0}
           vectorEffect='non-scaling-stroke'
           points='100 100, 50 78, 0 100, 0 0, 100 0'

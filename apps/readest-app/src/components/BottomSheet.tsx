@@ -3,7 +3,7 @@
 import clsx from 'clsx';
 import React, { ReactNode, useEffect, useRef } from 'react';
 import { Drawer } from 'vaul';
-import { impactFeedback } from '@tauri-apps/plugin-haptics';
+import { hapticTap } from '@/utils/haptics';
 import { X } from '@/components/icons';
 import { useEnv } from '@/context/EnvContext';
 import { useDeviceControlStore } from '@/store/deviceStore';
@@ -64,10 +64,11 @@ export const BottomSheet: React.FC<BottomSheetProps> = ({
     };
   }, [isOpen, appService?.isAndroidApp, acquireBackKeyInterception, releaseBackKeyInterception]);
 
-  const handleOpenChange = (open: boolean) => {
+  const handleOpenChange = (open: boolean, fromButton = false) => {
     if (!open && dismissible) {
-      if (appService?.hasHaptics) {
-        void Promise.resolve(impactFeedback('light')).catch(() => {});
+      // Only buzz on gesture/backdrop swipe-dismiss, not clicking the X close button.
+      if (!fromButton && appService?.hasHaptics) {
+        hapticTap(appService.hasHaptics);
       }
       onClose();
     }
@@ -116,7 +117,7 @@ export const BottomSheet: React.FC<BottomSheetProps> = ({
                 <button
                   type='button'
                   aria-label={_('Close')}
-                  onClick={() => handleOpenChange(false)}
+                  onClick={() => handleOpenChange(false, true)}
                   className='btn btn-ghost btn-circle btn-sm text-base-content/70 hover:text-base-content'
                 >
                   <X size={18} />

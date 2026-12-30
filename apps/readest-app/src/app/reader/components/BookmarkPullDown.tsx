@@ -8,6 +8,7 @@ import { usePagePreview } from '@/store/readerProgressStore';
 import { useThemeStore } from '@/store/themeStore';
 import { useTranslation } from '@/hooks/useTranslation';
 import { eventDispatcher } from '@/utils/event';
+import { hapticMedium, hapticTap } from '@/utils/haptics';
 import { isLocationBookmarked } from '@/utils/cfi';
 import { setLayeredTurnTouchClaimed } from '@/app/reader/utils/iframeEventHandlers';
 import { hasVerticalPanning } from '@/app/reader/hooks/usePagination';
@@ -318,6 +319,7 @@ const BookmarkPullDown: React.FC<BookmarkPullDownProps> = ({ bookKey, ribbonHidd
         if (past !== pastRef.current) {
           pastRef.current = past;
           setPastThreshold(past);
+          if (past) hapticTap();
         }
       },
       onTouchEnd: (_doc, e) => {
@@ -332,6 +334,7 @@ const BookmarkPullDown: React.FC<BookmarkPullDownProps> = ({ bookKey, ribbonHidd
         setLayeredTurnTouchClaimed(bookKey, false);
         useReaderStore.getState().getView(bookKey)?.renderer?.cancelActiveTouch?.();
         if (e.touches.length === 0 && pastRef.current) {
+          hapticMedium();
           eventDispatcher.dispatch('toggle-bookmark', { bookKey });
         }
         springBack();
@@ -375,12 +378,12 @@ const BookmarkPullDown: React.FC<BookmarkPullDownProps> = ({ bookKey, ribbonHidd
         <div className='pointer-events-none absolute inset-0 z-20'>
           <div
             ref={bandRef}
-            className='bookmark-pull-band absolute left-0 right-0 top-0 overflow-hidden bg-[#6C717A]'
+            className='bookmark-pull-band bg-base-200/95 border-b border-[var(--border-subtle)] absolute left-0 right-0 top-0 overflow-hidden'
             style={{ height: 0 }}
           >
             <div
               ref={hintRef}
-              className='absolute bottom-1.5 right-12 flex items-center gap-1.5 text-sm text-white/90'
+              className='text-base-content/75 absolute bottom-1.5 right-12 flex items-center gap-1.5 text-sm font-medium'
             >
               <RiArrowDownLine
                 aria-hidden
@@ -408,8 +411,12 @@ const BookmarkPullDown: React.FC<BookmarkPullDownProps> = ({ bookKey, ribbonHidd
             >
               <polygon
                 ref={polygonRef}
-                fill={filled ? '#F44336' : 'none'}
-                stroke={filled ? 'none' : 'rgba(255,255,255,0.9)'}
+                fill={
+                  filled ? (isBwEink ? 'currentColor' : 'var(--color-primary, #b64e27)') : 'none'
+                }
+                stroke={
+                  filled ? 'none' : isBwEink ? 'currentColor' : 'var(--color-primary, #b64e27)'
+                }
                 strokeWidth={filled ? 0 : 2}
                 strokeLinejoin='round'
               />

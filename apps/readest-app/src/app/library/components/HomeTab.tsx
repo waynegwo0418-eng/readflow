@@ -29,6 +29,8 @@ import { toDateKey } from '@/services/statistics/readingStats';
 import type { ReadingMemoryItem } from '@/services/statistics/readingMemory';
 import { formatAuthors } from '@/utils/book';
 import { formatDuration } from '@/utils/duration';
+import { eventDispatcher } from '@/utils/event';
+import { hapticSuccess } from '@/utils/haptics';
 import { getLocale } from '@/utils/misc';
 import {
   PULL_TO_RESUME_THRESHOLD_PX,
@@ -846,6 +848,14 @@ export const HomeTab: React.FC<HomeTabProps> = ({
         onClose={() => setGoalSheetOpen(false)}
         onSave={async (nextMinutes) => {
           await saveSysSettings(envConfig, 'dailyReadingGoalMinutes', nextMinutes);
+          hapticSuccess(appService?.hasHaptics);
+          eventDispatcher.dispatch('toast', {
+            type: 'success',
+            message:
+              nextMinutes > 0
+                ? _('Daily goal saved: {{count}} min', { count: nextMinutes })
+                : _('Daily goal cleared'),
+          });
         }}
       />
     </div>

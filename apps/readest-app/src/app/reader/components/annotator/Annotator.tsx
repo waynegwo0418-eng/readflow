@@ -78,6 +78,7 @@ import { runSimpleCC } from '@/utils/simplecc';
 import { getWordCount, isSingleLookupTerm } from '@/utils/word';
 import { getIndexFromCfi } from '@/utils/cfi';
 import { writeTextToClipboard } from '@/utils/clipboard';
+import { hapticSuccess, hapticTap } from '@/utils/haptics';
 import { formatCitation, getPublishedYear, getTocPathLabels } from '@/utils/citation';
 import { AnnotationLinkType, buildAnnotationUrl } from '@/utils/deeplink';
 import { DEFAULT_NOTE_EXPORT_CONFIG } from '@/services/constants';
@@ -1433,6 +1434,12 @@ const Annotator: React.FC<{ bookKey: string; contentInsets: Insets; gridInsets?:
             handleDismissPopup();
             const updatedConfig = updateBooknotes(bookKey, annotations);
             if (updatedConfig) saveConfig(envConfig, bookKey, updatedConfig, liveSettings);
+            hapticSuccess(appService?.hasHaptics);
+            eventDispatcher.dispatch('hint', {
+              bookKey,
+              message: _('Quote saved'),
+              timeout: 1500,
+            });
             return;
           }
         }
@@ -1983,6 +1990,12 @@ const Annotator: React.FC<{ bookKey: string; contentInsets: Insets; gridInsets?:
       void writeTextToClipboard(textToCopy);
     }, 100);
     if (dismissPopup) {
+      hapticTap(appService?.hasHaptics);
+      eventDispatcher.dispatch('hint', {
+        bookKey,
+        message: _('Copied'),
+        timeout: 1400,
+      });
       handleDismissPopupAndSelection();
     }
 

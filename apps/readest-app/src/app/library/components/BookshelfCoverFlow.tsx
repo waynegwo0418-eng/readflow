@@ -454,7 +454,7 @@ export const BookshelfCoverFlow: React.FC<BookshelfCoverFlowProps> = ({
             aria-label={_('Previous')}
             className='btn btn-ghost btn-sm btn-circle border-base-content/10 border disabled:opacity-30'
           >
-            <MdChevronLeft className='h-5 w-5' />
+            <MdChevronLeft className='h-5 w-5 rtl:-scale-x-100' />
           </button>
 
           <button
@@ -493,7 +493,7 @@ export const BookshelfCoverFlow: React.FC<BookshelfCoverFlowProps> = ({
             aria-label={_('Next')}
             className='btn btn-ghost btn-sm btn-circle border-base-content/10 border disabled:opacity-30'
           >
-            <MdChevronRight className='h-5 w-5' />
+            <MdChevronRight className='h-5 w-5 rtl:-scale-x-100' />
           </button>
         </div>
 

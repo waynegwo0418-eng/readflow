@@ -8,6 +8,7 @@ import { useDeviceControlStore } from '@/store/deviceStore';
 import { useSettingsStore } from '@/store/settingsStore';
 import { useSidebarStore } from '@/store/sidebarStore';
 import { eventDispatcher } from '@/utils/event';
+import { hapticWarning } from '@/utils/haptics';
 import {
   resolvePageTurn,
   normalizeDomKeyEvent,
@@ -339,8 +340,23 @@ export const viewPagination = (
       case 'pan':
       case 'page':
       default: {
-        const navigation = side === 'left' || side === 'up' ? view.prev() : view.next();
+        const goingBack = side === 'left' || side === 'up';
+        const wasAtStart = !!view.renderer.atStart;
+        const wasAtEnd = !!view.renderer.atEnd;
+        const navigation = goingBack ? view.prev() : view.next();
         noteEinkPageTurn(view, viewSettings, navigation);
+        if ((goingBack && wasAtStart) || (!goingBack && wasAtEnd)) {
+          hapticWarning();
+          const state = useReaderStore.getState();
+          const targetBookKey = state?.bookKeys?.find((k) => state.getView?.(k) === view) ?? '';
+          if (targetBookKey) {
+            eventDispatcher.dispatch('hint', {
+              bookKey: targetBookKey,
+              message: goingBack ? 'Beginning of book' : 'End of book',
+              timeout: 1200,
+            });
+          }
+        }
         return navigation;
       }
     }

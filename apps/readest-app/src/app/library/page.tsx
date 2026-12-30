@@ -33,6 +33,7 @@ import { getImportErrorMessage } from '@/services/errors';
 import { ingestFile } from '@/services/ingestService';
 import { saveBookMetadataEdit } from '@/services/bookMetadataEdit';
 import { eventDispatcher } from '@/utils/event';
+import { hapticSuccess } from '@/utils/haptics';
 import { transferManager } from '@/services/transferManager';
 import { purgeCloudBookData } from '@/services/purgeCloudBookData';
 import {
@@ -2139,6 +2140,11 @@ const LibraryPageContent = ({ searchParams }: { searchParams: ReadonlyURLSearchP
         const status = await pullLibrary(true, true);
         if (status === 'synced') {
           refreshStatsAndMemories();
+          hapticSuccess(appService?.hasHaptics);
+          eventDispatcher.dispatch('toast', {
+            type: 'success',
+            message: _('Sync complete'),
+          });
         }
       } catch (err) {
         eventDispatcher.dispatch('toast', {

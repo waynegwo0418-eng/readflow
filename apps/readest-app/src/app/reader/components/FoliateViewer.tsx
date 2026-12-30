@@ -247,7 +247,6 @@ const FoliateViewer: React.FC<{
   const containerRef = useRef<HTMLDivElement | null>(null);
   const isViewCreated = useRef(false);
   const doubleClickDisabled = useRef(!!viewSettings?.disableDoubleClick);
-  const [toastMessage, setToastMessage] = useState('');
   const [loading, setLoading] = useState(false);
   const [navigating, setNavigating] = useState(false);
   const navSpinnerTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -325,11 +324,6 @@ const FoliateViewer: React.FC<{
     !!viewState?.isPrimary,
     settings.discordRichPresenceEnabled,
   );
-
-  useEffect(() => {
-    const timer = setTimeout(() => setToastMessage(''), 2000);
-    return () => clearTimeout(timer);
-  }, [toastMessage]);
 
   useUICSS(bookKey);
   useBookCoverAutoSave(bookKey);

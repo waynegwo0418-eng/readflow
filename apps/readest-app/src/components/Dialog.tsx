@@ -9,7 +9,7 @@ import { useThemeStore } from '@/store/themeStore';
 import { useTranslation } from '@/hooks/useTranslation';
 import { useDeviceControlStore } from '@/store/deviceStore';
 import { useResponsiveSize } from '@/hooks/useResponsiveSize';
-import { impactFeedback } from '@tauri-apps/plugin-haptics';
+import { hapticTap } from '@/utils/haptics';
 import { eventDispatcher } from '@/utils/event';
 import { getHorizontalInsetStyle } from '@/utils/insets';
 import { Overlay } from './Overlay';
@@ -401,7 +401,7 @@ const Dialog: React.FC<DialogProps> = ({
       overlay.style.opacity = '0';
       onClose();
       if (appService?.hasHaptics) {
-        impactFeedback('light');
+        hapticTap(appService.hasHaptics);
       }
       setTimeout(() => {
         // Clear ALL inline drag styles so reused dialogs never reopen stuck at

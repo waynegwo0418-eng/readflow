@@ -40,7 +40,12 @@ const currentViewSettings = {
 };
 
 const mockRecreateViewer = vi.fn();
-const mockSaveViewSettings = vi.fn().mockResolvedValue(undefined);
+const mockSaveViewSettings = vi
+  .fn()
+  .mockImplementation((_env: unknown, _bookKey: unknown, key: string, value: unknown) => {
+    (currentViewSettings as Record<string, unknown>)[key] = value;
+    return Promise.resolve(undefined);
+  });
 const mockAppService = {
   appPlatform: 'web',
   hasWindow: false,
@@ -100,7 +105,13 @@ vi.mock('@/hooks/useResponsiveSize', () => ({
   useResponsiveSize: (n: number) => n,
 }));
 vi.mock('@/helpers/settings', () => ({
-  saveViewSettings: (...args: unknown[]) => mockSaveViewSettings(...args),
+  saveViewSettings: (...args: unknown[]) => {
+    const [, , key, value] = args;
+    if (typeof key === 'string') {
+      (currentViewSettings as Record<string, unknown>)[key] = value;
+    }
+    return mockSaveViewSettings(...args);
+  },
 }));
 vi.mock('@/components/vocabulary/VocabularyDialog', () => ({
   setVocabularyDialogVisible: vi.fn(),

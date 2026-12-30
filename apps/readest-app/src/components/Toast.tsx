@@ -1,5 +1,5 @@
 import clsx from 'clsx';
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { CheckCircle, Info, Warning, X, XCircle } from '@/components/icons';
 import { useThemeStore } from '@/store/themeStore';
 import { eventDispatcher } from '@/utils/event';
@@ -7,56 +7,109 @@ import { getHorizontalInsetStyle } from '@/utils/insets';
 
 export type ToastType = 'info' | 'success' | 'warning' | 'error';
 
-// The top bar a `toast-top` toast has to clear, plus the gap daisyUI 4 drew as
-// `.toast` padding. daisyUI 5 moved that padding into the insets, which the
-// `top` below overrides, so the toast carries the gap itself.
+interface ToastItem {
+  id: number;
+  message: string;
+  type: ToastType;
+  timeout: number;
+  className: string;
+  callback: (() => void) | null;
+  action: { label: string; onAction: () => void } | null;
+}
+
 const TOP_BAR_HEIGHT = 44;
 const TOAST_GAP = 16;
-// daisyUI's `.toast-end` gap (`inset-inline-end: 1rem`), which the inline
-// `right` below re-applies on top of the safe-area inset.
 const TOAST_EDGE_GAP = 16;
-// `sm:toast-end` is only active from Tailwind's `sm` breakpoint.
 const TOAST_SM_BREAKPOINT = 640;
+const MAX_QUEUE_LENGTH = 3;
+const DEFAULT_TOAST_TIMEOUT = 2000;
+const ACTION_TOAST_TIMEOUT = 4500;
+const EXIT_DURATION_MS = 220;
 
 export const Toast = () => {
   const { safeAreaInsets, isIPhoneDuo } = useThemeStore();
-  const [toastMessage, setToastMessage] = useState('');
-  const [toastType, setToastType] = useState<ToastType>('info');
-  const [toastTimeout, setToastTimeout] = useState(5000);
-  const [toastId, setToastId] = useState(0);
-  const [toastAction, setToastAction] = useState<{ label: string; onAction: () => void } | null>(
-    null,
-  );
-  const [messageClass, setMessageClass] = useState('');
+  const [active, setActive] = useState<ToastItem | null>(null);
   const [isVisible, setIsVisible] = useState(false);
   const [isSmViewport, setIsSmViewport] = useState(
     () => typeof window !== 'undefined' && window.innerWidth >= TOAST_SM_BREAKPOINT,
   );
-  const toastDismissTimeout = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const toastClearTimeout = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const toastShowTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const toastCallbackTimeout = useRef<ReturnType<typeof setTimeout> | null>(null);
-
-  const toastClassMap = {
-    info: 'toast-info toast-center toast-middle',
-    success: 'toast-success toast-top sm:toast-end toast-center',
-    warning: 'toast-warning toast-top sm:toast-end toast-center',
-    error: 'toast-error toast-top sm:toast-end toast-center',
-  };
-
-  const alertClassMap = {
-    info: 'rf-card text-base-content',
-    success: 'alert-success not-eink:from-emerald-600 not-eink:to-teal-600',
-    warning: 'alert-warning not-eink:from-amber-600 not-eink:to-orange-600',
-    error: 'alert-error not-eink:from-rose-600 not-eink:to-red-600',
-  };
+  const queueRef = useRef<ToastItem[]>([]);
+  const activeRef = useRef<ToastItem | null>(null);
+  const nextIdRef = useRef(1);
+  const showTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const dismissTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const clearTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const callbackTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const touchStartYRef = useRef<number | null>(null);
 
   const iconMap = {
-    info: <Info size={20} weight='duotone' className='text-primary' />,
-    success: <CheckCircle size={20} weight='duotone' />,
-    warning: <Warning size={20} weight='duotone' />,
-    error: <XCircle size={20} weight='duotone' />,
+    info: <Info size={18} weight='duotone' className='text-primary eink:text-base-content' />,
+    success: (
+      <CheckCircle
+        size={18}
+        weight='duotone'
+        className='text-emerald-600 dark:text-emerald-400 eink:text-base-content'
+      />
+    ),
+    warning: (
+      <Warning
+        size={18}
+        weight='duotone'
+        className='text-amber-600 dark:text-amber-400 eink:text-base-content'
+      />
+    ),
+    error: <XCircle size={18} weight='duotone' className='text-error eink:text-base-content' />,
   };
+
+  const clearTimers = () => {
+    if (showTimerRef.current) clearTimeout(showTimerRef.current);
+    if (dismissTimerRef.current) clearTimeout(dismissTimerRef.current);
+    if (clearTimerRef.current) clearTimeout(clearTimerRef.current);
+    if (callbackTimerRef.current) clearTimeout(callbackTimerRef.current);
+    showTimerRef.current = null;
+    dismissTimerRef.current = null;
+    clearTimerRef.current = null;
+    callbackTimerRef.current = null;
+  };
+
+  const advanceQueue = useCallback(() => {
+    const next = queueRef.current.shift() ?? null;
+    activeRef.current = next;
+    setActive(next);
+    if (!next) {
+      setIsVisible(false);
+      return;
+    }
+    showTimerRef.current = setTimeout(() => {
+      setIsVisible(true);
+      showTimerRef.current = null;
+    }, 0);
+    if (next.callback) {
+      callbackTimerRef.current = setTimeout(() => {
+        next.callback?.();
+        callbackTimerRef.current = null;
+      }, next.timeout);
+    }
+    dismissTimerRef.current = setTimeout(() => {
+      setIsVisible(false);
+      dismissTimerRef.current = null;
+      clearTimerRef.current = setTimeout(() => {
+        clearTimerRef.current = null;
+        advanceQueue();
+      }, EXIT_DURATION_MS);
+    }, next.timeout);
+  }, []);
+
+  const handleDismiss = useCallback(() => {
+    setIsVisible(false);
+    if (dismissTimerRef.current) clearTimeout(dismissTimerRef.current);
+    if (clearTimerRef.current) clearTimeout(clearTimerRef.current);
+    dismissTimerRef.current = null;
+    clearTimerRef.current = setTimeout(() => {
+      clearTimerRef.current = null;
+      advanceQueue();
+    }, EXIT_DURATION_MS);
+  }, [advanceQueue]);
 
   useEffect(() => {
     if (typeof window === 'undefined' || !window.matchMedia) return;
@@ -68,197 +121,155 @@ export const Toast = () => {
   }, []);
 
   useEffect(() => {
-    if (toastShowTimer.current) clearTimeout(toastShowTimer.current);
-    if (toastMessage) {
-      toastShowTimer.current = setTimeout(() => {
-        setIsVisible(true);
-      }, 0);
-    }
-    return () => {
-      if (toastShowTimer.current) {
-        clearTimeout(toastShowTimer.current);
-        toastShowTimer.current = null;
+    const handleShowToast = (event: CustomEvent) => {
+      const {
+        message,
+        type = 'info',
+        timeout,
+        className = '',
+        callback = null,
+        actionLabel,
+        onAction,
+      } = event.detail ?? {};
+      if (typeof message !== 'string' || !message) return;
+
+      const action =
+        typeof actionLabel === 'string' && typeof onAction === 'function'
+          ? { label: actionLabel, onAction }
+          : null;
+      const defaultTimeout = action ? ACTION_TOAST_TIMEOUT : DEFAULT_TOAST_TIMEOUT;
+      const nextItem: ToastItem = {
+        id: nextIdRef.current++,
+        message,
+        type,
+        timeout: typeof timeout === 'number' && timeout > 0 ? timeout : defaultTimeout,
+        className,
+        callback: typeof callback === 'function' ? callback : null,
+        action,
+      };
+
+      // Deduplicate identical consecutive messages.
+      const last = queueRef.current[queueRef.current.length - 1] ?? activeRef.current;
+      if (last && last.message === nextItem.message && last.type === nextItem.type) {
+        return;
+      }
+
+      if (!activeRef.current) {
+        clearTimers();
+        queueRef.current = [nextItem];
+        advanceQueue();
+      } else {
+        queueRef.current.push(nextItem);
+        if (queueRef.current.length > MAX_QUEUE_LENGTH) {
+          queueRef.current.shift();
+        }
       }
     };
-  }, [toastMessage, toastId]);
 
-  useEffect(() => {
-    if (toastDismissTimeout.current) clearTimeout(toastDismissTimeout.current);
-    if (toastClearTimeout.current) {
-      clearTimeout(toastClearTimeout.current);
-      toastClearTimeout.current = null;
-    }
-    if (toastMessage) {
-      const timeout = setTimeout(() => {
-        setIsVisible(false);
-        toastClearTimeout.current = setTimeout(() => {
-          setToastMessage('');
-          setToastAction(null);
-          toastClearTimeout.current = null;
-        }, 300);
-      }, toastTimeout);
-      toastDismissTimeout.current = timeout;
-      return () => {
-        clearTimeout(timeout);
-        if (toastClearTimeout.current) {
-          clearTimeout(toastClearTimeout.current);
-          toastClearTimeout.current = null;
-        }
-      };
-    }
-    return;
-  }, [toastMessage, toastTimeout, toastId]);
-
-  const handleShowToast = async (event: CustomEvent) => {
-    const {
-      message,
-      type = 'info',
-      timeout,
-      className = '',
-      callback = null,
-      actionLabel,
-      onAction,
-    } = event.detail;
-    if (toastClearTimeout.current) {
-      clearTimeout(toastClearTimeout.current);
-      toastClearTimeout.current = null;
-    }
-    if (toastCallbackTimeout.current) {
-      clearTimeout(toastCallbackTimeout.current);
-      toastCallbackTimeout.current = null;
-    }
-    const nextTimeout = typeof timeout === 'number' && timeout > 0 ? timeout : 5000;
-    setToastMessage(message);
-    setToastType(type);
-    setToastTimeout(nextTimeout);
-    setToastAction(
-      typeof actionLabel === 'string' && typeof onAction === 'function'
-        ? { label: actionLabel, onAction }
-        : null,
-    );
-    setToastId((prev) => prev + 1);
-    if (callback && typeof callback === 'function') {
-      toastCallbackTimeout.current = setTimeout(() => callback(), nextTimeout);
-    }
-    setMessageClass(className);
-  };
-
-  useEffect(() => {
     eventDispatcher.on('toast', handleShowToast);
     return () => {
       eventDispatcher.off('toast', handleShowToast);
-      if (toastDismissTimeout.current) clearTimeout(toastDismissTimeout.current);
-      if (toastClearTimeout.current) clearTimeout(toastClearTimeout.current);
-      if (toastCallbackTimeout.current) clearTimeout(toastCallbackTimeout.current);
+      clearTimers();
+      queueRef.current = [];
+      activeRef.current = null;
     };
-  }, []);
+  }, [advanceQueue]);
 
-  const handleDismiss = () => {
-    setIsVisible(false);
-    if (toastDismissTimeout.current) clearTimeout(toastDismissTimeout.current);
-    if (toastClearTimeout.current) clearTimeout(toastClearTimeout.current);
-    toastClearTimeout.current = setTimeout(() => {
-      setToastMessage('');
-      setToastAction(null);
-      toastClearTimeout.current = null;
-    }, 300);
-  };
+  if (!active) return null;
+
+  const isTopAnchored = active.type === 'error' || active.type === 'warning';
+  const lines = active.message.split('\n');
 
   return (
-    toastMessage && (
+    <div
+      role='status'
+      aria-live='polite'
+      data-capture-invalidating-overlay='true'
+      className={clsx(
+        'toast pointer-events-none z-[130] max-w-[min(var(--breakpoint-sm),calc(100vw-2rem))]',
+        isTopAnchored
+          ? 'toast-top toast-center sm:toast-end'
+          : 'toast-bottom toast-center sm:toast-end',
+        'not-eink:transition-all not-eink:duration-200 not-eink:ease-out motion-reduce:transition-none',
+        isVisible
+          ? 'translate-y-0 opacity-100'
+          : isTopAnchored
+            ? '-translate-y-2 opacity-0'
+            : 'translate-y-2 opacity-0',
+      )}
+      style={{
+        top: isTopAnchored
+          ? `${(safeAreaInsets?.top || 0) + TOP_BAR_HEIGHT + TOAST_GAP}px`
+          : undefined,
+        bottom: !isTopAnchored
+          ? `calc(${safeAreaInsets?.bottom || 0}px + var(--now-playing-inset, 0px) + 5rem)`
+          : undefined,
+        right: isSmViewport
+          ? getHorizontalInsetStyle(safeAreaInsets, isIPhoneDuo, TOAST_EDGE_GAP).paddingRight
+          : undefined,
+      }}
+    >
       <div
-        role='status'
-        aria-live='polite'
-        data-capture-invalidating-overlay='true'
-        // Keep daisyUI's content-sized width, but retain the desktop cap
-        // without allowing it to override the mobile viewport gutters.
-        className={clsx(
-          'toast z-[130] max-w-[min(var(--breakpoint-sm),calc(100vw-2rem))] transition-all duration-300',
-          toastClassMap[toastType],
-          isVisible ? 'scale-100 opacity-100' : 'scale-95 opacity-0',
-        )}
-        style={{
-          top: toastClassMap[toastType].includes('toast-top')
-            ? `${(safeAreaInsets?.top || 0) + TOP_BAR_HEIGHT + TOAST_GAP}px`
-            : undefined,
-          // Keep a trailing toast clear of a right-side status strip (iPhone
-          // Duo, #6307). Below `sm` the toast is centered, so leave `right`
-          // unset there or it fights `toast-center`.
-          right:
-            toastClassMap[toastType].includes('toast-end') && isSmViewport
-              ? getHorizontalInsetStyle(safeAreaInsets, isIPhoneDuo, TOAST_EDGE_GAP).paddingRight
-              : undefined,
+        onTouchStart={(e) => {
+          touchStartYRef.current = e.touches[0]?.clientY ?? null;
         }}
+        onTouchEnd={(e) => {
+          if (touchStartYRef.current === null) return;
+          const dy =
+            (e.changedTouches[0]?.clientY ?? touchStartYRef.current) - touchStartYRef.current;
+          touchStartYRef.current = null;
+          if ((isTopAnchored && dy < -24) || (!isTopAnchored && dy > 24)) {
+            handleDismiss();
+          }
+        }}
+        className={clsx(
+          'alert pointer-events-auto flex min-h-0 items-center gap-2.5 rounded-2xl border px-4 py-3',
+          'not-eink:rf-surface-glass not-eink:border-[var(--border-subtle)] not-eink:shadow-[var(--shadow-float)] text-base-content',
+          'eink:bg-base-100 eink:border-base-content eink:shadow-none',
+        )}
       >
-        <div
+        <div className='shrink-0'>{iconMap[active.type]}</div>
+
+        <span
           className={clsx(
-            'alert flex items-center gap-3 shadow-2xl backdrop-blur-xs',
-            'min-h-0 rounded-2xl px-5 py-4',
-            toastType !== 'info' && 'not-eink:bg-linear-to-r border-0 text-white',
-            alertClassMap[toastType],
-            'eink:bg-base-100 eink:border eink:border-base-content',
+            'max-h-[40vh] flex-1 overflow-y-auto font-sans text-sm font-medium leading-snug',
+            'max-w-[72vw] whitespace-normal break-words sm:max-w-80',
+            active.className,
           )}
         >
-          {/* Icon */}
-          <div className='shrink-0'>{iconMap[toastType]}</div>
+          {lines.map((line, idx) => (
+            <React.Fragment key={idx}>
+              {line || <>&nbsp;</>}
+              {idx < lines.length - 1 && <br />}
+            </React.Fragment>
+          ))}
+        </span>
 
-          {/* Message */}
-          <span
-            className={clsx(
-              'max-h-[50vh] flex-1 overflow-y-auto',
-              'font-sans text-base font-medium leading-snug sm:text-sm',
-              toastType === 'info'
-                ? 'max-w-[60vw] truncate sm:max-w-[80vw]'
-                : 'min-w-[60vw] max-w-[80vw] whitespace-normal break-words sm:min-w-40 sm:max-w-80',
-              messageClass,
-            )}
+        {active.action && (
+          <button
+            type='button'
+            onClick={() => {
+              const fn = active.action!.onAction;
+              handleDismiss();
+              fn();
+            }}
+            className='bg-primary/12 text-primary hover:bg-primary/20 shrink-0 rounded-lg px-2.5 py-1 text-xs font-semibold transition-colors active:scale-95'
           >
-            {toastMessage.split('\n').map((line, idx) => (
-              <React.Fragment key={idx}>
-                {line || <>&nbsp;</>}
-                {idx < toastMessage.split('\n').length - 1 && <br />}
-              </React.Fragment>
-            ))}
-          </span>
+            {active.action.label}
+          </button>
+        )}
 
-          {/* Action button (e.g. Undo) */}
-          {toastAction && (
-            <button
-              type='button'
-              onClick={() => {
-                const fn = toastAction.onAction;
-                handleDismiss();
-                fn();
-              }}
-              className={clsx(
-                'shrink-0 rounded-lg px-2.5 py-1 text-xs font-semibold transition-colors',
-                toastType === 'info'
-                  ? 'bg-primary/10 text-primary hover:bg-primary/20'
-                  : 'bg-white/20 text-white hover:bg-white/30',
-              )}
-            >
-              {toastAction.label}
-            </button>
-          )}
-
-          {/* Close button */}
+        {(active.action || active.type === 'error' || active.type === 'warning') && (
           <button
             type='button'
             onClick={handleDismiss}
-            className={clsx(
-              'shrink-0 rounded-lg p-1 transition-colors',
-              toastType === 'info'
-                ? toastAction
-                  ? 'hover:bg-base-300'
-                  : 'hover:bg-base-300 hidden'
-                : 'hover:bg-white/20 active:bg-white/30',
-            )}
+            className='text-base-content/55 hover:bg-base-200 hover:text-base-content shrink-0 rounded-lg p-1 transition-colors'
             aria-label='Dismiss'
           >
-            <X size={16} weight='bold' />
+            <X size={14} weight='bold' />
           </button>
-        </div>
+        )}
       </div>
-    )
+    </div>
   );
 };
