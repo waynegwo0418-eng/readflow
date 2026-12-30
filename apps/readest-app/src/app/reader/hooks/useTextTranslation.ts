@@ -443,7 +443,7 @@ export function useTextTranslation(
       if (!enabled.current) return;
       const { translate, targetLang, translatorPreservesMarkup } = translationRef.current;
       const payload = extractSourcePayload(el);
-      const text = payload.text.replaceAll('\n', '').trim();
+      const text = payload.text.replace(/\s*\n+\s*/g, ' ').trim();
       if (!text || el.classList.contains('translation-target')) return;
       // Round-trip the paragraph's inline markup when the provider repositions
       // tags for us; otherwise send bare text. Markup is split at run
@@ -597,10 +597,12 @@ export function useTextTranslation(
 
     if (showTranslateSourceChanged) {
       showTranslateSourceRef.current = viewSettings.showTranslateSource;
+      for (const el of translatedElements.current) {
+        setSourceVisibility(el, !!viewSettings.showTranslateSource);
+      }
     }
 
-    const translationChanged =
-      providerChanged || targetLangChanged || promptChanged || showTranslateSourceChanged;
+    const translationChanged = providerChanged || targetLangChanged || promptChanged;
     if (translationChanged) updateTranslation();
 
     if (enabledChanged) {

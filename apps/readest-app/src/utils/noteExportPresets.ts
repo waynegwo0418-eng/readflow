@@ -11,8 +11,8 @@ export interface NoteExportPreset {
 }
 
 const OBSIDIAN_TEMPLATE = `---
-title: "{{ title }}"
-author: "{{ author }}"
+title: {{ title | json }}
+author: {{ author | json }}
 tags:
   - readflow
   - reading-notes
@@ -26,10 +26,10 @@ exported: {{ exportDate | date('%Y-%m-%d') }}
 ## {{ chapter.title }}
 {% for annotation in chapter.annotations %}
 > [!quote]
-> {{ annotation.text }}
+{{ annotation.text | blockquote }}
 {% if annotation.note %}
 > [!note]
-> {{ annotation.note }}
+{{ annotation.note | blockquote }}
 {% endif %}
 *{% if annotation.link %}[p.{{ annotation.page }}]({{ annotation.link }}){% else %}p.{{ annotation.page }}{% endif %} · {{ annotation.timestamp | date('%Y-%m-%d %H:%M') }}*
 
@@ -48,7 +48,7 @@ const SIYUAN_TEMPLATE = `# {{ title }}
 {% for chapter in chapters %}
 ## {{ chapter.title }}
 {% for annotation in chapter.annotations %}
-> {{ annotation.text }}
+{{ annotation.text | blockquote }}
 {% if annotation.note %}
 - **批注**：{{ annotation.note }}
 {% endif %}
@@ -67,13 +67,13 @@ const NOTION_TEMPLATE = `# {{ title }}
 {% for chapter in chapters %}
 ### {{ chapter.title }}
 {% for annotation in chapter.annotations %}
-- > {{ annotation.text }}
+{{ annotation.text | blockquote }}
 {% if annotation.note %}
-  **Note:** {{ annotation.note }}
+**Note:** {{ annotation.note }}
 {% endif %}
-  *{% if annotation.link %}[Page {{ annotation.page }}]({{ annotation.link }}){% else %}Page {{ annotation.page }}{% endif %} · {{ annotation.timestamp | date('%Y-%m-%d %H:%M') }}*
-{% endfor %}
+*{% if annotation.link %}[Page {{ annotation.page }}]({{ annotation.link }}){% else %}Page {{ annotation.page }}{% endif %} · {{ annotation.timestamp | date('%Y-%m-%d %H:%M') }}*
 
+{% endfor %}
 {% endfor %}`;
 
 export const NOTE_EXPORT_PRESETS: readonly NoteExportPreset[] = [
@@ -112,8 +112,11 @@ export const NOTE_EXPORT_PRESETS: readonly NoteExportPreset[] = [
   },
 ];
 
+const escapeHtmlForAnki = (value: string): string =>
+  value.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+
 const escapeTsvCell = (value: string): string =>
-  value.replace(/\t+/g, ' ').replace(/\r?\n/g, '<br>').trim();
+  escapeHtmlForAnki(value).replace(/\t+/g, ' ').replace(/\r?\n/g, '<br>').trim();
 
 const sanitizeTagSegment = (value: string): string =>
   value

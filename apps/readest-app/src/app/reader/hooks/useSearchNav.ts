@@ -1,4 +1,4 @@
-import { useCallback, useMemo } from 'react';
+import { useCallback, useEffect, useMemo } from 'react';
 import { useSidebarStore } from '@/store/sidebarStore';
 import { useReaderStore } from '@/store/readerStore';
 import { useBookProgressValue } from '@/store/readerProgressStore';
@@ -55,12 +55,16 @@ export function useSearchNav(bookKey: string) {
         lastIndex = i;
       }
     }
-    if (firstIndex !== -1) {
-      setTimeout(() => setSearchResultIndex(bookKey, firstIndex), 0);
-    }
 
     return { firstIndex, lastIndex };
-  }, [flattenedResults, currentLocation, bookKey, setSearchResultIndex]);
+  }, [flattenedResults, currentLocation]);
+
+  useEffect(() => {
+    const { firstIndex, lastIndex } = currentPageResults;
+    if (firstIndex === -1) return;
+    if (searchResultIndex >= firstIndex && searchResultIndex <= lastIndex) return;
+    setSearchResultIndex(bookKey, firstIndex);
+  }, [currentPageResults, bookKey, searchResultIndex, setSearchResultIndex]);
 
   // Navigate to a specific search result
   const navigateToResult = useCallback(

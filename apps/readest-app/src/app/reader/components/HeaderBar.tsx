@@ -510,8 +510,14 @@ const HeaderBar: React.FC<HeaderBarProps> = ({
           <WindowButtons
             className='window-buttons flex items-center'
             headerRef={headerRef}
-            showMinimize={bookKeys.length == 1 && windowButtonVisible}
-            showMaximize={bookKeys.length == 1 && windowButtonVisible}
+            showMinimize={
+              (bookKeys.length === 1 || bookKeys[bookKeys.length - 1] === bookKey) &&
+              windowButtonVisible
+            }
+            showMaximize={
+              (bookKeys.length === 1 || bookKeys[bookKeys.length - 1] === bookKey) &&
+              windowButtonVisible
+            }
             closeButtonLabel={_('Close Book')}
             onClose={() => {
               setHoveredBookKey(null);

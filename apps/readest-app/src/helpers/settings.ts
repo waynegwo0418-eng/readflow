@@ -2,6 +2,7 @@ import { ViewSettings } from '@/types/book';
 import { SystemSettings } from '@/types/settings';
 import { EnvConfigType } from '@/services/environment';
 import { useBookDataStore } from '@/store/bookDataStore';
+import { useCustomFontStore } from '@/store/customFontStore';
 import { useReaderStore } from '@/store/readerStore';
 import { useSettingsStore } from '@/store/settingsStore';
 import { getStyles } from '@/utils/style';
@@ -71,11 +72,15 @@ export const saveViewSettings = async <K extends keyof ViewSettings>(
     const viewSettings = getViewSettings(bookKey);
     const viewState = getViewState(bookKey);
     if (bookKey && viewSettings && viewSettings[key] !== value) {
-      viewSettings[key] = value;
-      setViewSettings(bookKey, viewSettings);
+      // Immutable update so Zustand/React selectors (`Object.is`) always re-render
+      // (fixes visually frozen SenseGroupQuickSheet toggles & live preview).
+      const nextViewSettings: ViewSettings = { ...viewSettings, [key]: value };
+      setViewSettings(bookKey, nextViewSettings);
       if (applyStyles) {
         const view = getView(bookKey);
-        view?.renderer.setStyles?.(getStyles(viewSettings));
+        view?.renderer.setStyles?.(
+          getStyles(nextViewSettings, undefined, useCustomFontStore.getState().getLoadedFonts()),
+        );
       }
       const config = getConfig(bookKey);
       if (viewState?.isPrimary && config) {

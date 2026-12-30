@@ -8,6 +8,7 @@ import { saveViewSettings } from '@/helpers/settings';
 import { useAuth } from '@/context/AuthContext';
 import { useTranslation } from '@/hooks/useTranslation';
 import { eventDispatcher } from '@/utils/event';
+import { writeTextToClipboard } from '@/utils/clipboard';
 import { useTranslator } from '@/hooks/useTranslator';
 import { TRANSLATOR_LANGS } from '@/services/constants';
 import { isCustomTranslatorAllowed } from '@/utils/access';
@@ -134,7 +135,7 @@ const TranslatorPopup: React.FC<TranslatorPopupProps> = ({
       setTranslation(null);
 
       try {
-        const input = text.replaceAll('\n', '').trim();
+        const input = text.replace(/\s*\n+\s*/g, ' ').trim();
         const result = await translate([input]);
         if (cancelled) return;
         const translatedText = result[0];
@@ -264,12 +265,21 @@ const TranslatorPopup: React.FC<TranslatorPopupProps> = ({
                     <button
                       type='button'
                       onClick={() => {
-                        void navigator.clipboard?.writeText(translation);
-                        eventDispatcher.dispatch('toast', {
-                          type: 'success',
-                          message: _('Copied'),
-                          timeout: 1500,
-                        });
+                        void writeTextToClipboard(translation)
+                          .then((ok) => {
+                            eventDispatcher.dispatch('toast', {
+                              type: ok === false ? 'warning' : 'success',
+                              message: ok === false ? _('Failed to copy') : _('Copied'),
+                              timeout: 1500,
+                            });
+                          })
+                          .catch(() => {
+                            eventDispatcher.dispatch('toast', {
+                              type: 'warning',
+                              message: _('Failed to copy'),
+                              timeout: 1500,
+                            });
+                          });
                       }}
                       className='btn btn-ghost btn-xs mt-2 px-2 text-base-content/70'
                     >

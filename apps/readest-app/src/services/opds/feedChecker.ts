@@ -153,7 +153,11 @@ async function fetchFeed(
   password: string,
   customHeaders: Record<string, string>,
   catalog: OPDSCatalog,
+  depth = 0,
+  visited: Set<string> = new Set(),
 ): Promise<{ feed: OPDSFeed; baseURL: string } | null> {
+  if (depth >= 3 || visited.has(url)) return null;
+  visited.add(url);
   const useProxy = isWebAppPlatform();
   const res = await fetchWithAuth(
     url,
@@ -189,7 +193,7 @@ async function fetchFeed(
       : null;
     if (link?.getAttribute('href')) {
       const resolvedURL = resolveURL(link.getAttribute('href')!, responseURL);
-      return fetchFeed(resolvedURL, username, password, customHeaders, catalog);
+      return fetchFeed(resolvedURL, username, password, customHeaders, catalog, depth + 1, visited);
     }
   } else {
     try {

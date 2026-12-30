@@ -536,6 +536,22 @@ export const handleWheel = (bookKey: string, event: WheelEvent) => {
   if (event.ctrlKey) {
     event.preventDefault();
   }
+  const currentTarget = event.currentTarget as Document | null;
+  const frame = currentTarget?.defaultView?.frameElement;
+  const root = frame?.getRootNode?.();
+  const host = root && 'host' in root ? (root.host as HTMLElement) : null;
+  if (
+    !event.ctrlKey &&
+    !event.metaKey &&
+    !event.altKey &&
+    Math.abs(event.deltaY) >= Math.abs(event.deltaX) &&
+    host?.localName === 'foliate-paginator' &&
+    host.getAttribute('flow') === 'scrolled' &&
+    !host.hasAttribute('auto-scrolling') &&
+    !host.hasAttribute('data-gpu-autoscroll')
+  ) {
+    return;
+  }
   window.postMessage(
     {
       type: 'iframe-wheel',
@@ -1021,7 +1037,13 @@ const handleTouchEv = (bookKey: string, event: TouchEvent, type: string) => {
       const frame = currentTarget?.defaultView?.frameElement;
       const root = frame?.getRootNode?.();
       const host = root && 'host' in root ? (root.host as HTMLElement) : null;
-      if (host?.localName === 'foliate-paginator' && host.hasAttribute('data-gpu-autoscroll')) {
+      if (
+        host?.localName === 'foliate-paginator' &&
+        (host.hasAttribute('data-gpu-autoscroll') ||
+          (host.getAttribute('flow') === 'scrolled' &&
+            !host.hasAttribute('no-continuous-scroll') &&
+            gesture?.moved))
+      ) {
         return;
       }
     }

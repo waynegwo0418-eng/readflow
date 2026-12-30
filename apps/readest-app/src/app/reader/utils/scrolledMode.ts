@@ -4,6 +4,7 @@ import type { FoliateView } from '@/types/view';
 import { getCurrentRendererLayout } from '@/hooks/useDuoPose';
 import { applyPageTurnAttributes } from '@/app/reader/hooks/useCapturedTurn';
 import { saveViewSettings } from '@/helpers/settings';
+import { useCustomFontStore } from '@/store/customFontStore';
 import { getStyles } from '@/utils/style';
 import { getScrollGapAttr } from '@/utils/webtoon';
 
@@ -16,8 +17,7 @@ export function applyScrolledModeChange(params: {
   isFixedLayout: boolean;
   setViewSettings: (key: string, viewSettings: ViewSettings) => void;
 }): ViewSettings {
-  const { envConfig, bookKey, nextScrolled, viewSettings, view, isFixedLayout, setViewSettings } =
-    params;
+  const { envConfig, bookKey, nextScrolled, viewSettings, view, isFixedLayout } = params;
 
   const wasWebtoonMode = !!viewSettings.webtoonMode;
   const updated: ViewSettings = {
@@ -34,11 +34,15 @@ export function applyScrolledModeChange(params: {
     'max-inline-size',
     `${getCurrentRendererLayout(updated).maxInlineSize}px`,
   );
-  view?.renderer.setStyles?.(getStyles(updated));
+  view?.renderer.setStyles?.(
+    getStyles(updated, undefined, useCustomFontStore.getState().getLoadedFonts()),
+  );
   if (view) {
     applyPageTurnAttributes(view, updated, isFixedLayout);
   }
-  setViewSettings(bookKey, updated);
+  // Persist via saveViewSettings BEFORE updating local state, so
+  // `viewSettings[key] !== value` evaluates true and writes config to disk.
+  // saveViewSettings performs the immutable store update synchronously.
   void saveViewSettings(envConfig, bookKey, 'scrolled', nextScrolled, false, false);
   if (!nextScrolled && wasWebtoonMode) {
     void saveViewSettings(envConfig, bookKey, 'webtoonMode', false, false, false);

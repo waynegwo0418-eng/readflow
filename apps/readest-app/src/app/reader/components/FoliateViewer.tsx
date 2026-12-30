@@ -295,6 +295,25 @@ const FoliateViewer: React.FC<{
       if (librarySearchHighlightTimerRef.current) {
         clearTimeout(librarySearchHighlightTimerRef.current);
       }
+      const view = viewRef.current;
+      viewRef.current = null;
+      if (view) {
+        try {
+          view.renderer?.stopAutoScrollEngine?.();
+        } catch {
+          /* ignore */
+        }
+        try {
+          view.close?.();
+        } catch {
+          /* ignore */
+        }
+        try {
+          view.remove?.();
+        } catch {
+          /* ignore */
+        }
+      }
     };
   }, []);
 
@@ -1200,6 +1219,19 @@ const FoliateViewer: React.FC<{
       }
 
       await view.open(bookDoc);
+      if (unmountedRef.current) {
+        try {
+          view.close?.();
+        } catch {
+          /* ignore */
+        }
+        try {
+          view.remove?.();
+        } catch {
+          /* ignore */
+        }
+        return;
+      }
       // make sure we can listen renderer events after opening book
       viewRef.current = view;
       setFoliateView(bookKey, view);
@@ -1619,11 +1651,16 @@ const FoliateViewer: React.FC<{
   useEffect(() => {
     const mountCustomFonts = async () => {
       await loadCustomFonts(envConfig);
-      getLoadedFonts().forEach((font) => {
+      const loaded = getLoadedFonts();
+      loaded.forEach((font) => {
         mountCustomFont(document, font);
         const docs = viewRef.current?.renderer.getContents();
         docs?.forEach(({ doc }) => mountCustomFont(doc, font));
       });
+      const vs = getViewSettings(bookKey);
+      if (vs && loaded.length > 0) {
+        viewRef.current?.renderer.setStyles?.(getStyles(vs, undefined, loaded));
+      }
     };
     if (settings.customFonts) {
       mountCustomFonts();

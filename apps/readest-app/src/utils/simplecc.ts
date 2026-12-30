@@ -2,15 +2,22 @@ import init, { simplecc } from '@simplecc/simplecc_wasm';
 import { ConvertChineseVariant } from '@/types/book';
 
 let initialized = false;
+let initPromise: Promise<void> | null = null;
 
 const initSimpleCC = async () => {
   if (initialized) return;
-
-  // No path: the glue falls back to `new URL('simplecc_wasm_bg.wasm',
-  // import.meta.url)`, the copy the bundler emits. The public/vendor copy this
-  // used to fetch was the second, embedded-twice copy (#6368).
-  await init();
-  initialized = true;
+  if (!initPromise) {
+    // Deduplicate concurrent WASM init() calls during parallel chapter loads.
+    initPromise = init()
+      .then(() => {
+        initialized = true;
+      })
+      .catch((err) => {
+        initPromise = null;
+        throw err;
+      });
+  }
+  await initPromise;
 };
 
 const convertReverseMap: Record<ConvertChineseVariant, ConvertChineseVariant> = {

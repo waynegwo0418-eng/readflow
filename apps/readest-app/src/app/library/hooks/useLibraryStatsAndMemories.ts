@@ -44,12 +44,16 @@ let statsCache: StatsCacheEntry | null = null;
 const computeStatsSignature = (books: Book[], refreshTick: number): string => {
   let count = 0;
   let maxUpdated = 0;
+  let sumUpdated = 0;
   for (const b of books) {
     if (b.deletedAt) continue;
     count += 1;
     if (b.updatedAt > maxUpdated) maxUpdated = b.updatedAt;
+    // Hash sum across all books so updating a book whose timestamp stays below
+    // another book's max updatedAt still invalidates stats & memory caches.
+    sumUpdated += b.updatedAt % 1_000_000_007;
   }
-  return `${count}:${maxUpdated}:${refreshTick}`;
+  return `${count}:${maxUpdated}:${sumUpdated}:${refreshTick}`;
 };
 
 const scheduleIdleWork = (fn: () => void): (() => void) => {
@@ -104,7 +108,8 @@ export function useLibraryStatsAndMemories(libraryBooks: Book[], active = true) 
       try {
         const db = await StatisticsDb.open(appService);
         const nowSec = Math.floor(Date.now() / 1000) + 86400;
-        const oneYearAgoSec = nowSec - 366 * 86400;
+        // Fetch full page-event history (0..nowSec) so periods older than 1 year
+        // still populate activeBooksCount and topBooks consistently with quarters.
         const [quarters, totals, bookStats, speedQuarters, bookSpeeds, rawEvents] =
           await Promise.all([
             db.getQuarterHourDurations(),
@@ -112,7 +117,7 @@ export function useLibraryStatsAndMemories(libraryBooks: Book[], active = true) 
             db.getBookStats(),
             db.getReadingSpeedQuarters(),
             db.getBookReadingSpeeds(),
-            db.getPageEventsInRange(oneYearAgoSec, nowSec),
+            db.getPageEventsInRange(0, nowSec),
           ]);
 
         if (cancelled) return;

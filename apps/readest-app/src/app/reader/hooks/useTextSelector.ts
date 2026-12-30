@@ -1196,9 +1196,18 @@ export const useTextSelector = (
         // as an iframe click event which relies on a mousedown event
         (ev.target as Element)?.dispatchEvent(
           new MouseEvent('mousedown', {
-            ...ev,
             bubbles: true,
             cancelable: true,
+            clientX: ev.clientX,
+            clientY: ev.clientY,
+            screenX: ev.screenX,
+            screenY: ev.screenY,
+            button: ev.button,
+            buttons: ev.buttons,
+            ctrlKey: ev.ctrlKey,
+            shiftKey: ev.shiftKey,
+            altKey: ev.altKey,
+            metaKey: ev.metaKey,
           }),
         );
       }

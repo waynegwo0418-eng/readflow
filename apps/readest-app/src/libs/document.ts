@@ -610,22 +610,25 @@ export class DocumentLoader {
 
   private isCBZ(): boolean {
     return (
-      this.file.type === 'application/vnd.comicbook+zip' || this.filename.endsWith(`.${EXTS.CBZ}`)
+      this.file.type === 'application/vnd.comicbook+zip' ||
+      this.filename.toLowerCase().endsWith(`.${EXTS.CBZ}`)
     );
   }
 
   private isFB2(): boolean {
     return (
-      this.file.type === 'application/x-fictionbook+xml' || this.filename.endsWith(`.${EXTS.FB2}`)
+      this.file.type === 'application/x-fictionbook+xml' ||
+      this.filename.toLowerCase().endsWith(`.${EXTS.FB2}`)
     );
   }
 
   private isFBZ(): boolean {
+    const name = this.filename.toLowerCase();
     return (
       this.file.type === 'application/x-zip-compressed-fb2' ||
-      this.filename.endsWith('.fb.zip') ||
-      this.filename.endsWith('.fb2.zip') ||
-      this.filename.endsWith(`.${EXTS.FBZ}`)
+      name.endsWith('.fb.zip') ||
+      name.endsWith('.fb2.zip') ||
+      name.endsWith(`.${EXTS.FBZ}`)
     );
   }
 
@@ -686,8 +689,8 @@ export class DocumentLoader {
         return { book: await makeHtmlBook(this.file), format: 'HTML' };
       }
       if (this.isTxt()) {
-        const { TxtToEpubConverter } = await import('@/utils/txt');
-        const { file: epubFile } = await new TxtToEpubConverter().convert({ file: this.file });
+        const { convertTxtToEpubWithFallback } = await import('@/utils/txt-worker');
+        const { file: epubFile } = await convertTxtToEpubWithFallback({ file: this.file });
         return await new DocumentLoader(epubFile).open();
       }
       if (await this.isZip()) {

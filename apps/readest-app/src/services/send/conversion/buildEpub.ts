@@ -23,12 +23,46 @@ const escapeXml = (str: string): string => {
 // Chapter HTML leaves void elements (`<br>`, `<img>`) unclosed and may carry
 // HTML-only entities (`&nbsp;`), neither of which is well-formed XML. Strict
 // XML readers (CrossPoint's Expat) refuse such a chapter, so re-serialize the
-// parsed body as XHTML. The HTML parser drops a newline right after `<pre>`
-// (XML keeps it), so that newline is doubled first to survive the parse.
-const toXhtmlBody = (html: string): string =>
-  new XMLSerializer().serializeToString(
+// parsed body as XHTML. In Web Workers (where DOMParser/XMLSerializer do not
+// exist), normalize void tags, named HTML entities, and bare ampersands in pure JS.
+const VOID_TAGS = 'area|base|br|col|embed|hr|img|input|link|meta|param|source|track|wbr';
+const HTML_TO_XML_ENTITY: Record<string, string> = {
+  nbsp: '&#160;',
+  copy: '&#169;',
+  reg: '&#174;',
+  trade: '&#8482;',
+  mdash: '&#8212;',
+  ndash: '&#8211;',
+  hellip: '&#8230;',
+  lsquo: '&#8216;',
+  rsquo: '&#8217;',
+  ldquo: '&#8220;',
+  rdquo: '&#8221;',
+  middot: '&#183;',
+  laquo: '&#171;',
+  raquo: '&#187;',
+  bull: '&#8226;',
+};
+const toXhtmlBodyWorkerSafe = (html: string): string => {
+  const normalized = html
+    .replace(/(<pre\b[^>]*>)\n/gi, '$1\n\n')
+    .replace(new RegExp(`<(${VOID_TAGS})(\\b[^<>]*?)(?<!/)>`, 'gi'), '<$1$2 />')
+    .replace(/&([a-zA-Z]+);/g, (full, name: string) => {
+      if (['amp', 'lt', 'gt', 'quot', 'apos'].includes(name)) return full;
+      return HTML_TO_XML_ENTITY[name.toLowerCase()] ?? full;
+    })
+    .replace(/&(?!(?:#\d+|#x[0-9a-fA-F]+|amp|lt|gt|quot|apos);)/g, '&amp;');
+  return `<body xmlns="http://www.w3.org/1999/xhtml">${normalized}</body>`;
+};
+
+const toXhtmlBody = (html: string): string => {
+  if (typeof DOMParser === 'undefined' || typeof XMLSerializer === 'undefined') {
+    return toXhtmlBodyWorkerSafe(html);
+  }
+  return new XMLSerializer().serializeToString(
     new DOMParser().parseFromString(html.replace(/(<pre\b[^>]*>)\n/gi, '$1\n\n'), 'text/html').body,
   );
+};
 
 // System font stack only — the bundled EPUB stays self-contained and never
 // reaches out to the network when opened offline.

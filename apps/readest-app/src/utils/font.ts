@@ -211,6 +211,22 @@ export const parseFontInfo = (fontData: ArrayBuffer, filename: string) => {
   try {
     const dataView = new DataView(fontData);
     const signature = dataView.getUint32(0, false);
+    const isWebOrCollectionFont =
+      signature === 0x774f4646 || // 'wOFF'
+      signature === 0x774f4632 || // 'wOF2'
+      signature === 0x74746366; // 'ttcf'
+    if (isWebOrCollectionFont) {
+      const inferredWeight = inferWeightFromStyleName(fallbackName);
+      const inferredStyle = inferStyleFromName(fallbackName, 0);
+      const isVar = /(?:^|[-_\s])(vf|variable)(?:$|[-_\s])/i.test(fallbackName);
+      return {
+        name: fallbackName,
+        family: fallbackName,
+        weight: inferredWeight,
+        style: inferredStyle,
+        variable: isVar,
+      };
+    }
     if (signature !== 0x00010000 && signature !== 0x74727565 && signature !== 0x4f54544f) {
       throw new Error('Unsupported font format');
     }

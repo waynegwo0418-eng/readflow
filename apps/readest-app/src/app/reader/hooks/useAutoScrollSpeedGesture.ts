@@ -65,8 +65,14 @@ export const useAutoScrollSpeedGesture = (autoScroll: AutoScrollState, bookKey?:
       // parent realm, so screen coordinates match the app viewport. The app
       // document's own client coordinates are that viewport already.
       const own = doc === document;
-      const pointOf = (t: Touch) =>
-        own ? { x: t.clientX, y: t.clientY } : { x: t.screenX, y: t.screenY };
+      const pointOf = (t: Touch) => {
+        if (own) return { x: t.clientX, y: t.clientY };
+        const frameRect = doc.defaultView?.frameElement?.getBoundingClientRect?.();
+        if (frameRect && frameRect.width > 0) {
+          return { x: t.screenX - window.screenX, y: t.screenY - window.screenY };
+        }
+        return { x: t.screenX - window.screenX, y: t.screenY - window.screenY };
+      };
 
       const onTouchStart = (e: TouchEvent) => {
         resetGesture();
@@ -91,18 +97,28 @@ export const useAutoScrollSpeedGesture = (autoScroll: AutoScrollState, bookKey?:
 
       const onTouchMove = (e: TouchEvent) => {
         if (!armedRef.current) return;
+        if (!latestRef.current.active) {
+          resetGesture();
+          return;
+        }
         const t = e.touches[0];
         if (!t) return;
         const { x, y } = pointOf(t);
         const dx = x - startXRef.current;
         const dy = y - startYRef.current;
-        // Reserve the strip: stop the native (paced) scroll from the first move,
-        // so there is no scroll-then-freeze jump once speed control activates.
-        e.preventDefault();
-        if (!activeRef.current && shouldActivate(dx, dy)) {
-          activeRef.current = true;
+        if (!activeRef.current) {
+          // Disarm immediately on horizontal swipe so paging/navigation is never hijacked.
+          if (Math.abs(dx) > 10 && Math.abs(dx) >= Math.abs(dy)) {
+            resetGesture();
+            return;
+          }
+          if (Math.abs(dy) >= 18 && Math.abs(dy) > Math.abs(dx) * 1.5 && shouldActivate(dx, dy)) {
+            activeRef.current = true;
+          } else {
+            return;
+          }
         }
-        if (!activeRef.current) return;
+        e.preventDefault();
         e.stopImmediatePropagation();
         const value = computeSpeed(startSpeedRef.current, dy, viewHeightRef.current);
         lastSpeedRef.current = value;

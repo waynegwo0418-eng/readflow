@@ -528,7 +528,8 @@ export const ProofreadRulesManager: React.FC = () => {
     await addRule(envConfig, sideBarBookKey, {
       scope: addScope,
       pattern,
-      replacement: addReplacement.trim(),
+      // Do not trim replacement so intentional single-space replacements survive.
+      replacement: addReplacement,
       isRegex: addIsRegex,
       caseSensitive: addCaseSensitive,
       enabled: true,

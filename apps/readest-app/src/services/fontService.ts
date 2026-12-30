@@ -34,8 +34,17 @@ export async function importFont(
   if (typeof file === 'string') {
     const filePath = file;
     const fileobj = await fs.openFile(filePath, 'None');
-    filename = fileobj.name || getFilename(filePath);
-    bytes = await fileobj.arrayBuffer();
+    try {
+      filename = fileobj.name || getFilename(filePath);
+      bytes = await fileobj.arrayBuffer();
+    } finally {
+      const closable = fileobj as File & { close?: () => Promise<void> | void };
+      try {
+        await closable.close?.();
+      } catch {
+        /* ignore */
+      }
+    }
   } else if (file) {
     filename = getFilename(file.name);
     bytes = await file.arrayBuffer();
@@ -48,7 +57,17 @@ export async function importFont(
   await fs.writeFile(fontPath, 'Fonts', bytes);
 
   const fontFile = await fs.openFile(fontPath, 'Fonts');
-  const partialMd5 = await partialMD5(fontFile);
+  let partialMd5: string;
+  try {
+    partialMd5 = await partialMD5(fontFile);
+  } finally {
+    const closable = fontFile as File & { close?: () => Promise<void> | void };
+    try {
+      await closable.close?.();
+    } catch {
+      /* ignore */
+    }
+  }
   const byteSize = bytes.byteLength;
   const contentId = computeFontContentId(partialMd5, byteSize, filename);
 

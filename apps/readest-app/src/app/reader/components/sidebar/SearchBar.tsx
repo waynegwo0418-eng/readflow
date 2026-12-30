@@ -77,17 +77,27 @@ const SearchBar: React.FC<SearchBarProps> = ({ isVisible, bookKey, onHideSearchB
   const bookHash = useMemo(() => bookKey.split('-')[0]!, [bookKey]);
   const historyStorageKey = useMemo(() => `${SEARCH_HISTORY_KEY}-${bookHash}`, [bookHash]);
 
+  const parseHistory = (raw: string | null): string[] => {
+    if (!raw) return [];
+    try {
+      const parsed = JSON.parse(raw);
+      return Array.isArray(parsed)
+        ? parsed.filter((item): item is string => typeof item === 'string')
+        : [];
+    } catch {
+      return [];
+    }
+  };
+
   const [searchHistory, setSearchHistory] = useState<string[]>(() => {
     if (typeof window !== 'undefined') {
-      const saved = localStorage.getItem(historyStorageKey);
-      return saved ? JSON.parse(saved) : [];
+      return parseHistory(localStorage.getItem(historyStorageKey));
     }
     return [];
   });
 
   useEffect(() => {
-    const saved = localStorage.getItem(historyStorageKey);
-    setSearchHistory(saved ? JSON.parse(saved) : []);
+    setSearchHistory(parseHistory(localStorage.getItem(historyStorageKey)));
   }, [historyStorageKey]);
 
   const addToHistory = useCallback(

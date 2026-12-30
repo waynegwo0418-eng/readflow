@@ -103,11 +103,7 @@ const isAsciiSpace = (ch: string): boolean =>
 const isCitationChunk = (text: string): boolean => {
   const s = text.trim();
   if (!s) return false;
-  if (/^\[[0-9a-zA-Z]{1,4}\]$/.test(s)) return true;
-  if (/^\([0-9]{1,3}\)$/.test(s)) return true;
-  if (/^[\u2460-\u2473]$/.test(s)) return true; // ①..⑳
-  if (/^[¹²³⁴⁵⁶⁷⁸⁹⁰]+$/.test(s)) return true;
-  return false;
+  return /^(?:\[[0-9a-zA-Z]{1,4}\]|\([0-9]{1,3}\)|[\u2460-\u2473]|[¹²³⁴⁵⁶⁷⁸⁹⁰]+)+$/.test(s);
 };
 
 /**

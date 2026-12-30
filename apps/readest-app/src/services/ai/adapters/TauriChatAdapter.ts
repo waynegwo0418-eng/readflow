@@ -113,13 +113,22 @@ export function createTauriAdapter(getOptions: () => TauriAdapterOptions): ChatM
           // serialize tools — out of scope for MVP. ai-gateway users with
           // reedy.enabled fall back to direct provider.getModel().
           const provider = getAIProvider(settings);
+          // Spoiler-bound uses 0-based ~500-char chunk indices in BookIndexer, while
+          // currentPage counts ~1500-char locations (roughly 3x coarser). Scale up
+          // conservatively instead of hiding 2/3 of already-read content.
+          const estimatedSpoilerChunk = currentPage > 0 ? currentPage * 3 : undefined;
           const tool = backend.buildLookupTool({
             bookHash,
             turnId,
             sourceStore,
-            spoilerBoundPosition: settings.spoilerProtection ? currentPage : undefined,
+            spoilerBoundPosition: settings.spoilerProtection ? estimatedSpoilerChunk : undefined,
           });
-          const systemPrompt = buildReedySystemPrompt(bookTitle, authorName, currentPage);
+          const systemPrompt = buildReedySystemPrompt(
+            bookTitle,
+            authorName,
+            currentPage,
+            settings.spoilerProtection,
+          );
           const result = streamText({
             model: provider.getModel(),
             system: systemPrompt,
@@ -191,9 +200,16 @@ export function createTauriAdapter(getOptions: () => TauriAdapterOptions): ChatM
 function buildReedySystemPrompt(
   bookTitle: string,
   authorName: string,
-  _currentPage: number,
+  currentPage: number,
+  spoilerProtection?: boolean,
 ): string {
-  return `You are Reedy, an AI reading assistant. The user is reading "${bookTitle}"${authorName ? ` by ${authorName}` : ''}.
+  const boundaryNote =
+    spoilerProtection && currentPage > 0
+      ? `\n\nSPOILER PROTECTION IS ON: The reader is currently at page ${currentPage}. Do NOT reveal, summarize, or hint at plot events, character fates, or revelations that happen after page ${currentPage}. If a question asks about later events, politely decline to spoil.`
+      : currentPage > 0
+        ? `\n\nThe reader is currently around page ${currentPage}.`
+        : '';
+  return `You are Reedy, an AI reading assistant. The user is reading "${bookTitle}"${authorName ? ` by ${authorName}` : ''}.${boundaryNote}
 
 You have a \`lookupPassage\` tool that searches the user's book by query and returns passages with CFI anchors. Call it whenever the user asks about book content.
 

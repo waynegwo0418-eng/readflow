@@ -45,16 +45,33 @@ export const punctuationTransformer: Transformer = {
     const reversePunctuationTransform = ctx.reversePunctuationTransform || false;
     const shouldConvertChineseVariants = convertChineseVariant && convertChineseVariant !== 'none';
     if (shouldConvertChineseVariants) {
+      const shouldReverse = reversePunctuationTransform !== convertChineseVariant.includes('2s');
+      const swapMap: Record<string, string> = {};
       for (const [s, t] of Object.entries(quotationsMapHans2Hant)) {
-        const shouldReverse = reversePunctuationTransform !== convertChineseVariant.includes('2s');
-        const [from, to] = shouldReverse ? [t, s] : [s, t];
-        result = result.replace(new RegExp(from, 'g'), to);
+        if (shouldReverse) swapMap[t] = s;
+        else swapMap[s] = t;
       }
+      // Single-pass replacement avoids double-swapping symmetric vertical quotes (﹃↔﹁, ﹄↔﹂).
+      const pattern = new RegExp(
+        Object.keys(swapMap)
+          .map((ch) => ch.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'))
+          .join('|'),
+        'g',
+      );
+      result = result.replace(pattern, (m) => swapMap[m] ?? m);
     }
 
     const shouldTransformVertical = ctx.viewSettings.vertical;
     if (shouldTransformVertical) {
-      const traditionalChineseLocales = ['zh-Hant', 'zh-TW', 'zh_TW'];
+      const traditionalChineseLocales = [
+        'zh-Hant',
+        'zh-TW',
+        'zh_TW',
+        'zh-HK',
+        'zh_HK',
+        'zh-MO',
+        'zh_MO',
+      ];
       let punctuationMap: Record<string, string> = verticalQuotationsMapHans;
       if (
         traditionalChineseLocales.includes(ctx.primaryLanguage || '') ||

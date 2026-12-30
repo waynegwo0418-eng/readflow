@@ -544,10 +544,10 @@ const requestWithMethod = async (
     Authorization: buildAuthHeader(config.username, config.password),
     ...(init.headers || {}),
   };
-  // PUT bodies here are replayable strings/ArrayBuffers; MKCOL is idempotent
-  // (an already-created collection returns 405). Bound transient retries so a
-  // deadlock or brief outage does not abandon the item after one request.
-  const attempts = method === 'PUT' || method === 'MKCOL' ? 3 : 1;
+  // Retry transient 408/429/5xx failures on idempotent methods (GET/HEAD/DELETE/
+  // MKCOL) as well as replayable PUTs so rate-limited servers like Nutstore (429)
+  // do not fail sync immediately on the first burst.
+  const attempts = ['PUT', 'MKCOL', 'GET', 'HEAD', 'DELETE'].includes(method) ? 3 : 1;
   for (let attempt = 0; ; attempt++) {
     try {
       const response = await fetchWithTimeout(

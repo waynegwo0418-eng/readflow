@@ -69,8 +69,9 @@ const useShortcuts = (
         if (result !== false) return true;
       }
     }
-    // Keep Backspace from navigating away when no action claims it.
+    // Keep Backspace from navigating away outside editable text inputs.
     return (
+      !allowedActions &&
       eventLike.key.toLowerCase() === 'backspace' &&
       !eventLike.ctrlKey &&
       !eventLike.altKey &&
@@ -95,7 +96,9 @@ const useShortcuts = (
     const isInteractiveInput = isInteractiveElement || iframeInteractiveTarget;
 
     const isNoteEditor =
-      activeElement?.tagName === 'TEXTAREA' && activeElement.classList.contains('note-editor');
+      activeElement?.tagName === 'TEXTAREA' &&
+      (activeElement.hasAttribute('data-note-editor') ||
+        activeElement.classList.contains('note-editor'));
 
     if (isInteractiveInput && !isNoteEditor && !options.allowInInputs) {
       return; // Skip handling if the user is typing in an input, textarea, or contenteditable

@@ -2,7 +2,7 @@
 
 import clsx from 'clsx';
 import * as React from 'react';
-import { useEffect, Suspense } from 'react';
+import { useEffect, useRef, Suspense } from 'react';
 import { useRouter } from 'next/navigation';
 
 import { useEnv } from '@/context/EnvContext';
@@ -60,14 +60,11 @@ const Reader: React.FC<{ ids?: string }> = ({ ids }) => {
   const { appService } = useEnv();
   const { settings } = useSettingsStore();
   const { libraryLoaded } = useLibrary();
-  const { sideBarBookKey } = useSidebarStore();
   const { hoveredBookKey } = useReaderStore();
   const { showSystemUI, dismissSystemUI } = useThemeStore();
   const { acquireBackKeyInterception, releaseBackKeyInterception } = useDeviceControlStore();
-  const { isSideBarVisible, isSideBarPinned } = useSidebarStore();
-  const { getIsSideBarVisible, setSideBarVisible } = useSidebarStore();
-  const { isNotebookVisible, isNotebookPinned } = useNotebookStore();
-  const { getIsNotebookVisible, setNotebookVisible } = useNotebookStore();
+  const { isSideBarPinned, getIsSideBarVisible, setSideBarVisible } = useSidebarStore();
+  const { isNotebookPinned, getIsNotebookVisible, setNotebookVisible } = useNotebookStore();
   const { isDarkMode, systemUIAlwaysHidden, isRoundedWindow } = useThemeStore();
 
   const { onUpdateInsets } = useTheme({
@@ -94,22 +91,21 @@ const Reader: React.FC<{ ids?: string }> = ({ ids }) => {
     initDayjs(getLocale());
   }, []);
 
-  const handleKeyDown = (event: CustomEvent) => {
-    if (event.detail.keyName === 'Back') {
-      const { hoveredBookKey, setHoveredBookKey } = useReaderStore.getState();
-      if (hoveredBookKey) {
-        setHoveredBookKey('');
-        (document.activeElement as HTMLElement)?.blur();
-      } else if (getIsSideBarVisible() && !isSideBarPinned) {
-        setSideBarVisible(false);
-      } else if (getIsNotebookVisible() && !isNotebookPinned) {
-        setNotebookVisible(false);
-      } else {
-        void eventDispatcher.dispatch('close-reader', { onClose: () => router.back() });
-      }
-      return true;
-    }
-    return false;
+  const backStateRef = useRef({
+    isSideBarPinned,
+    isNotebookPinned,
+    getIsSideBarVisible,
+    getIsNotebookVisible,
+    setSideBarVisible,
+    setNotebookVisible,
+  });
+  backStateRef.current = {
+    isSideBarPinned,
+    isNotebookPinned,
+    getIsSideBarVisible,
+    getIsNotebookVisible,
+    setSideBarVisible,
+    setNotebookVisible,
   };
 
   useEffect(() => {
@@ -122,23 +118,36 @@ const Reader: React.FC<{ ids?: string }> = ({ ids }) => {
   }, [appService?.isAndroidApp]);
 
   useEffect(() => {
-    if (appService?.isAndroidApp) {
-      eventDispatcher.onSync('native-key-down', handleKeyDown);
-    }
-    return () => {
-      if (appService?.isAndroidApp) {
-        eventDispatcher.offSync('native-key-down', handleKeyDown);
+    if (!appService?.isAndroidApp) return;
+    const onBackKey = (event: CustomEvent) => {
+      if (event.detail.keyName !== 'Back') return false;
+      const { hoveredBookKey: hovered, setHoveredBookKey: setHovered } = useReaderStore.getState();
+      const s = backStateRef.current;
+      if (hovered) {
+        setHovered('');
+        (document.activeElement as HTMLElement)?.blur();
+      } else if (s.getIsSideBarVisible() && !s.isSideBarPinned) {
+        s.setSideBarVisible(false);
+      } else if (s.getIsNotebookVisible() && !s.isNotebookPinned) {
+        s.setNotebookVisible(false);
+      } else {
+        void eventDispatcher.dispatch('close-reader', {
+          onClose: () => {
+            if (window.history.length > 1) router.back();
+            else router.replace('/library');
+          },
+        });
       }
+      return true;
+    };
+    // Register ONCE on mount so LIFO dispatch never jumps above open Dialog/BottomSheet
+    // modals after Sidebar or Notebook toggles.
+    eventDispatcher.onSync('native-key-down', onBackKey);
+    return () => {
+      eventDispatcher.offSync('native-key-down', onBackKey);
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [
-    appService?.isAndroidApp,
-    sideBarBookKey,
-    isSideBarPinned,
-    isSideBarVisible,
-    isNotebookPinned,
-    isNotebookVisible,
-  ]);
+  }, [appService?.isAndroidApp]);
 
   useEffect(() => {
     if (!appService?.isMobileApp) return;

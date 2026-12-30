@@ -169,11 +169,11 @@ const ExportMarkdownDialog: React.FC<ExportMarkdownDialogProps> = ({
         useCustomTemplate: false,
       }));
     } else if (preset.template) {
+      // Keep user's saved customTemplate intact; render the selected preset via activePreset.
       setExportConfig((prev) => ({
         ...prev,
         exportFormat: 'markdown',
         useCustomTemplate: true,
-        customTemplate: preset.template!,
       }));
     }
   };
@@ -371,7 +371,8 @@ const ExportMarkdownDialog: React.FC<ExportMarkdownDialogProps> = ({
         })),
       };
 
-      output = renderNoteTemplate(exportConfig.customTemplate, templateData);
+      const presetTemplate = NOTE_EXPORT_PRESETS.find((p) => p.id === activePreset)?.template;
+      output = renderNoteTemplate(presetTemplate ?? exportConfig.customTemplate, templateData);
     } else {
       // Default formatting (non-template mode)
       const sortedGroups = filteredGroups;

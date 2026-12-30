@@ -40,7 +40,24 @@ export async function makeHtmlBook(file: File): Promise<BookDoc> {
   // .mhtml under the HTML format's .html filename.
   const bytes = new Uint8Array(await file.arrayBuffer());
   const mhtml = parseMhtml(bytes);
-  const html = mhtml?.html ?? new TextDecoder().decode(bytes);
+  let html = mhtml?.html;
+  if (html == null) {
+    // Sniff <meta charset="..."> / Content-Type charset before defaulting to UTF-8.
+    const headLatin1 = new TextDecoder('latin1').decode(bytes.subarray(0, 4096));
+    const metaMatch =
+      headLatin1.match(/<meta[^>]+charset\s*=\s*["']?\s*([a-zA-Z0-9._-]+)/i) ||
+      headLatin1.match(/content\s*=\s*["'][^"']*charset\s*=\s*([a-zA-Z0-9._-]+)/i);
+    const charset = metaMatch?.[1]?.trim();
+    if (charset && !/^utf-?8$/i.test(charset)) {
+      try {
+        html = new TextDecoder(charset).decode(bytes);
+      } catch {
+        html = new TextDecoder().decode(bytes);
+      }
+    } else {
+      html = new TextDecoder().decode(bytes);
+    }
+  }
   const doc = new DOMParser().parseFromString(sanitizeForParsing(html), 'text/html');
   if (mhtml) inlineMhtmlImages(doc, mhtml);
   const documentTitle = doc.title.trim();

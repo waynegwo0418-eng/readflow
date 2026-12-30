@@ -51,7 +51,27 @@ use std::collections::HashMap;
 use std::fs::File;
 use std::io::{Read, Seek};
 use std::path::Path;
+use tauri::AppHandle;
 use zip::ZipArchive;
+
+fn ensure_path_allowed<R: tauri::Runtime>(
+    app: &AppHandle<R>,
+    file_path: &str,
+) -> Result<(), String> {
+    #[cfg(feature = "webdriver")]
+    let _ = (app, file_path);
+
+    #[cfg(not(feature = "webdriver"))]
+    {
+        #[cfg(target_os = "android")]
+        if file_path.starts_with("content://") {
+            return Ok(());
+        }
+        crate::transfer_file::ensure_path_allowed(app, file_path).map_err(|e| e.to_string())?;
+    }
+
+    Ok(())
+}
 
 // Cover constants + helpers + RawCoverImage type are shared with `mobi_parser`
 // via `parser_common`, so a single tweak (e.g. raising the thumbnail target)
@@ -88,7 +108,11 @@ pub struct ParsedEpubMetadata {
 }
 
 #[tauri::command]
-pub async fn parse_epub_metadata(file_path: String) -> Result<ParsedEpubMetadata, String> {
+pub async fn parse_epub_metadata<R: tauri::Runtime>(
+    app: AppHandle<R>,
+    file_path: String,
+) -> Result<ParsedEpubMetadata, String> {
+    ensure_path_allowed(&app, &file_path)?;
     // The body is CPU+IO bound: zip central-directory parse, OPF parse,
     // cover decode/resize/encode. We must NOT run that on the Tauri
     // async runtime worker (the IPC dispatch thread), because then four
@@ -161,7 +185,11 @@ fn parse_epub_metadata_sync(file_path: &str) -> Result<ParsedEpubMetadata, Strin
 /// Returns the raw image bytes plus the MIME guessed from the manifest path.
 /// If the EPUB has no cover this returns `Err`.
 #[tauri::command]
-pub async fn extract_epub_cover_full(file_path: String) -> Result<RawCoverImage, String> {
+pub async fn extract_epub_cover_full<R: tauri::Runtime>(
+    app: AppHandle<R>,
+    file_path: String,
+) -> Result<RawCoverImage, String> {
+    ensure_path_allowed(&app, &file_path)?;
     tauri::async_runtime::spawn_blocking(move || extract_epub_cover_full_sync(&file_path))
         .await
         .map_err(|e| format!("join error: {e}"))?
@@ -257,7 +285,11 @@ pub struct ParsedEpubFull {
 }
 
 #[tauri::command]
-pub async fn parse_epub_full(file_path: String) -> Result<ParsedEpubFull, String> {
+pub async fn parse_epub_full<R: tauri::Runtime>(
+    app: AppHandle<R>,
+    file_path: String,
+) -> Result<ParsedEpubFull, String> {
+    ensure_path_allowed(&app, &file_path)?;
     // Same threading rationale as parse_epub_metadata — keep IPC dispatch off
     // the CPU-bound zip/parse work so concurrent opens stay parallel.
     tauri::async_runtime::spawn_blocking(move || parse_epub_full_sync(&file_path))

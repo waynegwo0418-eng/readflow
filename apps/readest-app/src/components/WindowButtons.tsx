@@ -65,7 +65,8 @@ const WindowButtons: React.FC<WindowButtonsProps> = ({
       target.closest('.btn') ||
       target.closest('.window-button') ||
       target.closest('.dropdown-container') ||
-      target.closest('.exclude-title-bar-mousedown')
+      target.closest('.exclude-title-bar-mousedown') ||
+      target.closest('input, textarea, select, [contenteditable="true"], .window-drag-input')
     );
   };
 

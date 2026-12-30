@@ -390,6 +390,12 @@ fn restore_main_window_state(window: &tauri::WebviewWindow) {
     // by the frontend's `window-themed` event instead (see the listener in
     // `run`), with a timeout fallback for the case where that event never
     // arrives.
+    // On Windows exclude MAXIMIZED too: Win32 SW_MAXIMIZE maps a hidden window
+    // immediately and flashes the pre-theme background. Maximize is applied
+    // right after `show()` inside `window-themed` (or the 3s fallback).
+    #[cfg(windows)]
+    let restore_flags = StateFlags::all() & !StateFlags::VISIBLE & !StateFlags::MAXIMIZED;
+    #[cfg(not(windows))]
     let restore_flags = StateFlags::all() & !StateFlags::VISIBLE;
     if let Err(e) = window.restore_state(restore_flags) {
         // A failed restore leaves the main window invisible for this launch —
@@ -410,7 +416,7 @@ fn restore_main_window_state(window: &tauri::WebviewWindow) {
 /// came back at its restored size, never maximized (#6657). Asked again after
 /// the plugin's `show()`, the request reaches the window manager after the
 /// map, as it does for a window created visible.
-#[cfg(target_os = "linux")]
+#[cfg(any(target_os = "linux", target_os = "windows"))]
 fn restore_main_window_maximized<R: tauri::Runtime>(window: &tauri::WebviewWindow<R>) {
     use tauri_plugin_window_state::{StateFlags, WindowExt};
 
@@ -1075,44 +1081,45 @@ pub fn run() {
 
             #[cfg(not(target_os = "macos"))]
             {
+                // Register `window-themed` listener BEFORE building the window so
+                // an early WebView2 emit on fast loads cannot miss it and stall for 3s.
+                #[cfg(windows)]
+                let theme_shown = {
+                    use std::sync::atomic::{AtomicBool, Ordering};
+                    use std::sync::Arc;
+                    let shown = Arc::new(AtomicBool::new(false));
+                    let shown_for_listen = Arc::clone(&shown);
+                    let app_for_listen = app.handle().clone();
+                    app.listen("window-themed", move |_| {
+                        if !shown_for_listen.swap(true, Ordering::SeqCst) {
+                            if let Some(w) = app_for_listen.get_webview_window("main") {
+                                let _ = w.show();
+                                restore_main_window_maximized(&w);
+                                let _ = w.set_focus();
+                            }
+                        }
+                    });
+                    shown
+                };
                 let _main_window = win_builder.build().unwrap();
                 #[cfg(windows)]
                 restore_main_window_state(&_main_window);
                 #[cfg(target_os = "linux")]
                 restore_main_window_maximized(&_main_window);
-                // The window is created hidden and the state-restore show is
-                // suppressed (see restore_main_window_state): the frontend
-                // signals once the theme is applied — WebView2 has painted
-                // the themed page — and only then is the window mapped, so
-                // the user never sees the pre-theme background. The timeout
-                // covers a wedged frontend by surfacing the window at its
-                // fallback background (the pre-fix behavior) instead of
-                // nothing. Non-Windows platforms keep their existing
-                // show-at-restore behavior.
                 #[cfg(windows)]
                 {
-                    use std::sync::atomic::{AtomicBool, Ordering};
+                    use std::sync::atomic::Ordering;
                     use std::sync::Arc;
-                    let theme_shown = Arc::new(AtomicBool::new(false));
                     if let Some(theme_window) = app.get_webview_window("main") {
-                        {
-                            let theme_shown = Arc::clone(&theme_shown);
-                            let theme_window = theme_window.clone();
-                            std::thread::spawn(move || {
-                                std::thread::sleep(std::time::Duration::from_secs(3));
-                                if !theme_shown.swap(true, Ordering::SeqCst) {
-                                    log::warn!("window-themed event timed out; showing the main window at its fallback background");
-                                    let _ = theme_window.show();
-                                    let _ = theme_window.set_focus();
-                                }
-                            });
-                        }
-                        let theme_shown_for_listen = Arc::clone(&theme_shown);
-                        let theme_window_for_listen = theme_window.clone();
-                        app.listen("window-themed", move |_| {
-                            if !theme_shown_for_listen.swap(true, Ordering::SeqCst) {
-                                let _ = theme_window_for_listen.show();
-                                let _ = theme_window_for_listen.set_focus();
+                        let theme_shown = Arc::clone(&theme_shown);
+                        let theme_window = theme_window.clone();
+                        std::thread::spawn(move || {
+                            std::thread::sleep(std::time::Duration::from_secs(3));
+                            if !theme_shown.swap(true, Ordering::SeqCst) {
+                                log::warn!("window-themed event timed out; showing the main window at its fallback background");
+                                let _ = theme_window.show();
+                                restore_main_window_maximized(&theme_window);
+                                let _ = theme_window.set_focus();
                             }
                         });
                     }

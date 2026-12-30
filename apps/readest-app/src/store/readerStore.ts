@@ -609,8 +609,12 @@ export const useReaderStore = create<ReaderStore>((set, get) => ({
     set((state) => withViewState(state, key, { previewMode: previewMode })),
 
   recreateViewer: (envConfig: EnvConfigType, key: string) => {
-    if (!key || get().viewStates[key]?.key !== key) return;
+    const existing = get().viewStates[key];
+    if (!key || existing?.key !== key) return;
     const id = key.split('-')[0]!;
+    // Preserve `isPrimary` (split-screen secondary panes must not be promoted
+    // to primary when reflow/rhythm toggles recreate their viewer).
+    const preservePrimary = existing.isPrimary ?? true;
     // `initViewState` already mints a fresh `viewerKey` when the reload lands,
     // which is what remounts <FoliateViewer>. Minting a second one here
     // remounted it twice: the abandoned first mount kept running its async
@@ -619,6 +623,6 @@ export const useReaderStore = create<ReaderStore>((set, get) => ({
     // transform chain twice. A twice-transformed stylesheet lost all its
     // font-family declarations, and the book fell back to the app font
     // (readest#5277).
-    void get().initViewState(envConfig, id, key, true, true);
+    void get().initViewState(envConfig, id, key, preservePrimary, true);
   },
 }));

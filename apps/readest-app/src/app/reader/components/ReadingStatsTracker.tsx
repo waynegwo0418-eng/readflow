@@ -149,15 +149,21 @@ export default function ReadingStatsTracker({ bookKey }: { bookKey: string }) {
   // Persist flushed events into the statistics DB.
   const persist = async (events: FlushedEvent[]): Promise<void> => {
     if (!bookMd5 || events.length === 0) return;
-    const speed = speedRef.current.splice(0).map(({ lang = '', ...s }) => ({ ...s, lang }));
     const db = dbRef.current ?? (await dbOpenRef.current);
     if (!db) return;
+    // Snapshot and only drain speed samples after recordEvents succeeds so
+    // transient DB errors never drop recorded speed data.
+    const pendingSpeed = speedRef.current.slice();
+    const speed = pendingSpeed.map(({ lang = '', ...s }) => ({ ...s, lang }));
     const last = events.length - 1;
     try {
       await db.recordEvents(
         { bookMd5, title, authors },
         speed.length ? events.map((e, i) => (i === last ? { ...e, speed } : e)) : events,
       );
+      if (pendingSpeed.length > 0) {
+        speedRef.current.splice(0, pendingSpeed.length);
+      }
       schedulePush();
     } catch (err) {
       // The statistics DB can be closed mid-write on app/tab teardown
@@ -190,13 +196,22 @@ export default function ReadingStatsTracker({ bookKey }: { bookKey: string }) {
   };
 
   // Page changes drive the tracker. Speed first: a page turn ends the sample
-  // and saves the page, which carries it.
+  // and saves the page, which carries it. In split-screen only track the primary
+  // pane to avoid double-billing concurrent wall-clock time. For fixed-layout
+  // PDF/CBZ also trigger on section changes.
   useEffect(() => {
+    const viewState = useReaderStore.getState().getViewState(bookKey);
+    if (viewState && viewState.isPrimary === false) return;
     if (ttsPlayingRef.current) return;
     trackSpeed(progress);
-    openPageAt(progress?.pageinfo);
+    const info =
+      progress?.pageinfo ??
+      (progress?.section
+        ? { current: progress.section.current, total: progress.section.total }
+        : undefined);
+    openPageAt(info);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [progress?.pageinfo]);
+  }, [progress?.pageinfo, progress?.section?.current]);
 
   // Hand the clock to TtsStatsRecorder while this book is read aloud, and take
   // it back afterwards. TTS turns pages to follow the narration, so without
@@ -235,7 +250,16 @@ export default function ReadingStatsTracker({ bookKey }: { bookKey: string }) {
           persist(coreRef.current.onHide(nowSec())).then(() => runFileStatsSyncPass(envConfig)),
         );
       } else if (!ttsPlayingRef.current) {
-        trackSpeed(getBookProgress(bookKey));
+        const position = getBookProgress(bookKey);
+        trackSpeed(position);
+        // Re-open the active page session after returning from background so
+        // reading time continues accumulating immediately (onHide cleared pending).
+        const info =
+          position?.pageinfo ??
+          (position?.section
+            ? { current: position.section.current, total: position.section.total }
+            : undefined);
+        openPageAt(info);
       }
     };
     document.addEventListener('visibilitychange', onVis);

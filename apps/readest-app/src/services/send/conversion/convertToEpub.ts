@@ -456,15 +456,179 @@ function extractHtmlTitle(html: string, fallback: string): string {
   return fallback;
 }
 
-// Best-effort RTF → plain text: drop control words, unescape hex, strip groups.
+// Proper RTF → plain text: skips destination/header groups (fonttbl, colortbl,
+// stylesheet, info, \*...), decodes \uN Unicode (honoring \ucN fallback skip),
+// and decodes \'xx hex bytes with the document's \ansicpgN codepage.
 function rtfToText(rtf: string): string {
-  return rtf
-    .replace(/\\'[0-9a-fA-F]{2}/g, ' ')
-    .replace(/\\par[d]?/g, '\n')
-    .replace(/\\[a-zA-Z]+-?\d* ?/g, '')
-    .replace(/[{}]/g, '')
-    .replace(/\r/g, '')
-    .trim();
+  const cpgMatch = rtf.match(/\\ansicpg(\d+)/i);
+  const cpg = cpgMatch ? Number(cpgMatch[1]) : 1252;
+  const charsetMap: Record<number, string> = {
+    936: 'gbk',
+    950: 'big5',
+    932: 'shift-jis',
+    949: 'euc-kr',
+    1251: 'windows-1251',
+    1252: 'windows-1252',
+    65001: 'utf-8',
+  };
+  const encoding = charsetMap[cpg] ?? 'windows-1252';
+  let decoder: TextDecoder;
+  try {
+    decoder = new TextDecoder(encoding);
+  } catch {
+    decoder = new TextDecoder('windows-1252');
+  }
+
+  const SKIP_DESTS = new Set([
+    'fonttbl',
+    'colortbl',
+    'stylesheet',
+    'info',
+    'listtable',
+    'listoverridetable',
+    'revtbl',
+    'pict',
+    'object',
+    'header',
+    'headerl',
+    'headerr',
+    'footer',
+    'footerl',
+    'footerr',
+    'generator',
+    'rsidtbl',
+    'xmlnstbl',
+    'pgdsctbl',
+    'latentstyles',
+    'themedata',
+    'colorschememapping',
+    'datastore',
+    'fldinst',
+  ]);
+
+  const out: string[] = [];
+  const stack: Array<{ uc: number; skip: boolean }> = [{ uc: 1, skip: false }];
+  let byteBuf: number[] = [];
+  const flushBytes = () => {
+    if (byteBuf.length > 0) {
+      out.push(decoder.decode(new Uint8Array(byteBuf)));
+      byteBuf = [];
+    }
+  };
+  let skipFallback = 0;
+
+  let i = 0;
+  const len = rtf.length;
+  while (i < len) {
+    const ch = rtf[i]!;
+    const top = stack[stack.length - 1]!;
+    if (ch === '{') {
+      flushBytes();
+      const next = { uc: top.uc, skip: top.skip };
+      if (!next.skip) {
+        const peek = rtf.slice(i + 1, i + 40);
+        if (peek.startsWith('\\*')) {
+          next.skip = true;
+        } else {
+          const destMatch = peek.match(/^\\([a-zA-Z]+)/);
+          if (destMatch && SKIP_DESTS.has(destMatch[1]!.toLowerCase())) {
+            next.skip = true;
+          }
+        }
+      }
+      stack.push(next);
+      i++;
+      continue;
+    }
+    if (ch === '}') {
+      flushBytes();
+      if (stack.length > 1) stack.pop();
+      skipFallback = 0;
+      i++;
+      continue;
+    }
+    if (top.skip) {
+      i++;
+      continue;
+    }
+    if (ch === '\\') {
+      const next = rtf[i + 1];
+      if (!next) break;
+      if (next === "'" && i + 3 < len) {
+        const hex = rtf.slice(i + 2, i + 4);
+        const byte = parseInt(hex, 16);
+        if (!Number.isNaN(byte)) {
+          if (skipFallback > 0) {
+            skipFallback--;
+          } else {
+            byteBuf.push(byte);
+          }
+        }
+        i += 4;
+        continue;
+      }
+      if (next === '\\' || next === '{' || next === '}') {
+        flushBytes();
+        if (skipFallback > 0) skipFallback--;
+        else out.push(next);
+        i += 2;
+        continue;
+      }
+      if (next === '\n' || next === '\r') {
+        flushBytes();
+        out.push('\n');
+        i += next === '\r' && rtf[i + 2] === '\n' ? 3 : 2;
+        continue;
+      }
+      if (next === '~') {
+        flushBytes();
+        out.push('\u00A0');
+        i += 2;
+        continue;
+      }
+      if (next === '-') {
+        i += 2;
+        continue;
+      }
+      const wordMatch = rtf.slice(i + 1).match(/^([a-zA-Z]+)(-?\d+)? ?/);
+      if (wordMatch) {
+        const word = wordMatch[1]!;
+        const arg = wordMatch[2] !== undefined ? Number(wordMatch[2]) : undefined;
+        i += 1 + wordMatch[0].length;
+        if (word === 'par' || word === 'line') {
+          flushBytes();
+          out.push('\n');
+        } else if (word === 'tab') {
+          flushBytes();
+          out.push('\t');
+        } else if (word === 'uc' && arg !== undefined) {
+          top.uc = Math.max(0, arg);
+        } else if (word === 'u' && arg !== undefined) {
+          flushBytes();
+          const code = arg < 0 ? arg + 65536 : arg;
+          out.push(String.fromCharCode(code));
+          skipFallback = top.uc;
+        }
+        continue;
+      }
+      i += 2;
+      continue;
+    }
+    if (ch === '\r' || ch === '\n') {
+      i++;
+      continue;
+    }
+    if (skipFallback > 0) {
+      skipFallback--;
+      i++;
+      continue;
+    }
+    flushBytes();
+    out.push(ch);
+    i++;
+  }
+  flushBytes();
+  return out.join('').trim();
 }
 
 function baseName(fileName: string | undefined, fallback: string): string {
@@ -638,9 +802,17 @@ export async function convertToEpub(input: ConvertInput): Promise<ConvertedBook>
       if (!text) {
         throw new ConversionError('Could not extract text from .rtf', 'parse_failed');
       }
+      const escapeHtml = (s: string) =>
+        s
+          .replace(/&/g, '&amp;')
+          .replace(/</g, '&lt;')
+          .replace(/>/g, '&gt;')
+          .replace(/"/g, '&quot;');
       const html = text
         .split(/\n+/)
-        .map((line) => `<p>${line.replace(/[<>&]/g, ' ').trim()}</p>`)
+        .map((line) => line.trim())
+        .filter(Boolean)
+        .map((line) => `<p>${escapeHtml(line)}</p>`)
         .join('');
       return htmlToBook(html, baseName(input.fileName, 'Document'), '', html);
     }

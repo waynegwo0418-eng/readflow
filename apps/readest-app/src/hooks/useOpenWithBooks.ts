@@ -138,6 +138,11 @@ export function useOpenWithBooks() {
           }
         } catch (e) {
           console.warn('Failed to open file transiently:', file, e);
+          eventDispatcher.dispatch('toast', {
+            type: 'error',
+            message: e instanceof Error ? e.message : String(e),
+            timeout: 4000,
+          });
         }
       }
 
@@ -184,7 +189,7 @@ export function useOpenWithBooks() {
         if (await isFirstWindow()) {
           showLibraryWindow(appService, filePaths);
         }
-      } else {
+      } else if (!appService?.hasWindow || (await isFirstWindow())) {
         window.OPEN_WITH_FILES = filePaths;
         setCheckOpenWithBooks(true);
         navigateToLibrary(router, `reload=${Date.now()}`);

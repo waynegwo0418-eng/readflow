@@ -198,7 +198,10 @@ export const useAutoScroll = (
               stallStartRef.current = null;
             } else {
               stalledNow = true;
-              wipeResidualRef.current = 0;
+              // Preserve sub-pixel residual across fractional DPI / browser zoom
+              // quantization instead of zeroing it (which stalled for 800ms then jumped).
+              if (wipeResidualRef.current > 4) wipeResidualRef.current = 4;
+              else if (wipeResidualRef.current < -4) wipeResidualRef.current = -4;
               if (stallStartRef.current !== null || now - scrollCheckAtRef.current >= 200) {
                 scrollCheckAtRef.current = now;
                 if (stallStartRef.current === null) {

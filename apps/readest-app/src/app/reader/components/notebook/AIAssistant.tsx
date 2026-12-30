@@ -362,7 +362,9 @@ const LegacyAIAssistant = ({ bookKey }: AIAssistantProps) => {
   const bookHash = bookKey.split('-')[0] || '';
   const bookTitle = bookData?.book?.title || 'Unknown';
   const authorName = bookData?.book?.author || '';
-  const currentPage = progress?.pageinfo?.current ?? 0;
+  const currentPage = bookData?.isFixedLayout
+    ? (progress?.section?.current ?? 0) + 1
+    : (progress?.pageinfo?.current ?? 0) + 1;
   const aiSettings = settings?.aiSettings;
 
   // Per-instance source store, plus the active backend chosen via the same
@@ -536,9 +538,11 @@ const ReedyAgentAssistantBridge = ({ bookKey }: AIAssistantProps) => {
       cfi: progress?.location ?? null,
       sectionIndex: progress?.section?.current ?? 0,
       chapterTitle: progress?.sectionLabel ?? null,
-      pageNumber: progress?.pageinfo?.current ?? 0,
+      pageNumber: bookData?.isFixedLayout
+        ? (progress?.section?.current ?? 0) + 1
+        : (progress?.pageinfo?.current ?? 0) + 1,
     }),
-    [progress],
+    [progress, bookData?.isFixedLayout],
   );
 
   const handleNavigate = useCallback(

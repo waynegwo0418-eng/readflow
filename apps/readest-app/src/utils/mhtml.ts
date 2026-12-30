@@ -99,10 +99,15 @@ export const parseMhtml = (bytes: Uint8Array): MhtmlPage | null => {
     // Only images are kept: makeHtmlBook drops the stylesheets, fonts and frames.
     const type = (part.headers.get('content-type') ?? '').split(';')[0]!.trim().toLowerCase();
     if (!type.startsWith('image/')) continue;
-    const base64 =
-      part.headers.get('content-transfer-encoding')?.toLowerCase() === 'base64'
-        ? part.body.replace(/\s+/g, '')
-        : btoa(decodeBody(part));
+    let base64: string;
+    try {
+      base64 =
+        part.headers.get('content-transfer-encoding')?.toLowerCase() === 'base64'
+          ? part.body.replace(/\s+/g, '')
+          : btoa(decodeBody(part));
+    } catch {
+      continue;
+    }
     const dataUri = `data:${type};base64,${base64}`;
     const partLocation = part.headers.get('content-location');
     if (partLocation) resources.set(resolveUrl(partLocation, partBase), dataUri);

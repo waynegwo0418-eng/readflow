@@ -251,7 +251,7 @@ const PositionFollowers: React.FC<{
       console.warn(e);
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [progress, annotationIndex, contentEpoch]);
+  }, [progress?.section?.current, annotationIndex, contentEpoch]);
 
   return null;
 };
@@ -585,7 +585,7 @@ const Annotator: React.FC<{ bookKey: string; contentInsets: Insets; gridInsets?:
       proofreadPopupHeight,
       popupPadding,
     );
-    if (triangPos.point.x == 0 || triangPos.point.y == 0) return;
+    if (triangPos.point.x == null || triangPos.point.y == null) return;
     setAnnotPopupPosition(offsetPosition(annotPopupPos, origin));
     setDictPopupPosition(offsetPosition(dictPopupPos, origin));
     setTranslatorPopupPosition(offsetPosition(transPopupPos, origin));
@@ -698,29 +698,30 @@ const Annotator: React.FC<{ bookKey: string; contentInsets: Insets; gridInsets?:
     [primaryLang, transformCtx],
   );
 
-  // Throttled for the scroll handler, which dismisses on every scroll event. A
-  // dismiss asked for within 500 ms of the last runs when that time is up, by
-  // when a new popup may be open: it closes only what was showing when asked.
+  const dismissPopup = useCallback((selectionShown: number) => {
+    if (selectionShown !== selectionShownRef.current) return;
+    instantLookupDeselectedRef.current = false;
+    setSelection(null);
+    setShowAnnotPopup(false);
+    setShowAnnotationNotes(false);
+    setAnnotationNotes([]);
+    setShowDictionaryPopup(false);
+    setShowDeepLPopup(false);
+    setShowProofreadPopup(false);
+    setEditingAnnotation(null);
+    setNoteEditorTarget(null);
+  }, []);
+  // Throttled variant exclusively for high-frequency scroll events; deliberate
+  // dismissals (tap outside, Escape, sidebar open) run immediately without 500ms lag.
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  const dismissPopup = useCallback(
-    throttle((selectionShown: number) => {
-      if (selectionShown !== selectionShownRef.current) return;
-      instantLookupDeselectedRef.current = false;
-      setSelection(null);
-      setShowAnnotPopup(false);
-      setShowAnnotationNotes(false);
-      setAnnotationNotes([]);
-      setShowDictionaryPopup(false);
-      setShowDeepLPopup(false);
-      setShowProofreadPopup(false);
-      setEditingAnnotation(null);
-      setNoteEditorTarget(null);
-    }, 500),
-    [],
-  );
+  const throttledDismissPopup = useCallback(throttle(dismissPopup, 500), [dismissPopup]);
   const handleDismissPopup = useCallback(
     () => dismissPopup(selectionShownRef.current),
     [dismissPopup],
+  );
+  const handleScrollDismissPopup = useCallback(
+    () => throttledDismissPopup(selectionShownRef.current),
+    [throttledDismissPopup],
   );
 
   const {
@@ -931,9 +932,9 @@ const Annotator: React.FC<{ bookKey: string; contentInsets: Insets; gridInsets?:
     const handleTouchmove = (ev: TouchEvent) => {
       // Available on iOS, on Android not fired
       // To make the popup not follow the selection while dragging
-      setShowAnnotPopup(false);
+      setShowAnnotPopup((prev) => (prev ? false : prev));
       if (!isInstantAnnotating.current) {
-        setEditingAnnotation(null);
+        setEditingAnnotation((prev) => (prev ? null : prev));
       }
       handleTouchMove(ev);
     };
@@ -954,7 +955,7 @@ const Annotator: React.FC<{ bookKey: string; contentInsets: Insets; gridInsets?:
     // listener wrapper on the function: a function shared by two pages would
     // run through the first page's wrapper, which goes dead once that page
     // unloads.
-    const opts = { passive: false };
+    const opts = { passive: true };
     detail.doc?.addEventListener('touchstart', () => handleTouchStart(), opts);
     detail.doc?.addEventListener('touchmove', handleTouchmove, opts);
     // A selectionchange deferred during the drag is processed (and the popup
@@ -1187,7 +1188,7 @@ const Annotator: React.FC<{ bookKey: string; contentInsets: Insets; gridInsets?:
     lastRelocateStartRef.current = start;
     if (!moved) return;
     if (isTextSelected.current || isInstantAnnotating.current) return;
-    handleDismissPopup();
+    handleScrollDismissPopup();
   };
 
   useFoliateEvents(view, {
@@ -1299,7 +1300,13 @@ const Annotator: React.FC<{ bookKey: string; contentInsets: Insets; gridInsets?:
           data.clientY,
           currentBookData?.book?.primaryLanguage,
         );
-        const quoteText = sentenceRange?.toString().trim() ?? '';
+        const extractCleanQuote = (range: Range | null): string => {
+          if (!range) return '';
+          const frag = range.cloneContents();
+          frag.querySelectorAll?.('rt, rp, [data-word-lens-gloss]').forEach((n) => n.remove());
+          return (frag.textContent ?? '').trim();
+        };
+        const quoteText = extractCleanQuote(sentenceRange);
         const normalizedQuote = normalizeQuote(quoteText);
         const cfi = sentenceRange ? view?.getCFI?.(index, sentenceRange) : null;
 
@@ -1319,7 +1326,8 @@ const Annotator: React.FC<{ bookKey: string; contentInsets: Insets; gridInsets?:
             const matchesQuote =
               !!normalizedQuote &&
               normalizeQuote(a.text) === normalizedQuote &&
-              getIndexFromCfi(a.cfi) === index;
+              getIndexFromCfi(a.cfi) === index &&
+              (!cfi || a.cfi === cfi);
             if (matchesCfi || matchesHit || matchesQuote) {
               matchedIndices.push(i);
             }
@@ -1421,6 +1429,8 @@ const Annotator: React.FC<{ bookKey: string; contentInsets: Insets; gridInsets?:
               v?.addAnnotation(annotation);
             });
             doc.getSelection()?.removeAllRanges();
+            // Dismiss any selection toolbar opened by desktop double-click word selection
+            handleDismissPopup();
             const updatedConfig = updateBooknotes(bookKey, annotations);
             if (updatedConfig) saveConfig(envConfig, bookKey, updatedConfig, liveSettings);
             return;
@@ -3174,15 +3184,6 @@ const Annotator: React.FC<{ bookKey: string; contentInsets: Insets; gridInsets?:
     const { book } = bookData;
     if (!book) return;
 
-    // The JSON file is meant to be re-imported, not pasted somewhere, so it
-    // doesn't hijack the clipboard the way the prose formats do.
-    if (format !== 'json') {
-      setTimeout(() => {
-        // Delay to ensure it won't be overridden by system clipboard actions
-        void writeTextToClipboard(content);
-      }, 100);
-    }
-
     const ext = format === 'json' ? 'json' : format === 'text' ? 'txt' : 'md';
     const mimeType =
       format === 'json' ? 'application/json' : format === 'text' ? 'text/plain' : 'text/markdown';
@@ -3196,18 +3197,21 @@ const Annotator: React.FC<{ bookKey: string; contentInsets: Insets; gridInsets?:
 
     // The macOS share sheet gives its own feedback; the Save panel does not.
     if (share && appService?.isMacOSApp) return;
-    // Without the clipboard fallback there is nothing to fall back to, so a
-    // failed JSON save has to be reported as a failure.
-    const failedJson = format === 'json' && !saved;
-    eventDispatcher.dispatch('toast', {
-      type: failedJson ? 'warning' : 'info',
-      message: failedJson
-        ? _('Failed to export annotations.')
-        : saved
-          ? _('Exported successfully')
-          : _('Copied to clipboard'),
-      timeout: 2000,
-    });
+    // Only report success when saveFile actually saved — never silently hijack
+    // the clipboard or claim "Copied to clipboard" when the user cancelled.
+    if (saved) {
+      eventDispatcher.dispatch('toast', {
+        type: 'success',
+        message: _('Exported successfully'),
+        timeout: 2000,
+      });
+    } else if (format === 'json') {
+      eventDispatcher.dispatch('toast', {
+        type: 'warning',
+        message: _('Failed to export annotations.'),
+        timeout: 2000,
+      });
+    }
   };
 
   const handleCancelExport = () => {

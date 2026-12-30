@@ -265,11 +265,14 @@ export interface NativeEpubPrefetch {
  * looks at to find the OPF. We synthesize this from `opfPath` so the JS
  * side never has to inflate the real container entry from the zip.
  */
+const escapeXmlAttr = (value: string): string =>
+  value.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+
 const buildContainerXml = (opfPath: string): string =>
   `<?xml version="1.0" encoding="UTF-8"?>` +
   `<container version="1.0" xmlns="urn:oasis:names:tc:opendocument:xmlns:container">` +
   `<rootfiles>` +
-  `<rootfile full-path="${opfPath}" media-type="application/oebps-package+xml"/>` +
+  `<rootfile full-path="${escapeXmlAttr(opfPath)}" media-type="application/oebps-package+xml"/>` +
   `</rootfiles>` +
   `</container>`;
 

@@ -36,6 +36,26 @@ use mobi::headers::ExthRecord;
 use mobi::Mobi;
 use serde::Serialize;
 use std::path::Path;
+use tauri::AppHandle;
+
+fn ensure_path_allowed<R: tauri::Runtime>(
+    app: &AppHandle<R>,
+    file_path: &str,
+) -> Result<(), String> {
+    #[cfg(feature = "webdriver")]
+    let _ = (app, file_path);
+
+    #[cfg(not(feature = "webdriver"))]
+    {
+        #[cfg(target_os = "android")]
+        if file_path.starts_with("content://") {
+            return Ok(());
+        }
+        crate::transfer_file::ensure_path_allowed(app, file_path).map_err(|e| e.to_string())?;
+    }
+
+    Ok(())
+}
 
 use crate::parser_common::{compute_partial_md5, maybe_resize_cover, RawCoverImage};
 
@@ -57,7 +77,11 @@ pub struct ParsedMobi {
 /// whole file synchronously and parsing a 50 MB AZW3 can take tens of
 /// milliseconds — long enough to want it off the Tauri main runtime.
 #[tauri::command]
-pub async fn parse_mobi_metadata(file_path: String) -> Result<ParsedMobi, String> {
+pub async fn parse_mobi_metadata<R: tauri::Runtime>(
+    app: AppHandle<R>,
+    file_path: String,
+) -> Result<ParsedMobi, String> {
+    ensure_path_allowed(&app, &file_path)?;
     tauri::async_runtime::spawn_blocking(move || parse_mobi_metadata_sync(&file_path))
         .await
         .map_err(|e| format!("join error: {e}"))?
@@ -93,7 +117,11 @@ fn parse_mobi_metadata_sync(file_path: &str) -> Result<ParsedMobi, String> {
 ///
 /// Returns `Err` only when the file has no embedded cover at all.
 #[tauri::command]
-pub async fn extract_mobi_cover_full(file_path: String) -> Result<RawCoverImage, String> {
+pub async fn extract_mobi_cover_full<R: tauri::Runtime>(
+    app: AppHandle<R>,
+    file_path: String,
+) -> Result<RawCoverImage, String> {
+    ensure_path_allowed(&app, &file_path)?;
     tauri::async_runtime::spawn_blocking(move || extract_mobi_cover_full_sync(&file_path))
         .await
         .map_err(|e| format!("join error: {e}"))?

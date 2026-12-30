@@ -157,7 +157,10 @@ const Notebook: React.FC = () => {
 
   const handleNotebookResize = (newWidth: string) => {
     setNotebookWidth(newWidth);
-    settings.globalReadSettings.notebookWidth = newWidth;
+    void saveSysSettings(envConfig, 'globalReadSettings', {
+      ...settings.globalReadSettings,
+      notebookWidth: newWidth,
+    });
   };
 
   const handleTogglePin = () => {

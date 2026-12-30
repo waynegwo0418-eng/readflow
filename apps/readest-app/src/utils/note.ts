@@ -231,6 +231,9 @@ export function formatBlockQuote(text: string): string {
     .join('\n');
 }
 
+// Add 'json' filter for safely quoting YAML/frontmatter strings (titles/authors with quotes or backslashes)
+env.addFilter('json', (value: unknown) => JSON.stringify(value ?? ''));
+
 // Add 'blockquote' filter (prefix every line with > for markdown block quotes)
 env.addFilter('blockquote', (value: string) => {
   if (!value || typeof value !== 'string') return '';

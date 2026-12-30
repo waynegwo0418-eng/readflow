@@ -239,8 +239,9 @@ export const useInstantAnnotation = ({
   // the persisted identity.
   const persistAnnotation = useCallback(
     (annotation: BookNote): BookNote => {
-      const config = getConfig(bookKey)!;
-      const progress = getProgress(bookKey)!;
+      const config = getConfig(bookKey);
+      if (!config) return annotation;
+      const progress = getProgress(bookKey);
       const { booknotes: annotations = [] } = config;
       const existingIndex = annotations.findIndex(
         (a) => a.cfi === annotation.cfi && a.type === 'annotation' && a.style && !a.deletedAt,
@@ -251,12 +252,12 @@ export const useInstantAnnotation = ({
         const existing = annotations[existingIndex]!;
         stored = {
           ...mergeRestyledAnnotation(existing, annotation),
-          page: progress.page,
+          page: progress?.page ?? existing.page,
           updatedAt: nextBooknoteStamp(existing),
         };
         annotations[existingIndex] = stored;
       } else {
-        stored = { ...annotation, page: progress.page };
+        stored = { ...annotation, page: progress?.page };
         annotations.push(stored);
       }
 

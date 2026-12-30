@@ -88,15 +88,18 @@ export class TTSSessionManager extends EventTarget {
   claim(bookKey: string, controller: PlaybackSource, meta: TTSSessionMeta): void {
     const bookHash = getBookHashFromKey(bookKey);
     const existing = this.#session;
+    let prevTeardown: Promise<void> | undefined;
     if (existing && existing.bookHash !== bookHash) {
-      // Starting TTS in another book replaces the single slot.
-      void this.stopActive('replaced');
+      // Starting TTS in another book replaces the single slot. Keep a handle to
+      // the prior controller's shutdown so the new book's native media bind waits
+      // until the old session finishes releasing audio focus.
+      prevTeardown = this.stopActive('replaced');
     } else if (existing && existing.controller !== controller) {
       // Same book restarted with a fresh controller: swap silently. The
       // manager owns the replaced controller's teardown — and must
       // unsubscribe first so the old controller's async tail can't relay.
       this.#unsubscribe(existing.controller);
-      void this.#shutdownController(existing.bookHash, existing.controller);
+      prevTeardown = this.#shutdownController(existing.bookHash, existing.controller);
     }
     this.#session = { bookHash, bookKey, controller };
     this.#meta = meta;
@@ -104,7 +107,17 @@ export class TTSSessionManager extends EventTarget {
     controller.stopAtChapterEnd = this.#stopAtChapterEnd;
     if (!this.#sleepTimer && this.#chosenSleepSec > 0) this.#armSleepTimer(this.#chosenSleepSec);
     this.#subscribe(controller);
-    void ttsMediaBridge.bind(controller, meta);
+    if (prevTeardown) {
+      void prevTeardown
+        .catch(() => {})
+        .finally(() => {
+          if (this.#session?.controller === controller) {
+            void ttsMediaBridge.bind(controller, meta);
+          }
+        });
+    } else {
+      void ttsMediaBridge.bind(controller, meta);
+    }
     this.#emitSessionChanged('claimed');
   }
 

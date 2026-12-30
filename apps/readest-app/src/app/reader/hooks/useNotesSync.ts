@@ -100,11 +100,9 @@ export const useNotesSync = (bookKey: string) => {
               ...note,
               xpointer0: xpResult.pos0 || xpResult.xpointer,
               xpointer1: xpResult.pos1,
-              // Notebook uses a fixed compatibility anchor rather than a
-              // semantic annotation position. Enrich its transport metadata
-              // without manufacturing a newer content revision; otherwise an
-              // older client can repeatedly win LWW with unchanged Markdown.
-              updatedAt: note.type === 'notebook' ? note.updatedAt : Date.now(),
+              // Backfilling transport xpointers is not a content edit; preserve
+              // updatedAt so an older device never overwrites newer remote edits.
+              updatedAt: note.updatedAt,
             };
           }
         } catch {

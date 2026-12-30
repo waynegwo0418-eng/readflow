@@ -159,10 +159,16 @@ function sliceNodeInto(
     return;
   }
 
-  // Keep <ruby> whole aligned to the start of its base text
+  // Keep <ruby> whole, never dropping or duplicating a multi-char ruby if a slice boundary crosses it
   if (tag === 'ruby') {
     const baseLen = getRubyBaseText(el).length;
-    if (baseLen > 0 && absStart >= sliceStart && absStart < sliceEnd) {
+    if (
+      baseLen > 0 &&
+      absStart < sliceEnd &&
+      absStart + baseLen > sliceStart &&
+      !splitSeen.has(el)
+    ) {
+      splitSeen.add(el);
       targetParent.appendChild(doc.importNode(el, true));
     }
     return;
@@ -292,17 +298,19 @@ export function reflowChapterDocument(
 
     for (let sIdx = 0; sIdx < sentences.length; sIdx++) {
       const sSpan = sentences[sIdx]!;
+      const isFirstSentence = sIdx === 0;
       const isLastSentence = sIdx === sentences.length - 1;
+      const sentStart = isFirstSentence ? 0 : sentences[sIdx - 1]!.end;
+      const sentEnd = isLastSentence ? plainText.length : sSpan.end;
       const sentEl = createSpan(doc, ns, 'rf-sent');
       sentEl.setAttribute('data-rf-sent-idx', String(sentIdx++));
 
       if (mode === 'sentence') {
-        const sentEnd = isLastSentence ? plainText.length : sSpan.end;
         if (snapshot && seenIds && splitSeen) {
           sliceChildrenInto(
             doc,
             snapshot,
-            sSpan.start,
+            sentStart,
             sentEnd,
             seenIds,
             splitSeen,
@@ -310,15 +318,16 @@ export function reflowChapterDocument(
             isLastSentence,
           );
         } else {
-          const textSlice = plainText.slice(sSpan.start, sentEnd);
+          const textSlice = plainText.slice(sentStart, sentEnd);
           if (textSlice) sentEl.appendChild(doc.createTextNode(textSlice));
         }
       } else {
         const chunks = segmentSenseGroupsDP(sSpan.text, rhythm, scriptLang, viewportChars);
         for (let cIdx = 0; cIdx < chunks.length; cIdx++) {
           const chunk = chunks[cIdx]!;
+          const isFirstChunkInSent = cIdx === 0;
           const isLastChunkInPara = isLastSentence && cIdx === chunks.length - 1;
-          const chunkStart = sSpan.start + chunk.start;
+          const chunkStart = isFirstChunkInSent ? sentStart : sSpan.start + chunk.start;
           const chunkEnd = isLastChunkInPara ? plainText.length : sSpan.start + chunk.end;
           const chunkEl = createSpan(doc, ns, 'rf-chunk');
           chunkEl.setAttribute('data-rf-indent', String(chunk.indentLevel));

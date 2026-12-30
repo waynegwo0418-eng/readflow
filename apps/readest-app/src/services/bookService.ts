@@ -45,7 +45,6 @@ import {
 import { isContentURI, isValidURL, makeSafeFilename } from '@/utils/misc';
 import { deserializeConfig, serializeConfig, serializeRawConfig } from '@/utils/serializer';
 import { ClosableFile } from '@/utils/file';
-import { TxtToEpubConverter } from '@/utils/txt';
 import { svg2png } from '@/utils/svg';
 import { normalizeMetadataIsbn } from '@/utils/isbn';
 import { BookFileNotFoundError } from './errors';
@@ -633,9 +632,14 @@ export async function importBook(
           openedSource = maybeClosable;
         }
         if (/\.txt$/i.test(filename)) {
-          const txt2epub = new TxtToEpubConverter();
+          // Converted EPUB must be saved as a managed copy (matching DOCX/RTF),
+          // otherwise book.format='EPUB' points at the raw .txt path on disk.
+          if (effectiveInPlace) {
+            effectiveInPlace = false;
+          }
+          const { convertTxtToEpubWithFallback } = await import('@/utils/txt-worker');
           try {
-            ({ file: fileobj } = await txt2epub.convert({ file: fileobj }));
+            ({ file: fileobj } = await convertTxtToEpubWithFallback({ file: fileobj }));
           } finally {
             // Convert consumes the source; release RemoteFile/NativeFile
             // immediately so DocumentLoader / cover / write do not keep the

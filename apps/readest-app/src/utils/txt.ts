@@ -386,6 +386,90 @@ export class TxtToEpubConverter {
     return chapterCount;
   }
 
+  private guessNonUtf8Encoding(bytes: Uint8Array): string {
+    // Score candidate encodings using strict fatal decoding across multi-window sample.
+    // Prevents ASCII-prefixed GBK from misclassifying as UTF-8 or single GBK pairs as Shift-JIS,
+    // and supports Big5, Windows-1252, Windows-1251, EUC-KR in addition to GBK/GB18030/Shift-JIS.
+    let highBytes = 0;
+    for (let i = 0; i < bytes.length; i++) {
+      if (bytes[i]! >= 0x80) highBytes++;
+    }
+    if (highBytes === 0) return 'utf-8';
+    const highRatio = highBytes / bytes.length;
+
+    // Sparse non-ASCII bytes (<12%): likely Western European Windows-1252 or Cyrillic Windows-1251
+    const candidates =
+      highRatio < 0.12
+        ? ['windows-1252', 'gb18030', 'big5', 'shift-jis', 'euc-kr']
+        : ['gb18030', 'gbk', 'big5', 'shift-jis', 'euc-kr', 'windows-1251', 'windows-1252'];
+
+    const scoreDecoded = (enc: string): number => {
+      try {
+        const text = new TextDecoder(enc, { fatal: true }).decode(bytes);
+        let score = 0;
+        for (let i = 0; i < text.length; i++) {
+          const code = text.charCodeAt(i);
+          if (enc === 'gb18030' || enc === 'gbk') {
+            if (code >= 0x4e00 && code <= 0x9fff) score += 2;
+            else if (code >= 0x3000 && code <= 0x303f) score += 3;
+            else if (code >= 0xff00 && code <= 0xffef) score += 1.5;
+            else if (code >= 0xe000 && code <= 0xf8ff) score -= 5;
+          } else if (enc === 'big5') {
+            if (code >= 0x4e00 && code <= 0x9fff) score += 2;
+            else if (code >= 0x3000 && code <= 0x303f) score += 3;
+            else if (code >= 0xff00 && code <= 0xffef) score += 1.5;
+            else if (code >= 0xe000 && code <= 0xf8ff) score -= 5;
+          } else if (enc === 'shift-jis') {
+            // Require Japanese kana presence to prefer Shift-JIS over GBK/Big5
+            if (code >= 0x3040 && code <= 0x30ff) score += 4;
+            else if (code >= 0x4e00 && code <= 0x9fff) score += 1.2;
+            else if (code >= 0x3000 && code <= 0x303f) score += 2.5;
+            else if (code >= 0xff61 && code <= 0xff9f) score += 0.5;
+            else if (code >= 0xe000 && code <= 0xf8ff) score -= 6;
+          } else if (enc === 'euc-kr') {
+            if (code >= 0xac00 && code <= 0xd7a3) score += 4;
+            else if (code >= 0x3130 && code <= 0x318f) score += 2;
+            else if (code >= 0xe000 && code <= 0xf8ff) score -= 6;
+          } else if (enc === 'windows-1251') {
+            if (code >= 0x0400 && code <= 0x04ff) score += 3;
+          } else if (enc === 'windows-1252') {
+            // Common Latin-1 punctuation/smart quotes/accented letters
+            if (
+              (code >= 0x00c0 && code <= 0x00ff) ||
+              code === 0x2018 ||
+              code === 0x2019 ||
+              code === 0x201c ||
+              code === 0x201d ||
+              code === 0x2013 ||
+              code === 0x2014 ||
+              code === 0x2026
+            ) {
+              score += 2.5;
+            } else if (code >= 0x0080 && code <= 0x009f) {
+              score -= 4;
+            }
+          }
+        }
+        // Slight tie-breaker favoring gb18030 for pure CJK when scores match
+        if (enc === 'gb18030') score += 0.5;
+        return score;
+      } catch {
+        return -Infinity;
+      }
+    };
+
+    let bestEnc = highRatio > 0.2 ? 'gb18030' : 'utf-8';
+    let bestScore = -Infinity;
+    for (const enc of candidates) {
+      const s = scoreDecoded(enc);
+      if (s > bestScore) {
+        bestScore = s;
+        bestEnc = enc;
+      }
+    }
+    return bestEnc;
+  }
+
   private async detectEncodingFromFile(file: File): Promise<string | undefined> {
     const headSampleSize = Math.min(file.size, ENCODING_HEAD_SAMPLE_BYTES);
     const headBuffer = await file.slice(0, headSampleSize).arrayBuffer();
@@ -393,15 +477,20 @@ export class TxtToEpubConverter {
     const bomEncoding = encodingFromBom(headSample);
     if (bomEncoding) return bomEncoding;
 
+    let midSample: Uint8Array | null = null;
+    if (file.size > headSampleSize * 2) {
+      const midSampleSize = Math.min(ENCODING_MID_SAMPLE_BYTES, file.size - headSampleSize);
+      const midSampleStart = Math.floor((file.size - midSampleSize) / 2);
+      const midBuffer = await file
+        .slice(midSampleStart, midSampleStart + midSampleSize)
+        .arrayBuffer();
+      midSample = new Uint8Array(midBuffer);
+    }
+
     try {
       this.assertStrictUtf8Sample(headSample);
-      if (file.size > headSampleSize * 2) {
-        const midSampleSize = Math.min(ENCODING_MID_SAMPLE_BYTES, file.size - headSampleSize);
-        const midSampleStart = Math.floor((file.size - midSampleSize) / 2);
-        const midBuffer = await file
-          .slice(midSampleStart, midSampleStart + midSampleSize)
-          .arrayBuffer();
-        this.assertStrictUtf8Sample(new Uint8Array(midBuffer));
+      if (midSample) {
+        this.assertStrictUtf8Sample(midSample);
       }
       return 'utf-8';
     } catch {
@@ -422,47 +511,17 @@ export class TxtToEpubConverter {
 
       const validPercentage = checkedBytes > 0 ? (validBytes / checkedBytes) * 100 : 0;
       console.log(`UTF-8 validity: ${validPercentage.toFixed(2)}%`);
-      if (validPercentage > 80) {
+      // Require high validity AND check that midSample isn't pure legacy non-UTF-8
+      if (validPercentage > 95) {
         console.log('Treating as UTF-8 despite some invalid sequences');
         return 'utf-8';
       }
     }
 
-    const sample = headSample.slice(0, Math.min(1024, headSample.length));
-    let highByteCount = 0;
-    for (let i = 0; i < sample.length; i++) {
-      if (sample[i]! >= 0x80) {
-        highByteCount++;
-      }
-    }
-
-    const highByteRatio = sample.length > 0 ? highByteCount / sample.length : 0;
-    if (highByteRatio > 0.3) {
-      return 'gbk';
-    }
-
-    if (highByteRatio > 0.1) {
-      let sjisPattern = false;
-      for (let i = 0; i < sample.length - 1; i++) {
-        const b1 = sample[i]!;
-        const b2 = sample[i + 1]!;
-        if (
-          ((b1 >= 0x81 && b1 <= 0x9f) || (b1 >= 0xe0 && b1 <= 0xfc)) &&
-          ((b2 >= 0x40 && b2 <= 0x7e) || (b2 >= 0x80 && b2 <= 0xfc))
-        ) {
-          sjisPattern = true;
-          break;
-        }
-      }
-
-      if (sjisPattern) {
-        return 'shift-jis';
-      }
-
-      return 'gb18030';
-    }
-
-    return 'utf-8';
+    // Build combined sample skipping leading ASCII-only header when possible
+    const scanSample = midSample && headSample.every((b) => b < 0x80) ? midSample : headSample;
+    const windowSize = Math.min(8192, scanSample.length);
+    return this.guessNonUtf8Encoding(scanSample.subarray(0, windowSize));
   }
 
   private async readHeaderTextFromFile(
@@ -485,6 +544,7 @@ export class TxtToEpubConverter {
     const decoder = new TextDecoder(encoding);
     const segmentRegex = this.createSegmentRegex(linesBetweenSegments);
     let pending = '';
+    let searchFrom = 0;
     let completed = false;
 
     try {
@@ -496,15 +556,18 @@ export class TxtToEpubConverter {
         }
         if (!value) continue;
         pending += decoder.decode(value, { stream: true });
-        const consumed = this.consumeCompleteSegments(pending, segmentRegex);
+        const consumed = this.consumeCompleteSegments(pending, segmentRegex, searchFrom);
         pending = consumed.pending;
+        // Only re-scan a small overlap window at the tail so huge novels without
+        // dividers scan in O(N) instead of O(N^2).
+        searchFrom = Math.max(0, pending.length - 256);
         for (const segment of consumed.segments) {
           yield segment;
         }
       }
 
       pending += decoder.decode();
-      const consumed = this.consumeCompleteSegments(pending, segmentRegex);
+      const consumed = this.consumeCompleteSegments(pending, segmentRegex, 0);
       for (const segment of consumed.segments) {
         yield segment;
       }
@@ -545,14 +608,20 @@ export class TxtToEpubConverter {
   private consumeCompleteSegments(
     pending: string,
     segmentRegex: RegExp,
+    searchFrom = 0,
   ): { segments: string[]; pending: string } {
     const segments: string[] = [];
-    let match = segmentRegex.exec(pending);
+    const offset = Math.max(0, Math.min(searchFrom, pending.length));
+    const re = segmentRegex.global
+      ? segmentRegex
+      : new RegExp(segmentRegex.source, `${segmentRegex.flags}g`);
+    re.lastIndex = offset;
+    let match = re.exec(pending);
     while (match) {
       segments.push(pending.slice(0, match.index));
       pending = pending.slice(match.index + match[0].length);
-      segmentRegex.lastIndex = 0;
-      match = segmentRegex.exec(pending);
+      re.lastIndex = 0;
+      match = re.exec(pending);
     }
     return { segments, pending };
   }
@@ -629,10 +698,11 @@ export class TxtToEpubConverter {
         isVolume = /\b(Part|Volume|Book)\b/i.test(title);
       }
 
-      const headTitle = isVolume ? `<h1>${title}</h1>` : `<h2>${title}</h2>`;
+      const escapedTitle = escapeXml(title);
+      const headTitle = isVolume ? `<h1>${escapedTitle}</h1>` : `<h2>${escapedTitle}</h2>`;
       const formattedSegment = this.formatSegment(content);
       segmentChapters.push({
-        title: escapeXml(title),
+        title: escapedTitle,
         content: `${headTitle}<p>${formattedSegment}</p>`,
         isVolume,
         detected: true,
@@ -732,8 +802,12 @@ export class TxtToEpubConverter {
     const meaningfulParts = matches.filter((part) => part && part.trim().length > 0);
     if (meaningfulParts.length <= 1) return false;
 
-    const hasLongParts = meaningfulParts.some((part) => part.length > maxLength);
-    return !hasLongParts;
+    // Allow occasional long chapters/prologues if the majority of matched parts
+    // are reasonable size — only reject when regex clearly under-matched.
+    const longParts = meaningfulParts.filter((part) => part.length > maxLength).length;
+    return (
+      longParts === 0 || (meaningfulParts.length >= 4 && longParts / meaningfulParts.length <= 0.15)
+    );
   }
 
   private createChapterRegexps(language: string): RegExp[] {
@@ -999,52 +1073,18 @@ export class TxtToEpubConverter {
       const validPercentage = checkedBytes > 0 ? (validBytes / checkedBytes) * 100 : 0;
       console.log(`UTF-8 validity: ${validPercentage.toFixed(2)}%`);
 
-      // If more than 80% is valid UTF-8, consider it UTF-8 with some corruption
-      if (validPercentage > 80) {
+      if (validPercentage > 95) {
         console.log('Treating as UTF-8 despite some invalid sequences');
         return 'utf-8';
       }
       // If UTF-8 decoding fails, try to detect other encodings
     }
 
-    // Analyze a sample of the content to guess between common East Asian encodings
-    // If the content has a high ratio of bytes in the 0x80-0xFF range, it's likely GBK/GB18030
-    const sample = new Uint8Array(buffer.slice(0, Math.min(1024, buffer.byteLength)));
-    let highByteCount = 0;
-
-    for (let i = 0; i < sample.length; i++) {
-      if (sample[i]! >= 0x80) {
-        highByteCount++;
-      }
-    }
-
-    const highByteRatio = highByteCount / sample.length;
-    if (highByteRatio > 0.3) {
-      return 'gbk';
-    }
-
-    if (highByteRatio > 0.1) {
-      let sjisPattern = false;
-      for (let i = 0; i < sample.length - 1; i++) {
-        const b1 = sample[i]!;
-        const b2 = sample[i + 1]!;
-        if (
-          ((b1 >= 0x81 && b1 <= 0x9f) || (b1 >= 0xe0 && b1 <= 0xfc)) &&
-          ((b2 >= 0x40 && b2 <= 0x7e) || (b2 >= 0x80 && b2 <= 0xfc))
-        ) {
-          sjisPattern = true;
-          break;
-        }
-      }
-
-      if (sjisPattern) {
-        return 'shift-jis';
-      }
-
-      return 'gb18030';
-    }
-
-    return 'utf-8';
+    const bytes = new Uint8Array(buffer);
+    const hasHighInHead = bytes.subarray(0, 1024).some((b) => b >= 0x80);
+    const sampleStart = !hasHighInHead && bytes.length > 8192 ? Math.floor(bytes.length / 2) : 0;
+    const sample = bytes.subarray(sampleStart, Math.min(bytes.length, sampleStart + 8192));
+    return this.guessNonUtf8Encoding(sample);
   }
 
   private assertStrictUtf8Sample(sample: Uint8Array): void {

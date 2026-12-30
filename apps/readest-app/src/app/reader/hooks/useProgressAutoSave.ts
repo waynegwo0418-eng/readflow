@@ -125,6 +125,7 @@ export const useProgressAutoSave = (bookKey: string) => {
   // library-level rollup.
   useEffect(() => {
     return () => {
+      void persistProgressRef.current();
       flushPendingLibrarySave().catch(() => {
         // Best-effort on teardown — failures fall through to next launch's
         // reconstruction from per-book config.json files.

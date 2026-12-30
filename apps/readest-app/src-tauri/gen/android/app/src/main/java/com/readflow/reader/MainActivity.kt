@@ -182,6 +182,9 @@ class MainActivity : TauriActivity(), KeyDownInterceptor {
     }
 
     override fun dispatchTouchEvent(event: MotionEvent): Boolean {
+        if (!hasWindowFocus) {
+            return super.dispatchTouchEvent(event)
+        }
         val action = when (event.actionMasked) {
             MotionEvent.ACTION_DOWN -> "touchstart"
             MotionEvent.ACTION_UP -> "touchend"
@@ -434,8 +437,11 @@ class MainActivity : TauriActivity(), KeyDownInterceptor {
                 params.preferredRefreshRate = bestMode.refreshRate
                 window.attributes = params
             }
+            // Cap native-to-JS touchmove round-trips at ~60Hz max (16ms) rather than
+            // 125-240Hz on high-refresh displays, avoiding main-thread IPC contention
+            // during continuous scrolled-mode drags.
             touchMoveThrottleMs =
-                (1000f / bestMode.refreshRate.coerceIn(60f, 240f)).toLong().coerceIn(4L, 16L)
+                (1000f / bestMode.refreshRate.coerceIn(60f, 240f)).toLong().coerceIn(16L, 33L)
         } catch (e: Exception) {
             Log.w("MainActivity", "Failed to apply max refresh rate", e)
         }

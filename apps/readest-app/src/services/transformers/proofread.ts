@@ -47,8 +47,10 @@ function normalizePattern(
   if (!caseSensitive) flags += 'i';
 
   if (isRegex) {
-    const source = pattern.includes('\\b') || hasUnicode ? pattern : `\\b${pattern}\\b`;
-    return { source, flags };
+    // Do not blindly wrap regex patterns in \b...\b: that breaks cleanup presets
+    // (e.g. `\.{6,}`, `[ \t]{3,}`, `[\u200B-\u200D\uFEFF]+`) and `^...$` anchors.
+    if (!flags.includes('m')) flags += 'm';
+    return { source: pattern, flags };
   }
 
   const escaped = pattern.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
@@ -128,6 +130,10 @@ function applyReplacementMulti(
     let match: RegExpExecArray | null;
 
     while ((match = regex.exec(text)) !== null) {
+      if (match[0].length === 0) {
+        regex.lastIndex += 1;
+        continue;
+      }
       if (!isValidMatch(text, match, rule)) continue;
       matches.push({ index: match.index, length: match[0].length });
     }
@@ -173,10 +179,9 @@ function applyReplacementSingle(
         const bufferEnd = Math.min(text.length, endOffset + bufferSize);
 
         const bufferedText = text.slice(bufferStart, bufferEnd);
-        const selectedText = text.slice(startOffset, endOffset);
 
         const match = regex.exec(bufferedText);
-        if (match && isValidMatch(selectedText, match, rule)) {
+        if (match && match[0].length > 0 && isValidMatch(bufferedText, match, rule)) {
           const matchStartInBuffer = match.index;
           const matchStartInText = bufferStart + matchStartInBuffer;
           const matchEnd = matchStartInText + match[0].length;
@@ -237,7 +242,7 @@ export const proofreadTransformer: Transformer = {
   name: 'proofread',
 
   transform: async (ctx, options) => {
-    const { docType = 'text/html', onlyForTTS = false } =
+    const { docType, onlyForTTS = false } =
       (options as {
         docType?: DOMParserSupportedType;
         onlyForTTS?: boolean;
@@ -259,8 +264,17 @@ export const proofreadTransformer: Transformer = {
 
     if (!processed.length) return ctx.content;
 
+    const isXhtml =
+      /^\s*<\?xml\b/i.test(ctx.content) ||
+      /\bxmlns\s*=\s*["']http:\/\/www\.w3\.org\/1999\/xhtml["']/i.test(ctx.content);
+    const effectiveDocType: DOMParserSupportedType =
+      docType ?? (isXhtml ? 'application/xhtml+xml' : 'text/html');
+
     const parser = new DOMParser();
-    const doc = parser.parseFromString(ctx.content, docType);
+    let doc = parser.parseFromString(ctx.content, effectiveDocType);
+    if (effectiveDocType === 'application/xhtml+xml' && doc.querySelector('parsererror')) {
+      doc = parser.parseFromString(ctx.content, 'text/html');
+    }
     const textNodes = getTextNodes(doc);
 
     const byScope = {

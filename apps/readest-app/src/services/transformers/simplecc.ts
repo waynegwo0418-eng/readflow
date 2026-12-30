@@ -11,8 +11,14 @@ export const simpleccTransformer: Transformer = {
     }
 
     await initSimpleCC();
+    const isXhtml =
+      /^\s*<\?xml\b/i.test(ctx.content) ||
+      /\bxmlns\s*=\s*["']http:\/\/www\.w3\.org\/1999\/xhtml["']/i.test(ctx.content);
     const parser = new DOMParser();
-    const doc = parser.parseFromString(ctx.content, 'text/html');
+    let doc = parser.parseFromString(ctx.content, isXhtml ? 'application/xhtml+xml' : 'text/html');
+    if (isXhtml && doc.querySelector('parsererror')) {
+      doc = parser.parseFromString(ctx.content, 'text/html');
+    }
 
     const walker = document.createTreeWalker(
       doc.body || doc.documentElement,
