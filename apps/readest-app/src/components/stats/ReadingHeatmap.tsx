@@ -1,58 +1,165 @@
 import clsx from 'clsx';
-import React, { useRef, useState } from 'react';
-import { CaretLeft, CaretRight } from '@/components/icons';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
+import { ActivityCalendar, type Activity } from 'react-activity-calendar';
+import { BookOpen, CaretLeft, CaretRight } from '@/components/icons';
 import { useTranslation } from '@/hooks/useTranslation';
-import { toDateKey } from '@/services/statistics/readingStats';
+import { useSettingsStore } from '@/store/settingsStore';
+import { useThemeStore } from '@/store/themeStore';
+import type { JournalSession } from '@/services/statistics/readingJournal';
+import { formatSecondsAsMinutes, toDateKey } from '@/services/statistics/readingStats';
 import { formatDuration } from '@/utils/duration';
 import { getLocale } from '@/utils/misc';
 
-// Half a year spans at most 28 Sunday-first weeks; both halves use the same
-// column count so their cells line up.
-const WEEKS = 28;
-const LEVEL_CLASSES = [
-  'bg-base-200 eink:border eink:border-base-content/20',
-  'bg-primary/20 eink:bg-base-content/25',
-  'bg-primary/45 eink:bg-base-content/45',
-  'bg-primary/70 eink:bg-base-content/70',
-  'bg-primary eink:bg-base-content',
-];
+// react-activity-calendar@3.2 calls CSS.supports() during theme validation;
+// guard hosts (e.g. jsdom or older WebViews) where it is unavailable.
+if (typeof globalThis !== 'undefined') {
+  if (typeof globalThis.CSS === 'undefined') {
+    (globalThis as { CSS?: Partial<typeof CSS> }).CSS = { supports: () => true };
+  } else if (typeof globalThis.CSS.supports !== 'function') {
+    try {
+      Object.defineProperty(globalThis.CSS, 'supports', {
+        value: () => true,
+        configurable: true,
+        writable: true,
+      });
+    } catch {
+      // Ignore non-configurable host objects.
+    }
+  }
+}
 
 interface ReadingHeatmapProps {
   daily: Map<string, number>;
+  dailyGoalMinutes?: number;
+  sessions?: JournalSession[];
+  onOpenBookHash?: (bookHash: string) => void;
 }
 
-const getHalfYear = (year: number, startMonth: number) => {
-  const first = new Date(year, startMonth, 1);
-  const days: (Date | null)[] = Array.from({ length: first.getDay() }, () => null);
-  for (let d = first; d.getMonth() < startMonth + 6 && d.getFullYear() === year; ) {
-    days.push(d);
-    d = new Date(year, d.getMonth(), d.getDate() + 1);
+/**
+ * Goal-anchored intensity quantization (0..4) so uniform reading days
+ * never collapse into all level-4 dark cells like naive quartiles did.
+ */
+export function computeHeatmapLevel(seconds: number, dailyGoalMinutes = 30): 0 | 1 | 2 | 3 | 4 {
+  if (seconds <= 0) return 0;
+  const minutes = formatSecondsAsMinutes(seconds);
+  const goal = dailyGoalMinutes > 0 ? dailyGoalMinutes : 30;
+  if (minutes >= goal * 1.75) return 4;
+  if (minutes >= goal) return 3;
+  if (minutes >= goal * 0.5) return 2;
+  return 1;
+}
+
+const buildYearActivities = (
+  daily: Map<string, number>,
+  year: number,
+  dailyGoalMinutes: number,
+): Activity[] => {
+  const activities: Activity[] = [];
+  const d = new Date(year, 0, 1);
+  while (d.getFullYear() === year) {
+    const key = toDateKey(d);
+    const sec = daily.get(key) ?? 0;
+    activities.push({
+      date: key,
+      count: formatSecondsAsMinutes(sec),
+      level: computeHeatmapLevel(sec, dailyGoalMinutes),
+    });
+    d.setDate(d.getDate() + 1);
   }
-  return days;
+  return activities;
 };
 
-const ReadingHeatmap: React.FC<ReadingHeatmapProps> = ({ daily }) => {
+const ReadingHeatmap: React.FC<ReadingHeatmapProps> = ({
+  daily,
+  dailyGoalMinutes = 30,
+  sessions = [],
+  onOpenBookHash,
+}) => {
   const _ = useTranslation();
+  const { settings } = useSettingsStore();
+  const { isDarkMode } = useThemeStore();
+  const isEink = !!settings.globalViewSettings?.isEink;
   const currentYear = new Date().getFullYear();
   const [year, setYear] = useState(currentYear);
   const [selected, setSelected] = useState<string | null>(null);
-  const pointerFocus = useRef(false);
+  const scrollWrapRef = useRef<HTMLDivElement>(null);
+  const pointerDownRef = useRef(false);
 
   const locale = getLocale();
   const todayKey = toDateKey(new Date());
-  const firstYear = Math.min(
-    currentYear,
-    ...[...daily.keys()].map((key) => Number(key.slice(0, 4))),
+  const defaultFocusKey = year === currentYear ? todayKey : `${year}-12-31`;
+  const minYearKey = `${year}-01-01`;
+  const maxYearKey = `${year}-12-31`;
+
+  const handleGroupKeyDown = (e: React.KeyboardEvent<HTMLDivElement>) => {
+    const deltaByKey: Record<string, number> = {
+      ArrowLeft: -7,
+      ArrowRight: 7,
+      ArrowUp: -1,
+      ArrowDown: 1,
+    };
+    const delta = deltaByKey[e.key];
+    if (delta === undefined) return;
+    e.preventDefault();
+    e.stopPropagation();
+    const base = new Date(`${selected ?? defaultFocusKey}T00:00:00`);
+    base.setDate(base.getDate() + delta);
+    const nextKey = toDateKey(base);
+    if (nextKey < minYearKey) {
+      setSelected(minYearKey);
+    } else if (nextKey > maxYearKey) {
+      setSelected(maxYearKey);
+    } else {
+      setSelected(nextKey);
+    }
+  };
+
+  const firstYear = useMemo(() => {
+    const years = [...daily.entries()]
+      .filter(([key, sec]) => sec > 0 && /^\d{4}-/.test(key))
+      .map(([key]) => Number(key.slice(0, 4)))
+      .filter((y) => Number.isFinite(y) && y > 1990);
+    return years.length > 0 ? Math.min(currentYear, ...years) : currentYear;
+  }, [daily, currentYear]);
+
+  const yearTotalSeconds = useMemo(
+    () =>
+      [...daily.entries()]
+        .filter(([key, sec]) => key.startsWith(`${year}-`) && sec > 0)
+        .reduce((sum, [, sec]) => sum + sec, 0),
+    [daily, year],
   );
-  const yearDays = [...daily].filter(([key, seconds]) => key.startsWith(`${year}-`) && seconds > 0);
-  const yearTotal = yearDays.reduce((sum, [, seconds]) => sum + seconds, 0);
-  const sorted = yearDays.map(([, seconds]) => seconds).sort((a, b) => a - b);
-  const quartiles = [0.25, 0.5, 0.75].map((q) => sorted[Math.floor(q * sorted.length)] ?? 0);
-  const time = (seconds: number) => formatDuration(Math.floor(seconds / 60), _);
 
-  const getLevel = (seconds: number) =>
-    seconds <= 0 ? 0 : 1 + quartiles.filter((threshold) => seconds >= threshold).length;
+  const activities = useMemo(
+    () => buildYearActivities(daily, year, dailyGoalMinutes),
+    [daily, year, dailyGoalMinutes],
+  );
 
+  // Auto-scroll horizontal strip to show the latest months for the active year.
+  useEffect(() => {
+    const el = scrollWrapRef.current;
+    if (!el || year !== currentYear) return;
+    requestAnimationFrame(() => {
+      el.scrollLeft = el.scrollWidth;
+    });
+  }, [year, currentYear]);
+
+  const selectedDayBooks = useMemo(() => {
+    if (!selected || sessions.length === 0) return [];
+    const byBook = new Map<string, { bookMd5: string; title: string; seconds: number }>();
+    for (const s of sessions) {
+      if (toDateKey(new Date(s.startedAtMs)) !== selected) continue;
+      const prev = byBook.get(s.bookMd5);
+      byBook.set(s.bookMd5, {
+        bookMd5: s.bookMd5,
+        title: s.title || s.bookMd5,
+        seconds: (prev?.seconds ?? 0) + s.durationSec,
+      });
+    }
+    return [...byBook.values()].sort((a, b) => b.seconds - a.seconds);
+  }, [selected, sessions]);
+
+  const formatTime = (seconds: number) => formatDuration(formatSecondsAsMinutes(seconds), _);
   const formatDay = (key: string) =>
     new Date(`${key}T00:00:00`).toLocaleDateString(locale, {
       weekday: 'short',
@@ -60,57 +167,61 @@ const ReadingHeatmap: React.FC<ReadingHeatmapProps> = ({ daily }) => {
       day: 'numeric',
     });
 
-  // Hover only outlines the day under the pointer (with a tooltip); the status
-  // line changes on a deliberate click, tap or arrow key, never in passing.
-  const handleClick = (event: React.MouseEvent) => {
-    pointerFocus.current = false;
-    const date = (event.target as HTMLElement).dataset['date'];
-    if (date) setSelected(selected === date ? null : date);
-  };
+  const theme = useMemo(
+    () =>
+      isEink
+        ? {
+            light: ['#F5F5F5', '#C8C8C8', '#909090', '#505050', '#000000'],
+            dark: ['#1A1A1A', '#505050', '#909090', '#C8C8C8', '#FFFFFF'],
+          }
+        : {
+            light: ['#ECE7DD', '#F3D3C2', '#E2A483', '#CB744A', '#A84B28'],
+            dark: ['#2E2A26', '#4E2E21', '#82462E', '#C06A43', '#E89566'],
+          },
+    [isEink],
+  );
 
-  // One tab stop for the whole year: arrows step a day down a column or a
-  // week across columns, and the status line below announces the day.
-  // Bound in the capture phase: Dialog stops every keydown at its own node,
-  // so a bubbling React handler inside it never runs.
-  const handleKeyDown = (event: React.KeyboardEvent<HTMLDivElement>) => {
-    const rtl = getComputedStyle(event.currentTarget).direction === 'rtl';
-    const steps: Record<string, number> = {
-      ArrowUp: -1,
-      ArrowDown: 1,
-      ArrowLeft: rtl ? 7 : -7,
-      ArrowRight: rtl ? -7 : 7,
-    };
-    const step = steps[event.key];
-    if (!step || !selected) return;
-    event.preventDefault();
-    const date = new Date(`${selected}T00:00:00`);
-    date.setDate(date.getDate() + step);
-    if (date.getFullYear() === year) setSelected(toDateKey(date));
-  };
-
-  const handleFocus = () => {
-    if (!pointerFocus.current && !selected) {
-      setSelected(year === currentYear ? todayKey : `${year}-01-01`);
-    }
-    pointerFocus.current = false;
-  };
+  const monthLabels = useMemo(
+    () =>
+      Array.from({ length: 12 }, (_, i) =>
+        new Date(2026, i, 1).toLocaleDateString(locale, { month: 'short' }),
+      ),
+    [locale],
+  );
+  const weekdayLabels = useMemo(
+    () =>
+      Array.from({ length: 7 }, (_, i) =>
+        new Date(2026, 10, 1 + i).toLocaleDateString(locale, { weekday: 'narrow' }),
+      ),
+    [locale],
+  );
+  // Monday-first sticky rail labels matching `weekStart={1}` (`blockSize=13`, `blockMargin=4`, `labelHeight=19`).
+  const mondayFirstRailLabels = useMemo(
+    () => [weekdayLabels[1], '', weekdayLabels[3], '', weekdayLabels[5], '', weekdayLabels[0]],
+    [weekdayLabels],
+  );
 
   const changeYear = (delta: number) => {
-    setYear(year + delta);
+    setYear((y) => y + delta);
     setSelected(null);
   };
 
   return (
     <div className='flex flex-col gap-3'>
       <div className='flex items-center justify-between'>
-        <span className='font-medium tabular-nums'>{year}</span>
+        <div>
+          <span className='text-sm font-semibold tabular-nums'>{year}</span>
+          <span className='text-base-content/55 ms-2 text-xs tabular-nums'>
+            {formatTime(yearTotalSeconds)}
+          </span>
+        </div>
         <div className='flex items-center gap-1'>
           <button
             type='button'
             aria-label={_('Previous Year')}
             disabled={year <= firstYear}
             onClick={() => changeYear(-1)}
-            className='btn btn-ghost btn-circle h-8 min-h-8 w-8 p-0 disabled:bg-transparent'
+            className='btn btn-ghost btn-circle text-base-content/80 h-8 min-h-8 w-8 p-0 disabled:bg-transparent disabled:text-base-content/35 disabled:opacity-100'
           >
             <CaretLeft size={18} className='rtl:-scale-x-100' />
           </button>
@@ -119,89 +230,151 @@ const ReadingHeatmap: React.FC<ReadingHeatmapProps> = ({ daily }) => {
             aria-label={_('Next Year')}
             disabled={year >= currentYear}
             onClick={() => changeYear(1)}
-            className='btn btn-ghost btn-circle h-8 min-h-8 w-8 p-0 disabled:bg-transparent'
+            className='btn btn-ghost btn-circle text-base-content/80 h-8 min-h-8 w-8 p-0 disabled:bg-transparent disabled:text-base-content/35 disabled:opacity-100'
           >
             <CaretRight size={18} className='rtl:-scale-x-100' />
           </button>
         </div>
       </div>
 
-      {/* eslint-disable-next-line jsx-a11y/click-events-have-key-events */}
-      <div
-        role='group'
-        tabIndex={0}
-        aria-label={_('Reading activity')}
-        className='focus-visible:ring-base-content/15 flex flex-col gap-3 rounded-sm focus-visible:outline-hidden focus-visible:ring-2'
-        onPointerDown={() => (pointerFocus.current = true)}
-        onClick={handleClick}
-        onFocus={handleFocus}
-        onBlur={() => setSelected(null)}
-        onKeyDownCapture={handleKeyDown}
-      >
-        {[0, 6].map((startMonth) => {
-          const days = getHalfYear(year, startMonth);
-          const columns = { gridTemplateColumns: `repeat(${WEEKS}, minmax(0, 1fr))` };
-          return (
-            <div key={startMonth} data-lenis-prevent className='no-scrollbar overflow-x-auto'>
-              <div className='flex min-w-[320px] flex-col gap-1'>
-                <div className='text-base-content/70 grid text-[0.75em]' style={columns}>
-                  {days.map((day, index) =>
-                    day?.getDate() === 1 ? (
-                      <span
-                        key={day.getMonth()}
-                        className='col-span-4 whitespace-nowrap'
-                        style={{ gridColumnStart: Math.floor(index / 7) + 1 }}
-                      >
-                        {day.toLocaleDateString(locale, { month: 'short' })}
-                      </span>
-                    ) : null,
-                  )}
-                </div>
-                <div
-                  aria-hidden='true'
-                  className='grid grid-flow-col grid-rows-7 gap-[3px]'
-                  style={columns}
-                >
-                  {days.map((day, index) => {
-                    if (!day) return <span key={`pad-${index}`} />;
-                    const key = toDateKey(day);
-                    return (
-                      <span
-                        key={key}
-                        data-date={key}
-                        title={`${formatDay(key)} · ${time(daily.get(key) ?? 0)}`}
-                        className={clsx(
-                          'aspect-square min-h-[10px] min-w-[10px] cursor-pointer rounded-[3px] outline-offset-1',
-                          LEVEL_CLASSES[getLevel(daily.get(key) ?? 0)],
-                          key > todayKey && 'opacity-40',
-                          selected === key
-                            ? 'outline-primary outline-2'
-                            : 'hover:outline-primary/50 hover:outline-1',
-                        )}
-                      />
-                    );
-                  })}
-                </div>
-              </div>
-            </div>
-          );
-        })}
+      {/* Single continuous horizontally scrollable GitHub-style calendar strip with sticky weekday rail */}
+      <div className='flex items-start gap-1.5'>
+        <div
+          aria-hidden='true'
+          className='text-base-content/55 flex shrink-0 flex-col gap-[4px] pt-[19px] text-[10px] leading-[13px] select-none'
+        >
+          {mondayFirstRailLabels.map((lbl, i) => (
+            <span key={i} className='flex h-[13px] w-4 items-center justify-end'>
+              {lbl}
+            </span>
+          ))}
+        </div>
+        <div
+          ref={scrollWrapRef}
+          role='group'
+          tabIndex={0}
+          aria-label={_('Reading activity')}
+          onPointerDown={() => {
+            pointerDownRef.current = true;
+          }}
+          onPointerUp={() => {
+            pointerDownRef.current = false;
+          }}
+          onPointerCancel={() => {
+            pointerDownRef.current = false;
+          }}
+          onFocus={() => {
+            if (!pointerDownRef.current && selected === null) {
+              setSelected(defaultFocusKey);
+            }
+          }}
+          onKeyDownCapture={handleGroupKeyDown}
+          className='min-w-0 flex-1 overflow-x-auto px-1 pb-1 outline-none focus-visible:ring-2 focus-visible:ring-[var(--color-primary)]/40 focus-visible:rounded-lg [scrollbar-width:thin] [mask-image:linear-gradient(to_right,transparent_0px,black_10px,black_100%)]'
+        >
+          <div className='min-w-max'>
+            <ActivityCalendar
+              data={activities}
+              colorScheme={isDarkMode ? 'dark' : 'light'}
+              theme={theme}
+              labels={{ months: monthLabels, weekdays: weekdayLabels }}
+              weekStart={1}
+              blockSize={13}
+              blockMargin={4}
+              blockRadius={3}
+              fontSize={11}
+              showTotalCount={false}
+              showColorLegend={false}
+              showWeekdayLabels={false}
+              renderBlock={(block, activity) =>
+                React.cloneElement(block, {
+                  ...({ 'data-date': activity.date } as Record<string, string>),
+                  style: {
+                    ...block.props.style,
+                    cursor: 'pointer',
+                    opacity: activity.date > todayKey ? 0.35 : 1,
+                    stroke:
+                      selected === activity.date
+                        ? isDarkMode
+                          ? '#FFFFFF'
+                          : '#1C1917'
+                        : 'transparent',
+                    strokeWidth: selected === activity.date ? 1.5 : 0,
+                  },
+                  onClick: () => {
+                    pointerDownRef.current = false;
+                    setSelected((prev) => (prev === activity.date ? null : activity.date));
+                  },
+                })
+              }
+            />
+          </div>
+        </div>
       </div>
 
-      <div className='text-base-content/70 flex items-center justify-between gap-2 text-[0.85em]'>
+      {/* Compact Legend & Status Row */}
+      <div className='text-base-content/65 flex items-center justify-between gap-2 text-xs'>
         <span role='status' className='truncate tabular-nums'>
           {selected
-            ? `${formatDay(selected)} · ${time(daily.get(selected) ?? 0)}`
-            : _('{{time}} in {{year}}', { time: time(yearTotal), year })}
+            ? `${formatDay(selected)} · ${formatTime(daily.get(selected) ?? 0)}`
+            : _('Tap any day to inspect')}
         </span>
-        <div className='flex shrink-0 items-center gap-1 text-[0.85em]'>
+        <div className='flex shrink-0 items-center gap-1'>
           <span>{_('Less')}</span>
-          {LEVEL_CLASSES.map((level) => (
-            <span key={level} className={clsx('h-2.5 w-2.5 rounded-[2px]', level)} />
+          {(isDarkMode ? theme.dark : theme.light).map((color) => (
+            <span
+              key={color}
+              aria-hidden='true'
+              className='h-2.5 w-2.5 rounded-[2px] border border-[var(--border-subtle)]'
+              style={{ backgroundColor: color }}
+            />
           ))}
           <span>{_('More')}</span>
         </div>
       </div>
+
+      {/* Inline Selected Day Book Breakdown */}
+      {selected && (
+        <div className='bg-[var(--surface-subtle)] flex flex-col gap-2 rounded-xl p-3 text-xs'>
+          <div className='flex items-center justify-between'>
+            <span className='text-base-content font-semibold'>{formatDay(selected)}</span>
+            <span className='text-primary font-bold tabular-nums'>
+              {formatTime(daily.get(selected) ?? 0)}
+            </span>
+          </div>
+          {selectedDayBooks.length > 0 ? (
+            <div className='flex flex-col gap-1.5'>
+              {selectedDayBooks.map((item) => (
+                <button
+                  key={item.bookMd5}
+                  type='button'
+                  disabled={!onOpenBookHash}
+                  onClick={() => onOpenBookHash?.(item.bookMd5)}
+                  className={clsx(
+                    'flex items-center justify-between gap-2 rounded-lg py-1 text-start',
+                    onOpenBookHash && 'hover:bg-base-content/5 px-1.5 -mx-1.5',
+                  )}
+                >
+                  <span className='text-base-content/85 flex min-w-0 items-center gap-1.5 truncate'>
+                    <BookOpen size={13} weight='duotone' className='text-primary shrink-0' />
+                    <span className='truncate' dir='auto'>
+                      {item.title}
+                    </span>
+                  </span>
+                  <span className='text-base-content/65 shrink-0 font-semibold tabular-nums'>
+                    {formatTime(item.seconds)}
+                  </span>
+                </button>
+              ))}
+            </div>
+          ) : (
+            <p className='text-base-content/55'>
+              {(daily.get(selected) ?? 0) > 0
+                ? _('Recorded reading time on this day')
+                : _('No reading activity in this period')}
+            </p>
+          )}
+        </div>
+      )}
     </div>
   );
 };

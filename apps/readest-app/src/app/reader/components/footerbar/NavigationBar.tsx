@@ -38,25 +38,26 @@ export const NavigationBar: React.FC<NavigationBarProps> = ({
   const isMobile = forceMobileLayout || window.innerWidth < 640 || window.innerHeight < 640;
   const _ = useTranslation();
   const { appService } = useEnv();
+  void appService;
   const showTTSButton = useSettingsStore((s) => !!s.settings.showTTSButton);
   const { getViewState } = useReaderStore();
   const { isSideBarVisible, isSideBarPinned } = useSidebarStore();
 
   const viewState = getViewState(bookKey);
   const iconSize = useResponsiveSize(20);
-  const navPadding = isMobile ? `${gridInsets.bottom * 0.33 + 12}px` : '0px';
+  const navPadding = isMobile
+    ? `${Math.max(12, Math.round(gridInsets.bottom * 0.33 + 12))}px`
+    : '0px';
 
   return (
     <div
       className={clsx(
-        'not-eink:rf-surface-glass eink:bg-base-100 z-30 mt-auto flex w-full justify-between px-6 py-2.5',
-        'not-eink:border-base-content/10 eink:border-base-content border-t',
+        'not-eink:bg-[var(--surface-elevated)] eink:bg-base-100 z-30 mt-auto flex w-full justify-between px-6 py-2.5',
+        'not-eink:border-[var(--border-subtle)] eink:border-base-content border-t',
         !forceMobileLayout && 'sm:hidden',
       )}
       style={{
-        paddingBottom: appService?.isAndroidApp
-          ? `calc(env(safe-area-inset-bottom) + 12px)`
-          : navPadding,
+        paddingBottom: navPadding,
         ...insetStyle,
       }}
     >

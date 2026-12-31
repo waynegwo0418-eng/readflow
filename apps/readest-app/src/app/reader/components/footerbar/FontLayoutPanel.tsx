@@ -1,8 +1,6 @@
 import clsx from 'clsx';
 import React, { useCallback } from 'react';
-import { TbBoxMargin } from 'react-icons/tb';
-import { RxLineHeight } from 'react-icons/rx';
-import { PiGear } from 'react-icons/pi';
+import { GearSix, SlidersHorizontal, TextAlignLeft } from '@/components/icons';
 import { useEnv } from '@/context/EnvContext';
 import { useReaderStore } from '@/store/readerStore';
 import { useSettingsStore } from '@/store/settingsStore';
@@ -68,15 +66,19 @@ export const FontLayoutPanel: React.FC<FontLayoutPanelProps> = ({
 
       const { MAX_MARGIN_PX, MAX_GAP_PERCENT } = MARGIN_CONSTANTS;
       const marginPx = Math.round((value / 100) * MAX_MARGIN_PX);
+      const sidePx = Math.round(marginPx / 2);
       const gapPercent = Math.round((value / 100) * MAX_GAP_PERCENT);
 
-      currentViewSettings.marginTopPx = marginPx;
-      currentViewSettings.marginBottomPx = marginPx / 2;
-      currentViewSettings.marginLeftPx = marginPx / 2;
-      currentViewSettings.marginRightPx = marginPx / 2;
+      void saveViewSettings(envConfig, bookKey, 'marginTopPx', marginPx, false, false);
+      void saveViewSettings(envConfig, bookKey, 'marginBottomPx', sidePx, false, false);
+      void saveViewSettings(envConfig, bookKey, 'marginLeftPx', sidePx, false, false);
+      void saveViewSettings(envConfig, bookKey, 'marginRightPx', sidePx, false, false);
+      void saveViewSettings(envConfig, bookKey, 'gapPercent', gapPercent, false, false);
 
-      saveViewSettings(envConfig, bookKey, 'gapPercent', gapPercent, false, false);
-      view?.renderer.setAttribute('margin', `${marginPx}px`);
+      view?.renderer.setAttribute('margin-top', `${marginPx}px`);
+      view?.renderer.setAttribute('margin-bottom', `${sidePx}px`);
+      view?.renderer.setAttribute('margin-left', `${sidePx}px`);
+      view?.renderer.setAttribute('margin-right', `${sidePx}px`);
       view?.renderer.setAttribute('gap', `${gapPercent}%`);
 
       if (currentViewSettings?.scrolled) {
@@ -112,7 +114,7 @@ export const FontLayoutPanel: React.FC<FontLayoutPanelProps> = ({
   }, []);
 
   const classes = clsx(
-    'footerbar-font-mobile not-eink:bg-base-200 eink:bg-base-100 absolute flex w-full flex-col items-center gap-y-8 px-4 transition-all',
+    'footerbar-font-mobile not-eink:bg-[var(--surface-elevated)] not-eink:border-t not-eink:border-[var(--border-subtle)] eink:bg-base-100 absolute flex w-full flex-col items-center gap-y-8 px-4 transition-transform duration-150',
     'eink:border-base-content eink:border-t',
     !forceMobileLayout && 'sm:hidden',
     // Paddings stay constant in both states (the slide is transform-only) so
@@ -124,13 +126,13 @@ export const FontLayoutPanel: React.FC<FontLayoutPanelProps> = ({
       : 'pointer-events-none invisible translate-y-full overflow-hidden ease-in',
   );
 
+  void appService;
+
   return (
     <div
       className={classes}
       style={{
-        bottom: appService?.isAndroidApp
-          ? `calc(env(safe-area-inset-bottom) + 64px)`
-          : bottomOffset,
+        bottom: bottomOffset,
         ...insetStyle,
       }}
     >
@@ -153,7 +155,7 @@ export const FontLayoutPanel: React.FC<FontLayoutPanelProps> = ({
             viewSettings?.marginTopPx ?? 44,
             viewSettings?.gapPercent ?? 5,
           )}
-          bubbleElement={<TbBoxMargin size={marginIconSize} />}
+          bubbleElement={<SlidersHorizontal size={marginIconSize} />}
           minLabel={_('Small')}
           maxLabel={_('Large')}
           step={10}
@@ -162,7 +164,7 @@ export const FontLayoutPanel: React.FC<FontLayoutPanelProps> = ({
         <Slider
           label={_('Line Spacing')}
           initialValue={(viewSettings?.lineHeight ?? 1.6) * LINE_HEIGHT_LIMITS.MULTIPLIER}
-          bubbleElement={<RxLineHeight size={marginIconSize} />}
+          bubbleElement={<TextAlignLeft size={marginIconSize} />}
           minLabel={_('Small')}
           maxLabel={_('Large')}
           min={LINE_HEIGHT_LIMITS.MIN}
@@ -178,7 +180,7 @@ export const FontLayoutPanel: React.FC<FontLayoutPanelProps> = ({
         className='btn btn-ghost btn-sm text-base-content/70 -mt-4 h-8 min-h-8 gap-1.5 self-end px-2 font-normal'
         onClick={handleOpenSettings}
       >
-        <PiGear size={16} />
+        <GearSix size={16} />
         {_('More Settings')}
       </button>
     </div>

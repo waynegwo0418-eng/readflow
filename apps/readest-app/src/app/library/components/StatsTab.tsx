@@ -1,9 +1,8 @@
 import clsx from 'clsx';
-import React, { useEffect, useMemo, useRef, useState } from 'react';
+import React, { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import {
   ArrowsClockwise,
   BookOpen,
-  BookOpenText,
   CalendarBlank,
   CaretLeft,
   CaretRight,
@@ -11,6 +10,7 @@ import {
   Clock,
   ClockCounterClockwise,
   Flame,
+  Gauge,
   GearSix,
   Quotes,
 } from '@/components/icons';
@@ -23,10 +23,9 @@ import SubPageHeader from '@/components/settings/SubPageHeader';
 import BookStatsList from '@/components/stats/BookStatsList';
 import ReadingCalendar from '@/components/stats/ReadingCalendar';
 import ReadingHeatmap from '@/components/stats/ReadingHeatmap';
-import { ReadingSpeedPage, ReadingSpeedSection } from '@/components/stats/ReadingSpeedStats';
+import { ReadingSpeedPage } from '@/components/stats/ReadingSpeedStats';
 import ReadingTimeChart from '@/components/stats/ReadingTimeChart';
 import { useEnv } from '@/context/EnvContext';
-import { useDesktopSmoothScroll } from '@/hooks/useDesktopSmoothScroll';
 import { useTrafficLight } from '@/hooks/useTrafficLight';
 import { useTranslation } from '@/hooks/useTranslation';
 import { useSettingsStore } from '@/store/settingsStore';
@@ -34,7 +33,12 @@ import { useThemeStore } from '@/store/themeStore';
 import { computePeriodInsights, type JournalSession } from '@/services/statistics/readingJournal';
 import type { ReadingMemoryItem } from '@/services/statistics/readingMemory';
 import { getSpeedLanguages } from '@/services/statistics/readingSpeedStats';
-import { shiftPeriod, toDateKey, type ReadingRange } from '@/services/statistics/readingStats';
+import {
+  formatSecondsAsMinutes,
+  shiftPeriod,
+  toDateKey,
+  type ReadingRange,
+} from '@/services/statistics/readingStats';
 import { formatDuration } from '@/utils/duration';
 import { getLocale } from '@/utils/misc';
 import type { LibraryStatsSnapshot } from '../hooks/useLibraryStatsAndMemories';
@@ -43,7 +47,7 @@ import ReadingJournalView from './ReadingJournalView';
 import ReadingMemoryView from './ReadingMemoryView';
 
 export type StatsSubView = 'overview' | 'journal' | 'memory' | 'calendar' | 'speed' | 'books';
-type StatsScope = 'all' | 'week' | 'month' | 'year';
+type StatsScope = 'week' | 'month' | 'year' | 'all';
 
 interface StatsTabProps {
   books: Book[];
@@ -62,12 +66,13 @@ interface StatsTabProps {
 }
 
 const EMPTY_DAILY = new Map<string, number>();
+let savedStatsScrollTop = 0;
 
 const SCOPE_OPTIONS: ReadonlyArray<{ id: StatsScope; labelKey: string }> = [
-  { id: 'all', labelKey: 'All' },
   { id: 'week', labelKey: 'Week' },
   { id: 'month', labelKey: 'Month' },
   { id: 'year', labelKey: 'Year' },
+  { id: 'all', labelKey: 'All' },
 ];
 
 export const StatsTab: React.FC<StatsTabProps> = ({
@@ -95,18 +100,25 @@ export const StatsTab: React.FC<StatsTabProps> = ({
   const locale = getLocale();
 
   const [subView, setSubView] = useState<StatsSubView>(initialSubView ?? 'overview');
-  const [scope, setScope] = useState<StatsScope>('all');
+  const [scope, setScope] = useState<StatsScope>('week');
   const [anchorDate, setAnchorDate] = useState(() => new Date());
   const [speedKey, setSpeedKey] = useState('');
   const [selectingBookStats, setSelectingBookStats] = useState(false);
   const [archiveBookMd5, setArchiveBookMd5] = useState<string | null>(null);
   const titlebarRef = useRef<HTMLDivElement>(null);
   const overviewScrollRef = useRef<HTMLDivElement>(null);
-  const subviewScrollRef = useRef<HTMLDivElement>(null);
-  useDesktopSmoothScroll(overviewScrollRef, isActive && subView === 'overview');
-  useDesktopSmoothScroll(subviewScrollRef, isActive && subView !== 'overview');
   const { isTrafficLightVisible } = useTrafficLight(titlebarRef);
   const windowButtonVisible = appService?.hasWindowBar && !isTrafficLightVisible;
+
+  useLayoutEffect(() => {
+    const el = overviewScrollRef.current;
+    if (subView === 'overview' && el && savedStatsScrollTop > 0) {
+      el.scrollTop = savedStatsScrollTop;
+    }
+    return () => {
+      if (el) savedStatsScrollTop = el.scrollTop;
+    };
+  }, [subView]);
 
   useEffect(() => {
     if (initialSubView && initialSubView !== 'overview') {
@@ -136,6 +148,7 @@ export const StatsTab: React.FC<StatsTabProps> = ({
 
   const todayKey = toDateKey(new Date());
   const today = useMemo(() => new Date(`${todayKey}T23:59:59`), [todayKey]);
+
   const { rangeStart, rangeEnd, periodLabel } = useMemo(() => {
     if (scope === 'all') {
       return { rangeStart: null as Date | null, rangeEnd: today, periodLabel: _('All Time') };
@@ -155,15 +168,14 @@ export const StatsTab: React.FC<StatsTabProps> = ({
       label = new Intl.DateTimeFormat(locale, {
         month: 'short',
         day: 'numeric',
-      }).formatRange(start, end);
+      }).formatRange(start, clampedEnd);
     }
     return { rangeStart: start, rangeEnd: clampedEnd, periodLabel: label };
   }, [scope, anchorDate, locale, _, today]);
 
   const canShiftForward = useMemo(() => {
     if (scope === 'all') return false;
-    const nextStart = shiftPeriod(scope as ReadingRange, anchorDate, 1);
-    return nextStart <= today;
+    return shiftPeriod(scope as ReadingRange, anchorDate, 1) <= today;
   }, [scope, anchorDate, today]);
 
   const daily = stats?.daily ?? EMPTY_DAILY;
@@ -209,17 +221,24 @@ export const StatsTab: React.FC<StatsTabProps> = ({
     ? `max(${insets?.top ?? 0}px, ${systemUIVisible ? statusBarHeight : 0}px)`
     : '0px';
 
-  const formatTime = (seconds: number) => formatDuration(Math.max(0, Math.round(seconds / 60)), _);
-
-  const eyebrowDate = today.toLocaleDateString(locale, {
-    month: 'long',
-    day: 'numeric',
-    weekday: 'long',
-  });
+  const formatTime = (seconds: number) => formatDuration(formatSecondsAsMinutes(seconds), _);
+  const formatKpiTime = (seconds: number) => {
+    const totalMins = formatSecondsAsMinutes(seconds);
+    if (locale.toLowerCase().startsWith('zh')) {
+      const h = Math.floor(totalMins / 60);
+      const m = totalMins % 60;
+      if (h > 0 && m > 0) return `${h}时${m}分`;
+      if (h > 0) return `${h}时`;
+      return `${m}分`;
+    }
+    return formatDuration(totalMins, _);
+  };
+  const headerBtnClass =
+    'btn btn-ghost btn-sm btn-circle h-9 w-9 border border-[var(--border-subtle)] bg-[var(--surface-elevated)] text-base-content/80 hover:text-base-content eink:border-base-content eink:bg-base-100';
 
   if (subView !== 'overview') {
     return (
-      <div className='flex min-h-0 flex-1 flex-col'>
+      <div className='flex min-h-0 flex-1 flex-col bg-[var(--surface-canvas)]'>
         {appService?.hasWindowBar && (
           <div
             ref={titlebarRef}
@@ -240,17 +259,11 @@ export const StatsTab: React.FC<StatsTabProps> = ({
         )}
         <div
           key={`subview-${subView}`}
-          ref={subviewScrollRef}
           data-testid='stats-subview'
           className='min-h-0 flex-1 overflow-y-auto'
           style={{ paddingTop: appService?.hasWindowBar ? '0px' : topSafePadding }}
         >
-          <div
-            className='mx-auto w-full max-w-5xl px-4 pt-3 sm:px-6'
-            style={{
-              paddingBottom: `calc(${appService?.hasSafeAreaInset ? (insets?.bottom ?? 0) : 0}px + var(--now-playing-inset, 0px) + 6.5rem)`,
-            }}
-          >
+          <div className='mx-auto w-full max-w-5xl px-4 pb-10 pt-3 sm:px-6 lg:px-8'>
             {subView === 'journal' && (
               <>
                 <SubPageHeader
@@ -405,12 +418,11 @@ export const StatsTab: React.FC<StatsTabProps> = ({
     );
   }
 
-  const maxHabit = Math.max(1, insights.weekdayAverageSeconds, insights.weekendAverageSeconds);
   const topBooksSlice = insights.topBooks.slice(0, 5);
   const topBookMaxSeconds = Math.max(1, topBooksSlice[0]?.seconds ?? 1);
 
   return (
-    <div className='flex min-h-0 flex-1 flex-col'>
+    <div className='flex min-h-0 flex-1 flex-col bg-[var(--surface-canvas)]'>
       {appService?.hasWindowBar && (
         <div
           ref={titlebarRef}
@@ -433,27 +445,19 @@ export const StatsTab: React.FC<StatsTabProps> = ({
         key='overview'
         ref={overviewScrollRef}
         data-testid='stats-tab'
+        onScroll={(e) => {
+          savedStatsScrollTop = e.currentTarget.scrollTop;
+        }}
         className='min-h-0 flex-1 overflow-y-auto'
         style={{ paddingTop: appService?.hasWindowBar ? '0px' : topSafePadding }}
       >
-        <div
-          className='mx-auto flex w-full max-w-5xl flex-col gap-5 px-4 pt-3 sm:px-6'
-          style={{
-            paddingBottom: `calc(${appService?.hasSafeAreaInset ? (insets?.bottom ?? 0) : 0}px + var(--now-playing-inset, 0px) + 6.5rem)`,
-          }}
-        >
-          {/* Main Tab Header */}
-          <header className='flex items-end justify-between gap-3 pt-1'>
-            <div>
-              <p className='text-base-content/55 text-xs font-medium tracking-wide'>
-                {eyebrowDate}
-              </p>
-              <h1 className='text-base-content mt-0.5 text-2xl font-bold tracking-tight sm:text-3xl'>
-                {_('Statistics')}
-              </h1>
-            </div>
-
-            <div className='flex items-center gap-1.5'>
+        <div className='mx-auto flex w-full max-w-5xl flex-col gap-5 px-4 pb-10 pt-2 sm:px-6 lg:px-8'>
+          {/* Unified Main Page Header (56px rhythm) */}
+          <header className='flex h-14 items-center justify-between gap-3'>
+            <h1 className='text-base-content truncate text-2xl font-bold tracking-tight'>
+              {_('Statistics')}
+            </h1>
+            <div className='flex shrink-0 items-center gap-2'>
               <button
                 type='button'
                 disabled={loadingStats}
@@ -463,33 +467,25 @@ export const StatsTab: React.FC<StatsTabProps> = ({
                 }}
                 aria-label={_('Refresh')}
                 title={_('Refresh')}
-                className='btn btn-ghost btn-sm btn-circle bg-base-100/80 border-base-content/10 border'
+                className={headerBtnClass}
               >
-                <ArrowsClockwise size={16} className={clsx(loadingStats && 'animate-spin')} />
-              </button>
-              <button
-                type='button'
-                onClick={() => setSubView('journal')}
-                className='btn btn-ghost btn-sm bg-base-100/80 border-base-content/10 gap-1.5 rounded-full border px-3'
-              >
-                <ClockCounterClockwise size={16} />
-                <span className='text-xs'>{_('Reading Journal')}</span>
+                <ArrowsClockwise size={18} className={clsx(loadingStats && 'animate-spin')} />
               </button>
               <button
                 type='button'
                 onClick={onOpenSettings}
                 aria-label={_('Settings')}
                 title={_('Settings')}
-                className='btn btn-ghost btn-sm btn-circle bg-base-100/80 border-base-content/10 border'
+                className={headerBtnClass}
               >
-                <GearSix size={16} />
+                <GearSix size={18} />
               </button>
             </div>
           </header>
 
-          {/* Scope Selector Capsule */}
-          <div className='flex flex-col gap-2.5'>
-            <div className='bg-base-100/90 border-base-content/10 grid grid-cols-4 rounded-full border p-1'>
+          {/* Zone 1: Scope Capsule + Period Stepper + 3-Tile KPI Row */}
+          <div className='flex flex-col gap-3'>
+            <div className='bg-[var(--surface-elevated)] border-[var(--border-subtle)] mx-auto grid w-full max-w-md grid-cols-4 rounded-full border p-1 lg:mx-0'>
               {SCOPE_OPTIONS.map((opt) => {
                 const active = scope === opt.id;
                 return (
@@ -501,10 +497,10 @@ export const StatsTab: React.FC<StatsTabProps> = ({
                       setAnchorDate(new Date());
                     }}
                     className={clsx(
-                      'rounded-full py-1.5 text-xs font-semibold transition-all duration-150 active:scale-[0.97]',
+                      'rounded-full py-1.5 text-xs font-semibold transition-colors active:scale-[0.97]',
                       active
-                        ? 'bg-primary text-primary-content shadow-2xs'
-                        : 'text-base-content/70 hover:text-base-content',
+                        ? 'bg-primary text-primary-content'
+                        : 'text-base-content/65 hover:text-base-content',
                     )}
                   >
                     {_(opt.labelKey)}
@@ -519,345 +515,246 @@ export const StatsTab: React.FC<StatsTabProps> = ({
                   type='button'
                   onClick={() => setAnchorDate((d) => shiftPeriod(scope as ReadingRange, d, -1))}
                   aria-label={_('Previous')}
-                  className='btn btn-ghost btn-xs btn-circle'
+                  className='btn btn-ghost btn-xs btn-circle text-base-content/80 disabled:bg-transparent disabled:text-base-content/35 disabled:opacity-100'
                 >
                   <CaretLeft size={18} className='rtl:-scale-x-100' />
                 </button>
-                <span className='text-base-content text-xs font-semibold'>{periodLabel}</span>
+                <span className='text-base-content text-xs font-semibold tabular-nums'>
+                  {periodLabel}
+                </span>
                 <button
                   type='button'
                   disabled={!canShiftForward}
                   onClick={() => setAnchorDate((d) => shiftPeriod(scope as ReadingRange, d, 1))}
                   aria-label={_('Next')}
-                  className='btn btn-ghost btn-xs btn-circle disabled:opacity-30'
+                  className='btn btn-ghost btn-xs btn-circle text-base-content/80 disabled:bg-transparent disabled:text-base-content/35 disabled:opacity-100'
                 >
                   <CaretRight size={18} className='rtl:-scale-x-100' />
                 </button>
               </div>
             )}
-          </div>
 
-          {statsFailed && (
-            <EmptyState
-              compact
-              icon={<ArrowsClockwise size={24} weight='duotone' />}
-              title={_('Failed to load reading statistics')}
-              action={
-                <button
-                  type='button'
-                  onClick={onRefreshStats}
-                  className='btn btn-ghost btn-xs text-primary rounded-full px-3'
-                >
-                  {_('Retry')}
-                </button>
-              }
-              className='rf-card rounded-3xl'
-            />
-          )}
-
-          {/* Summary & Trend Chart Card */}
-          <section
-            className={clsx(
-              'rounded-3xl p-4 sm:p-5',
-              isEink ? 'bg-base-100 border-base-content border' : 'rf-card',
-            )}
-          >
-            <div className='flex items-baseline justify-between gap-3'>
-              <div>
-                <p className='text-base-content/55 text-xs font-medium'>{periodLabel}</p>
-                <p className='text-base-content mt-0.5 text-2xl font-bold tabular-nums'>
-                  {loadingStats && !stats ? (
-                    <span
-                      aria-label={_('Loading...')}
-                      className='rf-shimmer bg-base-200/80 inline-block h-7 w-24 rounded-lg align-middle'
-                    />
-                  ) : (
-                    formatTime(insights.totalSeconds)
-                  )}
-                </p>
-              </div>
-              <div className='text-end'>
-                <p className='text-base-content/55 text-[11px]'>{_('Active days')}</p>
-                <p className='text-base-content text-sm font-semibold tabular-nums'>
-                  {_('{{count}} days', { count: insights.readingDays })}
-                </p>
-              </div>
-            </div>
-            <div className='mt-3'>
-              <ReadingTimeChart
-                daily={daily}
-                controlledRange={scope === 'all' ? 'month' : scope}
-                controlledPeriod={scope === 'all' ? today : anchorDate}
-                hideControls
-              />
-            </div>
-          </section>
-
-          {/* 4-Tile KPI Metrics Grid */}
-          <section className='grid grid-cols-2 gap-3 sm:grid-cols-4'>
-            <div className='rf-card rounded-2xl p-3.5'>
-              <div className='text-base-content/55 flex items-center gap-1.5 text-[11px] font-medium'>
-                <Clock size={14} weight='duotone' className='text-primary' />
-                <span>{_('Daily Avg')}</span>
-              </div>
-              <p className='mt-1.5 text-base font-bold tabular-nums'>
-                {formatTime(insights.dailyAverageSeconds)}
-              </p>
-            </div>
-
-            <div className='rf-card rounded-2xl p-3.5'>
-              <div className='text-base-content/55 flex items-center gap-1.5 text-[11px] font-medium'>
-                <Flame size={14} weight='duotone' className='text-amber-500' />
-                <span>{_('Current Streak')}</span>
-              </div>
-              <p className='mt-1.5 text-base font-bold tabular-nums'>
-                {_('{{count}} days', { count: stats?.streaks.current ?? 0 })}
-              </p>
-            </div>
-
-            <div className='rf-card rounded-2xl p-3.5'>
-              <div className='text-base-content/55 flex items-center gap-1.5 text-[11px] font-medium'>
-                <BookOpenText size={14} weight='duotone' className='text-emerald-500' />
-                <span>{_('Books Read')}</span>
-              </div>
-              <p className='mt-1.5 text-base font-bold tabular-nums'>
-                {insights.activeBooksCount.toLocaleString(locale)}
-              </p>
-            </div>
-
-            <div className='rf-card rounded-2xl p-3.5'>
-              <div className='text-base-content/55 flex items-center gap-1.5 text-[11px] font-medium'>
-                <Quotes size={14} weight='duotone' className='text-violet-500' />
-                <span>{_('Reading Memory')}</span>
-              </div>
-              <p className='mt-1.5 text-base font-bold tabular-nums'>
-                {insights.notesInRangeCount.toLocaleString(locale)}
-              </p>
-            </div>
-          </section>
-
-          {/* Weekday vs Weekend Reading Habit Bar */}
-          <section className='rf-card rounded-3xl p-4 sm:p-5'>
-            <h3 className='text-sm font-bold'>{_('Reading Rhythm')}</h3>
-            <div className='mt-3 flex flex-col gap-2.5 text-xs'>
-              <div className='flex items-center gap-3'>
-                <span className='text-base-content/65 w-24 shrink-0'>{_('Weekday avg')}</span>
-                <div className='bg-base-200 h-2 flex-1 overflow-hidden rounded-full'>
-                  <div
-                    className='bg-primary h-full rounded-full'
-                    style={{
-                      width: `${Math.round((insights.weekdayAverageSeconds / maxHabit) * 100)}%`,
-                    }}
-                  />
-                </div>
-                <span className='w-16 shrink-0 text-end font-semibold tabular-nums'>
-                  {formatTime(insights.weekdayAverageSeconds)}
-                </span>
-              </div>
-              <div className='flex items-center gap-3'>
-                <span className='text-base-content/65 w-24 shrink-0'>{_('Weekend avg')}</span>
-                <div className='bg-base-200 h-2 flex-1 overflow-hidden rounded-full'>
-                  <div
-                    className='h-full rounded-full bg-amber-500'
-                    style={{
-                      width: `${Math.round((insights.weekendAverageSeconds / maxHabit) * 100)}%`,
-                    }}
-                  />
-                </div>
-                <span className='w-16 shrink-0 text-end font-semibold tabular-nums'>
-                  {formatTime(insights.weekendAverageSeconds)}
-                </span>
-              </div>
-            </div>
-          </section>
-
-          {/* Reading Journal & Reading Memory Previews (2-col on wide desktop) */}
-          <div className='grid grid-cols-1 gap-5 lg:grid-cols-2 lg:items-start'>
-            {/* Reading Journal Preview Card */}
-            <section className='rf-card rounded-3xl p-4 sm:p-5'>
-              <div className='mb-3 flex items-center justify-between'>
-                <div className='flex items-center gap-2'>
-                  <ClockCounterClockwise size={20} weight='duotone' className='text-primary' />
-                  <h3 className='text-sm font-bold'>{_('Reading Journal')}</h3>
-                </div>
-                <button
-                  type='button'
-                  onClick={() => setSubView('journal')}
-                  className='text-base-content/65 hover:text-base-content inline-flex items-center text-xs font-medium'
-                >
-                  <span>{_('More')}</span>
-                  <CaretRight size={16} className='rtl:-scale-x-100' />
-                </button>
-              </div>
-              <ReadingJournalView
-                books={books}
-                sessions={sessions}
-                memories={memories}
-                onOpenBook={onOpenBook}
-                compact
-                onExpand={() => setSubView('journal')}
-              />
-            </section>
-
-            {/* Reading Memory Preview Card */}
-            <section className='rf-card rounded-3xl p-4 sm:p-5'>
-              <div className='flex items-center justify-between'>
-                <div className='flex items-center gap-2'>
-                  <Quotes size={20} weight='duotone' className='text-amber-500' />
-                  <h3 className='text-sm font-bold'>{_('Reading Memory')}</h3>
-                </div>
-                <button
-                  type='button'
-                  onClick={() => setSubView('memory')}
-                  className='text-base-content/65 hover:text-base-content inline-flex items-center text-xs font-medium'
-                >
-                  <span>{_('Browse all ({{count}})', { count: memories.length })}</span>
-                  <CaretRight size={16} className='rtl:-scale-x-100' />
-                </button>
-              </div>
-              {memories[0] ? (
-                <button
-                  type='button'
-                  onClick={() => setSubView('memory')}
-                  className='bg-base-200/60 hover:bg-base-200 mt-3 flex w-full flex-col rounded-2xl p-3 text-start transition-colors'
-                >
-                  <p
-                    className='text-base-content/90 line-clamp-2 text-xs leading-relaxed'
-                    dir='auto'
-                  >
-                    {memories[0].note.text?.trim() || memories[0].note.note?.trim()}
-                  </p>
-                  <span className='text-base-content/55 mt-1.5 text-[11px]'>
-                    《{memories[0].bookTitle}》 ·{' '}
-                    {new Date(memories[0].timestampMs).toLocaleDateString(locale)}
-                  </span>
-                </button>
-              ) : (
-                <p className='text-base-content/55 mt-2 text-xs'>
-                  {_(
-                    'Highlight sentences or jot down thoughts while reading to build your memories.',
-                  )}
-                </p>
-              )}
-            </section>
-          </div>
-
-          {/* Heatmap & Calendar */}
-          <BoxedList title={_('Activity')} innerClassName='pe-4 pt-4'>
-            <div className='pb-4'>
-              <ReadingHeatmap daily={daily} />
-            </div>
-            {stats && (
-              <NavigationRow
-                title={_('Reading Calendar')}
-                icon={CalendarBlank}
-                onClick={() => setSubView('calendar')}
-                className='pe-0 text-start'
-              />
-            )}
-          </BoxedList>
-
-          {/* Reading Speed Section */}
-          {stats && speedLanguages.length > 0 && (
-            <ReadingSpeedSection
-              languages={speedLanguages}
-              quarters={stats.speedQuarters}
-              onOpen={(key) => {
-                setSpeedKey(key);
-                setSubView('speed');
-              }}
-            />
-          )}
-
-          {/* Top Books in Period */}
-          <section className='rf-card rounded-3xl p-4 sm:p-5'>
-            <div className='mb-3 flex items-center justify-between'>
-              <div className='flex items-center gap-2'>
-                <BookOpen size={20} weight='duotone' className='text-primary' />
-                <h3 className='text-sm font-bold'>{_('Top Books')}</h3>
-              </div>
-              {stats && (
-                <button
-                  type='button'
-                  onClick={() => setSubView('books')}
-                  className='text-base-content/65 hover:text-base-content inline-flex items-center text-xs font-medium'
-                >
-                  <span>{_('Statistics by Book')}</span>
-                  <CaretRight size={16} className='rtl:-scale-x-100' />
-                </button>
-              )}
-            </div>
-
-            {topBooksSlice.length === 0 ? (
+            {statsFailed && (
               <EmptyState
                 compact
-                icon={<BookOpen size={22} weight='duotone' />}
-                title={_('No reading statistics yet')}
+                icon={<ArrowsClockwise size={24} weight='duotone' />}
+                title={_('Failed to load reading statistics')}
+                action={
+                  <button
+                    type='button'
+                    onClick={onRefreshStats}
+                    className='btn btn-ghost btn-xs text-primary rounded-full px-3'
+                  >
+                    {_('Retry')}
+                  </button>
+                }
+                className='rf-card rounded-2xl'
               />
-            ) : (
-              <div className='flex flex-col gap-2.5'>
-                {topBooksSlice.map((entry) => {
-                  const book = activeBooksByHash.get(entry.bookMd5);
-                  const pct = Math.max(6, Math.round((entry.seconds / topBookMaxSeconds) * 100));
-                  return (
-                    <button
-                      key={entry.bookMd5}
-                      type='button'
-                      disabled={!book}
-                      onClick={() => book && setArchiveBookMd5(book.hash)}
-                      className='hover:bg-base-200/65 flex w-full items-center gap-3 rounded-2xl p-2 text-left transition-colors disabled:opacity-65'
-                    >
-                      <div className='aspect-28/41 w-9 shrink-0 overflow-hidden rounded-md shadow-xs'>
-                        {book ? (
-                          <BookCover
-                            mode='grid'
-                            book={book}
-                            coverFit='crop'
-                            imageClassName='rounded-md'
-                          />
-                        ) : (
-                          <div className='bg-base-300 h-full w-full' />
-                        )}
-                      </div>
-                      <div className='min-w-0 flex-1'>
-                        <div className='flex items-center justify-between gap-2'>
-                          <span className='truncate text-xs font-semibold' dir='auto'>
-                            {entry.title}
-                          </span>
-                          <span className='text-base-content/70 shrink-0 text-xs font-semibold tabular-nums'>
-                            {formatTime(entry.seconds)}
-                          </span>
-                        </div>
-                        <div className='bg-base-200 mt-1.5 h-1.5 w-full overflow-hidden rounded-full'>
-                          <div
-                            className='bg-primary h-full rounded-full'
-                            style={{ width: `${pct}%` }}
-                          />
-                        </div>
-                      </div>
-                    </button>
-                  );
-                })}
-              </div>
             )}
-          </section>
 
-          {/* All Time Quick Summary */}
-          {stats && (
-            <div className='text-base-content/55 flex flex-wrap items-center justify-center gap-4 px-2 text-xs'>
-              <span>
-                {_('Today')}: {formatTime(daily.get(toDateKey(today)) ?? 0)}
-              </span>
-              <span>·</span>
-              <span>
-                {_('Longest Streak')}: {_('{{count}} days', { count: stats.streaks.longest })}
-              </span>
-              <span>·</span>
-              <span>
-                {_('All Time')}: {formatTime(stats.totals.seconds)}
-              </span>
-            </div>
-          )}
+            <section className='grid grid-cols-3 gap-2.5 sm:gap-3'>
+              <div className='rf-card min-w-0 rounded-2xl p-3 sm:p-4'>
+                <div className='text-base-content/60 flex items-center gap-1 text-xs font-medium sm:gap-1.5'>
+                  <Clock size={14} weight='duotone' className='text-primary shrink-0' />
+                  <span className='truncate'>{_('Reading Time')}</span>
+                </div>
+                <p className='text-base-content mt-1.5 whitespace-nowrap text-[15px] font-bold leading-snug tracking-tight tabular-nums sm:text-xl'>
+                  {loadingStats && !stats ? (
+                    <span className='rf-shimmer bg-[var(--surface-subtle)] inline-block h-5 w-14 rounded-md align-middle' />
+                  ) : (
+                    formatKpiTime(insights.totalSeconds)
+                  )}
+                </p>
+              </div>
+
+              <div className='rf-card min-w-0 rounded-2xl p-3 sm:p-4'>
+                <div className='text-base-content/60 flex items-center gap-1 text-xs font-medium sm:gap-1.5'>
+                  <Flame size={14} weight='duotone' className='shrink-0 text-amber-500' />
+                  <span className='truncate'>{_('Active days')}</span>
+                </div>
+                <p className='text-base-content mt-1.5 whitespace-nowrap text-[15px] font-bold leading-snug tracking-tight tabular-nums sm:text-xl'>
+                  {insights.readingDays}
+                </p>
+                <p className='text-base-content/55 mt-0.5 truncate text-[11px] font-medium tabular-nums'>
+                  {_('{{count}}d streak', { count: stats?.streaks.current ?? 0 })}
+                </p>
+              </div>
+
+              <div className='rf-card min-w-0 rounded-2xl p-3 sm:p-4'>
+                <div className='text-base-content/60 flex items-center gap-1 text-xs font-medium sm:gap-1.5'>
+                  <BookOpen size={14} weight='duotone' className='shrink-0 text-emerald-500' />
+                  <span className='truncate'>{_('Daily Avg')}</span>
+                </div>
+                <p className='text-base-content mt-1.5 whitespace-nowrap text-[15px] font-bold leading-snug tracking-tight tabular-nums sm:text-xl'>
+                  {formatKpiTime(insights.activeDailyAverageSeconds)}
+                </p>
+              </div>
+            </section>
+          </div>
+
+          {/* Zones 2 & 3: Recharts Trend Chart + GitHub Activity Heatmap (2-col on desktop) */}
+          <div className='grid grid-cols-1 gap-4 lg:grid-cols-12'>
+            <section
+              className={clsx(
+                'rounded-2xl p-4 sm:p-5 lg:col-span-7',
+                isEink ? 'bg-base-100 border-base-content border' : 'rf-card',
+              )}
+            >
+              <div className='mb-2 flex items-baseline justify-between gap-2'>
+                <h2 className='text-base-content text-base font-semibold'>{_('Reading Trend')}</h2>
+                <span className='text-base-content/55 text-xs tabular-nums'>
+                  {_('Finished')}: {insights.finishedBooksInRangeCount}
+                </span>
+              </div>
+              <ReadingTimeChart
+                daily={daily}
+                controlledRange={scope}
+                controlledPeriod={scope === 'all' ? today : anchorDate}
+                dailyGoalMinutes={dailyGoalMinutes}
+                hideControls
+              />
+            </section>
+
+            <section
+              className={clsx(
+                'rounded-2xl p-4 sm:p-5 lg:col-span-5',
+                isEink ? 'bg-base-100 border-base-content border' : 'rf-card',
+              )}
+            >
+              <h2 className='text-base-content mb-2 text-base font-semibold'>{_('Activity')}</h2>
+              <ReadingHeatmap
+                daily={daily}
+                dailyGoalMinutes={dailyGoalMinutes}
+                sessions={sessions}
+                onOpenBookHash={(hash) => {
+                  const book = activeBooksByHash.get(hash);
+                  if (book) onOpenBook(book);
+                }}
+              />
+            </section>
+          </div>
+
+          {/* Zone 4: Top 5 Books + 3-Row Drill-Down Navigation */}
+          <div className='grid grid-cols-1 gap-4 lg:grid-cols-12 lg:items-start'>
+            <section
+              className={clsx(
+                'rounded-2xl p-4 sm:p-5 lg:col-span-7',
+                isEink ? 'bg-base-100 border-base-content border' : 'rf-card',
+              )}
+            >
+              <div className='mb-3 flex items-center justify-between'>
+                <div className='flex items-center gap-2'>
+                  <BookOpen size={18} weight='duotone' className='text-primary' />
+                  <h2 className='text-base font-semibold'>{_('Top Books')}</h2>
+                </div>
+                {stats && (
+                  <button
+                    type='button'
+                    onClick={() => setSubView('books')}
+                    className='text-base-content/65 hover:text-base-content inline-flex items-center text-xs font-medium'
+                  >
+                    <span>{_('Statistics by Book')}</span>
+                    <CaretRight size={14} className='rtl:-scale-x-100' />
+                  </button>
+                )}
+              </div>
+
+              {topBooksSlice.length === 0 ? (
+                <EmptyState
+                  compact
+                  icon={<BookOpen size={22} weight='duotone' />}
+                  title={_('No reading statistics yet')}
+                />
+              ) : (
+                <div className='flex flex-col gap-2.5'>
+                  {topBooksSlice.map((entry) => {
+                    const book = activeBooksByHash.get(entry.bookMd5);
+                    const pct = Math.max(6, Math.round((entry.seconds / topBookMaxSeconds) * 100));
+                    return (
+                      <button
+                        key={entry.bookMd5}
+                        type='button'
+                        disabled={!book}
+                        onClick={() => book && setArchiveBookMd5(book.hash)}
+                        className='hover:bg-[var(--surface-subtle)] flex w-full items-center gap-3 rounded-xl p-2 text-start transition-colors disabled:opacity-65'
+                      >
+                        <div className='aspect-2/3 w-9 shrink-0 overflow-hidden rounded-lg shadow-xs'>
+                          {book ? (
+                            <BookCover
+                              mode='grid'
+                              book={book}
+                              coverFit='crop'
+                              imageClassName='rounded-lg'
+                            />
+                          ) : (
+                            <div className='bg-[var(--surface-subtle)] h-full w-full' />
+                          )}
+                        </div>
+                        <div className='min-w-0 flex-1'>
+                          <div className='flex items-center justify-between gap-2'>
+                            <span className='truncate text-xs font-semibold' dir='auto'>
+                              {entry.title}
+                            </span>
+                            <span className='text-base-content/70 shrink-0 text-xs font-semibold tabular-nums'>
+                              {formatTime(entry.seconds)}
+                            </span>
+                          </div>
+                          <div className='bg-[var(--surface-subtle)] mt-1.5 h-1.5 w-full overflow-hidden rounded-full'>
+                            <div
+                              className='bg-primary h-full rounded-full'
+                              style={{ width: `${pct}%` }}
+                            />
+                          </div>
+                        </div>
+                      </button>
+                    );
+                  })}
+                </div>
+              )}
+            </section>
+
+            <section
+              className={clsx(
+                'rounded-2xl p-4 sm:p-5 lg:col-span-5',
+                isEink ? 'bg-base-100 border-base-content border' : 'rf-card',
+              )}
+            >
+              <h2 className='text-base-content mb-3 text-base font-semibold'>{_('More')}</h2>
+              <BoxedList className='!border-0 !bg-transparent !shadow-none' innerClassName='!p-0'>
+                <NavigationRow
+                  title={_('Reading Journal')}
+                  icon={ClockCounterClockwise}
+                  onClick={() => setSubView('journal')}
+                  className='pe-2 text-start'
+                />
+                <NavigationRow
+                  title={_('Reading Memory')}
+                  icon={Quotes}
+                  onClick={() => setSubView('memory')}
+                  className='pe-2 text-start'
+                />
+                {stats && (
+                  <NavigationRow
+                    title={_('Reading Calendar')}
+                    icon={CalendarBlank}
+                    onClick={() => setSubView('calendar')}
+                    className='pe-2 text-start'
+                  />
+                )}
+                {stats && speedLanguages.length > 0 && (
+                  <NavigationRow
+                    title={_('Reading Speed')}
+                    icon={Gauge}
+                    onClick={() => {
+                      setSpeedKey(speedLanguages[0]?.key ?? '');
+                      setSubView('speed');
+                    }}
+                    className='pe-2 text-start'
+                  />
+                )}
+              </BoxedList>
+            </section>
+          </div>
         </div>
       </div>
 

@@ -18,12 +18,29 @@ interface MainTabBarProps {
 const TABS: ReadonlyArray<{
   id: MainTab;
   labelKey: string;
-  icon: React.ComponentType<{ size?: number; weight?: 'regular' | 'duotone'; className?: string }>;
+  icon: React.ComponentType<{
+    size?: number;
+    weight?: 'regular' | 'duotone' | 'fill';
+    className?: string;
+  }>;
 }> = [
   { id: 'home', labelKey: 'Home', icon: House },
   { id: 'library', labelKey: 'Library', icon: Books },
   { id: 'stats', labelKey: 'Statistics', icon: ChartBar },
 ];
+
+const isEditableElement = (el: EventTarget | null): boolean => {
+  if (!(el instanceof HTMLElement)) return false;
+  const tag = el.tagName;
+  if (tag === 'TEXTAREA') return true;
+  if (tag === 'INPUT') {
+    const type = (el as HTMLInputElement).type;
+    return !['checkbox', 'radio', 'range', 'button', 'submit', 'reset', 'file', 'color'].includes(
+      type,
+    );
+  }
+  return el.isContentEditable;
+};
 
 export const MainTabBar: React.FC<MainTabBarProps> = ({ activeTab, onChange, hidden = false }) => {
   const _ = useTranslation();
@@ -32,67 +49,82 @@ export const MainTabBar: React.FC<MainTabBarProps> = ({ activeTab, onChange, hid
   const { settings } = useSettingsStore();
   const isEink = !!settings.globalViewSettings?.isEink;
   const [keyboardOpen, setKeyboardOpen] = React.useState(false);
-  const [isRtl, setIsRtl] = React.useState(
-    () => typeof document !== 'undefined' && document.documentElement.dir === 'rtl',
-  );
 
   React.useEffect(() => {
-    if (typeof document === 'undefined') return;
-    const syncDir = () => setIsRtl(document.documentElement.dir === 'rtl');
-    syncDir();
-    const observer = new MutationObserver(syncDir);
-    observer.observe(document.documentElement, { attributes: true, attributeFilter: ['dir'] });
-    return () => observer.disconnect();
-  }, []);
+    if (!appService?.isMobileApp || typeof window === 'undefined') return;
+    // Track baseline height per orientation because `interactive-widget=resizes-content`
+    // shrinks `window.innerHeight` alongside `visualViewport.height` on Android.
+    let baselineHeight = Math.max(window.innerHeight, window.visualViewport?.height ?? 0);
+    let focusedEditable = isEditableElement(document.activeElement);
 
-  React.useEffect(() => {
-    if (!appService?.isMobileApp || typeof window === 'undefined' || !window.visualViewport) return;
-    const vv = window.visualViewport;
-    const check = () => {
-      setKeyboardOpen(vv.height < window.innerHeight * 0.75);
+    const updateKeyboardState = () => {
+      const currentHeight = window.visualViewport?.height ?? window.innerHeight;
+      if (!focusedEditable && currentHeight > baselineHeight) {
+        baselineHeight = currentHeight;
+      }
+      const heightShrunk = baselineHeight > 0 && currentHeight < baselineHeight * 0.78;
+      setKeyboardOpen(heightShrunk || (focusedEditable && currentHeight < baselineHeight * 0.92));
     };
-    vv.addEventListener('resize', check);
-    return () => vv.removeEventListener('resize', check);
+
+    const handleOrientation = () => {
+      setTimeout(() => {
+        baselineHeight = Math.max(window.innerHeight, window.visualViewport?.height ?? 0);
+        updateKeyboardState();
+      }, 250);
+    };
+
+    const handleFocusIn = (e: FocusEvent) => {
+      if (isEditableElement(e.target)) {
+        focusedEditable = true;
+        updateKeyboardState();
+      }
+    };
+
+    const handleFocusOut = () => {
+      focusedEditable = false;
+      setTimeout(updateKeyboardState, 120);
+    };
+
+    window.visualViewport?.addEventListener('resize', updateKeyboardState);
+    window.addEventListener('resize', updateKeyboardState);
+    window.addEventListener('orientationchange', handleOrientation);
+    document.addEventListener('focusin', handleFocusIn);
+    document.addEventListener('focusout', handleFocusOut);
+
+    return () => {
+      window.visualViewport?.removeEventListener('resize', updateKeyboardState);
+      window.removeEventListener('resize', updateKeyboardState);
+      window.removeEventListener('orientationchange', handleOrientation);
+      document.removeEventListener('focusin', handleFocusIn);
+      document.removeEventListener('focusout', handleFocusOut);
+    };
   }, [appService?.isMobileApp]);
 
   if (hidden || keyboardOpen) return null;
 
-  const activeIndex = Math.max(
-    0,
-    TABS.findIndex((t) => t.id === activeTab),
-  );
   const bottomInset = appService?.hasSafeAreaInset ? (safeAreaInsets?.bottom ?? 0) : 0;
 
   return (
     <nav
       aria-label={_('Main Navigation')}
       data-testid='main-tab-bar'
-      className='pointer-events-none fixed right-0 left-0 z-30 flex justify-center px-4'
-      style={{ bottom: `${Math.max(12, bottomInset + 8)}px` }}
+      className={clsx(
+        'rf-nav-bar shrink-0 select-none',
+        isEink
+          ? 'bg-base-100 border-base-content'
+          : 'bg-[var(--surface-elevated)] border-[var(--border-subtle)]',
+      )}
+      style={{
+        paddingBottom: bottomInset > 0 ? `${bottomInset}px` : undefined,
+      }}
     >
-      <div
-        role='tablist'
-        className={clsx(
-          'pointer-events-auto relative grid grid-cols-3 rounded-full p-1',
-          isEink ? 'bg-base-100 border-base-content border shadow-none' : 'rf-surface-glass',
-        )}
-        style={{ width: 'min(320px, calc(100vw - 2rem))' }}
-      >
-        {/* Sliding active pill indicator */}
-        <span
-          aria-hidden='true'
-          className={clsx(
-            'pointer-events-none absolute top-1 bottom-1 start-1 rounded-full',
-            isEink
-              ? 'bg-base-content'
-              : 'bg-primary/14 transition-transform duration-250 ease-out will-change-transform',
-          )}
-          style={{
-            width: 'calc((100% - 8px) / 3)',
-            transform: `translate3d(${(isRtl ? -1 : 1) * activeIndex * 100}%, 0, 0)`,
-          }}
-        />
+      {/* Brand header shown only on tablet rail / desktop sidebar */}
+      <div className='rf-nav-brand' aria-hidden='true'>
+        <img src='/icon-192.png' alt='' draggable={false} className='h-8 w-8 shrink-0 rounded-lg' />
+        <span className='rf-nav-brand-text text-base-content'>ReadFlow</span>
+      </div>
 
+      <div role='tablist' className='rf-nav-items flex'>
         {TABS.map((tab) => {
           const active = tab.id === activeTab;
           const Icon = tab.icon;
@@ -102,21 +134,30 @@ export const MainTabBar: React.FC<MainTabBarProps> = ({ activeTab, onChange, hid
               type='button'
               role='tab'
               aria-selected={active}
+              aria-label={_(tab.labelKey)}
+              title={_(tab.labelKey)}
               onClick={() => {
                 if (!active) hapticSelection(appService?.hasHaptics);
                 onChange(tab.id);
               }}
               className={clsx(
-                'relative z-10 flex h-11 flex-col items-center justify-center gap-0.5 rounded-full text-[11px] font-semibold transition-all duration-150 active:scale-[0.97]',
+                'rf-nav-item relative flex transition-colors duration-150 active:scale-[0.97]',
                 active
                   ? isEink
-                    ? 'text-base-100'
-                    : 'text-primary'
-                  : 'text-base-content/65 hover:text-base-content',
+                    ? 'bg-base-content text-base-100 font-semibold'
+                    : 'text-primary md:bg-primary/12 font-semibold'
+                  : 'text-base-content/60 hover:text-base-content md:hover:bg-base-200/70 font-medium',
               )}
             >
-              <Icon size={20} weight={active ? 'duotone' : 'regular'} />
-              <span className='leading-none'>{_(tab.labelKey)}</span>
+              <span
+                className={clsx(
+                  'flex h-7 w-12 items-center justify-center rounded-full md:h-auto md:w-auto md:rounded-none md:bg-transparent',
+                  active && !isEink && 'bg-primary/12 md:bg-transparent',
+                )}
+              >
+                <Icon size={20} weight={active ? 'duotone' : 'regular'} />
+              </span>
+              <span className='rf-nav-label truncate'>{_(tab.labelKey)}</span>
             </button>
           );
         })}

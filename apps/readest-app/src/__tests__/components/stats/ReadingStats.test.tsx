@@ -27,6 +27,17 @@ vi.mock('@/services/sync/syncCategories', () => ({ isSyncCategoryEnabled: () => 
 vi.mock('@/services/statistics/statsSync', () => ({ pullStats: sync.pullStats }));
 vi.mock('@/libs/sync', () => ({ SyncClient: class {} }));
 
+// jsdom lacks SVGElement.prototype.getBBox, which react-activity-calendar uses to measure weekday labels.
+if (
+  typeof SVGElement !== 'undefined' &&
+  typeof (SVGElement.prototype as unknown as { getBBox?: () => DOMRect }).getBBox !== 'function'
+) {
+  Object.defineProperty(SVGElement.prototype, 'getBBox', {
+    configurable: true,
+    value: () => ({ x: 0, y: 0, width: 24, height: 12 }),
+  });
+}
+
 afterEach(() => {
   cleanup();
   vi.useRealTimers();
@@ -61,12 +72,12 @@ describe('ReadingTimeChart keyboard access', () => {
     expect(status.textContent).toContain('21');
     fireEvent.keyDown(chart, { key: 'ArrowLeft' });
     expect(status.textContent).toContain('20');
-    expect(screen.getByText('30m')).toBeTruthy();
+    expect(status.textContent).toContain('30m');
   });
 });
 
 describe('ReadingTimeChart calendar periods', () => {
-  // Wednesday: the week so far is Sunday 10-18 to today, and 10-16 is last week.
+  // Wednesday: the Monday-first week so far is Mon 10-19 to today, and 10-16 is last week.
   const daily = new Map([
     ['2026-10-16', 1800],
     ['2026-10-20', 600],
@@ -79,8 +90,8 @@ describe('ReadingTimeChart calendar periods', () => {
     const previous = screen.getByRole('button', { name: 'Previous Week' });
     const next = screen.getByRole('button', { name: 'Next Week' });
 
-    // 10 minutes over the four days read so far, Sunday to today.
-    expect(status.textContent).toBe('10mDaily average 2m');
+    // 10 minutes over the three days read so far, Monday to today.
+    expect(status.textContent).toBe('10mDaily average 3m');
     expect(next).toHaveProperty('disabled', true);
     expect(previous).toHaveProperty('disabled', false);
 
@@ -90,7 +101,7 @@ describe('ReadingTimeChart calendar periods', () => {
     expect(previous).toHaveProperty('disabled', true);
     expect(next).toHaveProperty('disabled', false);
     fireEvent.click(next);
-    expect(status.textContent).toBe('10mDaily average 2m');
+    expect(status.textContent).toBe('10mDaily average 3m');
   });
 
   it('labels the month and year it shows, and opens on the current one', () => {
@@ -110,14 +121,8 @@ describe('ReadingTimeChart calendar periods', () => {
   it('leaves readings dated after today out of the total and the scale', () => {
     // A synced device whose clock runs ahead can store a reading for Friday.
     vi.useFakeTimers({ now: new Date('2026-10-21T12:00:00'), toFake: ['Date'] });
-    const { container } = render(
-      <ReadingTimeChart daily={new Map([...daily, ['2026-10-23', 3600]])} />,
-    );
-    expect(screen.getByRole('status').textContent).toBe('10mDaily average 2m');
-    // 10-20 is the week's longest reading so far, so its bar is full height.
-    expect(container.querySelector<HTMLElement>('[data-index="2"] > span')!.style.height).toBe(
-      '100%',
-    );
+    render(<ReadingTimeChart daily={new Map([...daily, ['2026-10-23', 3600]])} />);
+    expect(screen.getByRole('status').textContent).toBe('10mDaily average 3m');
     // October's bar is the current month: it holds 10-16 and 10-20, not 10-23.
     fireEvent.click(screen.getByRole('radio', { name: 'Year' }));
     expect(screen.getByRole('status').textContent).toMatch(/^40mDaily average/);
@@ -125,7 +130,7 @@ describe('ReadingTimeChart calendar periods', () => {
 
   it('does not select days that have not come yet', () => {
     vi.useFakeTimers({ now: new Date('2026-10-21T12:00:00'), toFake: ['Date'] });
-    const { container } = render(<ReadingTimeChart daily={daily} />);
+    render(<ReadingTimeChart daily={daily} />);
     const chart = screen.getByRole('group', { name: 'Reading Time' });
     const status = screen.getByRole('status');
 
@@ -133,7 +138,6 @@ describe('ReadingTimeChart calendar periods', () => {
     expect(status.textContent).toContain('21');
     fireEvent.keyDown(chart, { key: 'ArrowRight' });
     expect(status.textContent).toContain('21');
-    expect(container.querySelectorAll('[data-index]')).toHaveLength(4);
   });
 });
 
@@ -150,20 +154,13 @@ describe('pointer behavior', () => {
     const [chartStatus, heatmapStatus] = screen.getAllByRole('status');
     const chartBefore = chartStatus!.textContent;
     const heatmapBefore = heatmapStatus!.textContent;
-    // The week runs Sunday 10-18 to Saturday 10-24, so 10-20 is its third bar.
-    const bar = container.querySelector('[data-index="2"]')!;
+    const chart = screen.getByRole('group', { name: 'Reading Time' });
     const day = container.querySelector('[data-date="2026-10-20"]')!;
 
-    fireEvent.mouseOver(bar);
+    fireEvent.mouseOver(chart);
     fireEvent.mouseOver(day);
     expect(chartStatus!.textContent).toBe(chartBefore);
     expect(heatmapStatus!.textContent).toBe(heatmapBefore);
-
-    fireEvent.pointerDown(bar);
-    fireEvent.click(bar);
-    expect(chartStatus!.textContent).toContain('20');
-    fireEvent.click(bar);
-    expect(chartStatus!.textContent).toBe(chartBefore);
 
     fireEvent.click(day);
     expect(heatmapStatus!.textContent).toContain('20');

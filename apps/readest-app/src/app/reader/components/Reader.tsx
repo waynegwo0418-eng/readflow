@@ -14,7 +14,6 @@ import { useSidebarStore } from '@/store/sidebarStore';
 import { useNotebookStore } from '@/store/notebookStore';
 import { useSettingsStore } from '@/store/settingsStore';
 import { useDeviceControlStore } from '@/store/deviceStore';
-import { useBookTransitionStore } from '@/store/bookTransitionStore';
 import { useScreenWakeLock } from '@/hooks/useScreenWakeLock';
 import { useScreenBrightness } from '@/app/reader/hooks/useScreenBrightness';
 import { useTransferQueue } from '@/hooks/useTransferQueue';
@@ -166,18 +165,6 @@ const Reader: React.FC<{ ids?: string }> = ({ ids }) => {
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [hoveredBookKey]);
-
-  useEffect(() => {
-    if (!libraryLoaded || !settings.globalReadSettings) return;
-    // FoliateViewer triggers markReaderReady once view init finishes; this
-    // fallback guarantees the overlay clears even if loading stalls or errors.
-    const fallbackTimer = setTimeout(() => {
-      useBookTransitionStore.getState().markReaderReady();
-    }, 900);
-    return () => {
-      clearTimeout(fallbackTimer);
-    };
-  }, [libraryLoaded, settings.globalReadSettings]);
 
   const isWebPwa = appService?.appPlatform === 'web' && appService.hasSafeAreaInset;
 

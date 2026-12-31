@@ -967,7 +967,7 @@ const getParagraphLayoutStyles = (
     ${!vertical ? `margin-left: unset ${overrideLayout ? '!important' : ''};` : ''}
     ${!vertical ? `margin-right: unset ${overrideLayout ? '!important' : ''};` : ''}
   }
-  div {
+  div:not(:has(*:not(${INLINE_FORMATTING_SELECTOR}))) {
     ${vertical && overrideLayout ? `margin-left: ${paragraphMargin}em !important;` : ''}
     ${vertical && overrideLayout ? `margin-right: ${paragraphMargin}em !important;` : ''}
     ${!vertical && overrideLayout ? `margin-top: ${paragraphMargin}em !important;` : ''}
@@ -1030,46 +1030,60 @@ export const getSenseGroupStyles = (viewSettings: ViewSettings): string => {
   const reflowMode = viewSettings.reflowMode || 'original';
   if (reflowMode === 'original') return '';
 
+  const paraMarginEm =
+    typeof viewSettings.paragraphMargin === 'number' &&
+    Number.isFinite(viewSettings.paragraphMargin)
+      ? Math.max(0.2, viewSettings.paragraphMargin)
+      : 0.75;
+
   const indentRules =
     reflowMode === 'cascade' && viewSettings.cascadeIndent !== false
       ? `
   .rf-chunk[data-rf-indent="1"] {
-    padding-inline-start: 1.25em;
+    padding-inline-start: 1.2em;
   }
   .rf-chunk[data-rf-indent="2"] {
-    padding-inline-start: 2.35em;
+    padding-inline-start: 2.2em;
+  }
+  @media (max-width: 480px) {
+    .rf-chunk[data-rf-indent="1"] {
+      padding-inline-start: 0.75em;
+    }
+    .rf-chunk[data-rf-indent="2"] {
+      padding-inline-start: 1.45em;
+    }
   }`
       : '';
 
   const markerStyle = resolveParaMarkerStyle(viewSettings);
   let paraMarkerRules = '';
   if (markerStyle === 'bar') {
+    // Apply gutter ONCE on the original paragraph (never double-stacking onto .rf-sent + .rf-chunk)
     paraMarkerRules = `
-  [data-rf-orig-para="1"] > .rf-sent {
-    position: relative;
-    padding-inline-start: 0.78em !important;
-    box-sizing: border-box !important;
+  [data-rf-orig-para="1"] {
+    padding-inline-start: 0.72em;
+    box-sizing: border-box;
   }
-  [data-rf-orig-para="1"] > .rf-sent:first-child::before {
+  [data-rf-orig-para="1"]::before {
     content: "";
     position: absolute;
-    inset-inline-start: 0.14em;
-    inset-block-start: 0.34em;
+    inset-inline-start: 0.12em;
+    inset-block-start: calc(0.5lh - 0.42em);
     inline-size: 2px;
-    block-size: 0.85em;
+    block-size: 0.84em;
     border-radius: 1px;
     background: currentColor;
-    opacity: 0.38;
+    opacity: 0.36;
     pointer-events: none;
     user-select: none;
     -webkit-user-select: none;
   }`;
   } else if (markerStyle === 'divider') {
     paraMarkerRules = `
-  [data-rf-orig-para="1"] {
+  [data-rf-orig-para="1"]:not(:first-child) {
     padding-block-start: 0.55em;
   }
-  [data-rf-orig-para="1"]::before {
+  [data-rf-orig-para="1"]:not(:first-child)::before {
     content: "";
     position: absolute;
     inset-inline-start: 0;
@@ -1078,7 +1092,7 @@ export const getSenseGroupStyles = (viewSettings: ViewSettings): string => {
     block-size: 1.5px;
     border-radius: 1px;
     background: currentColor;
-    opacity: 0.22;
+    opacity: 0.24;
     pointer-events: none;
     user-select: none;
     -webkit-user-select: none;
@@ -1094,7 +1108,7 @@ export const getSenseGroupStyles = (viewSettings: ViewSettings): string => {
     display: inline;
     margin-inline-end: 0.3em;
     font-weight: 700;
-    opacity: 0.42;
+    opacity: 0.44;
     pointer-events: none;
     user-select: none;
     -webkit-user-select: none;
@@ -1104,23 +1118,23 @@ export const getSenseGroupStyles = (viewSettings: ViewSettings): string => {
   return `
   [data-rf-orig-para="1"] {
     position: relative;
-    margin-block-start: 1.05em !important;
-    margin-block-end: 0.2em !important;
-    text-indent: 0 !important;
+    margin-block-start: calc(${paraMarginEm}em + 0.35em);
+    margin-block-end: 0.2em;
+    text-indent: 0;
   }
   .rf-sent {
     display: block;
-    margin-block-end: 0.58em;
-    text-indent: 0 !important;
+    margin-block-end: 0.52em;
+    text-indent: 0;
   }
   .rf-chunk {
     display: block;
     margin-block-end: 2px;
     break-inside: avoid;
     page-break-inside: avoid;
-    text-align: start !important;
-    hyphens: none !important;
-    -webkit-hyphens: none !important;
+    text-align: start;
+    hyphens: none;
+    -webkit-hyphens: none;
   }
   .rf-chunk:last-child {
     margin-block-end: 0;

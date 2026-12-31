@@ -13,5 +13,11 @@ export const useAppRouter = () => {
   // API is usable (appService folds in the Linux WebKitGTK carve-out); engines
   // without it navigate plainly, sidestepping the DOM-update-budget TimeoutError
   // seen on unsupported webviews (Sentry READEST-9).
-  return appService?.supportsViewTransitionsAPI ? transitionRouter : plainRouter;
+  // Android WebView produces persistent ghosting/afterimage frames when
+  // compositing cross-route startViewTransition snapshots over iframes and
+  // scrolled bookshelves. Always navigate directly on Android for zero-ghost
+  // instant cuts.
+  return appService?.supportsViewTransitionsAPI && !appService?.isAndroidApp
+    ? transitionRouter
+    : plainRouter;
 };

@@ -55,6 +55,7 @@ import { getCurrentWebview } from '@tauri-apps/api/webview';
 
 import { useEnv } from '@/context/EnvContext';
 import { useAuth } from '@/context/AuthContext';
+import { useDropdownContext } from '@/context/DropdownContext';
 import { useThemeStore } from '@/store/themeStore';
 import { useTranslation } from '@/hooks/useTranslation';
 import { useLibraryStore } from '@/store/libraryStore';
@@ -240,6 +241,7 @@ const LibraryPageContent = ({ searchParams }: { searchParams: ReadonlyURLSearchP
   const router = useAppRouter();
   const { envConfig, appService } = useEnv();
   const { token, user } = useAuth();
+  const dropdownCtx = useDropdownContext();
   const {
     library: libraryBooks,
     libraryLoaded: libraryLoadedFromDisk,
@@ -346,16 +348,6 @@ const LibraryPageContent = ({ searchParams }: { searchParams: ReadonlyURLSearchP
   const [statsInitialSubView, setStatsInitialSubView] = useState<StatsSubView | undefined>(
     undefined,
   );
-  const [visitedTabs, setVisitedTabs] = useState<Set<MainTab>>(() => new Set([activeTab]));
-
-  useEffect(() => {
-    setVisitedTabs((prev) => {
-      if (prev.has(activeTab)) return prev;
-      const next = new Set(prev);
-      next.add(activeTab);
-      return next;
-    });
-  }, [activeTab]);
 
   useEffect(() => {
     if (hasExplicitLibraryUrlParams) {
@@ -363,27 +355,25 @@ const LibraryPageContent = ({ searchParams }: { searchParams: ReadonlyURLSearchP
     }
   }, [hasExplicitLibraryUrlParams]);
 
-  const handleSelectMainTab = useCallback((tab: MainTab, statsSubView?: StatsSubView) => {
-    setActiveTab(tab);
-    setVisitedTabs((prev) => {
-      if (prev.has(tab)) return prev;
-      const next = new Set(prev);
-      next.add(tab);
-      return next;
-    });
-    setIsSelectMode(false);
-    setIsSelectAll(false);
-    setIsSelectNone(false);
-    setImportMenuAnchor(null);
-    if (tab === 'stats' && statsSubView) {
-      setStatsInitialSubView(statsSubView);
-    } else if (tab !== 'stats') {
-      setStatsInitialSubView(undefined);
-    }
-    if (typeof window !== 'undefined') {
-      window.sessionStorage.setItem('rf_main_tab', tab);
-    }
-  }, []);
+  const handleSelectMainTab = useCallback(
+    (tab: MainTab, statsSubView?: StatsSubView) => {
+      dropdownCtx?.closeAll();
+      setActiveTab(tab);
+      setIsSelectMode(false);
+      setIsSelectAll(false);
+      setIsSelectNone(false);
+      setImportMenuAnchor(null);
+      if (tab === 'stats' && statsSubView) {
+        setStatsInitialSubView(statsSubView);
+      } else if (tab !== 'stats') {
+        setStatsInitialSubView(undefined);
+      }
+      if (typeof window !== 'undefined') {
+        window.sessionStorage.setItem('rf_main_tab', tab);
+      }
+    },
+    [dropdownCtx],
+  );
   // "Import from folder" dialog state. Held as a small object rather
   // than a boolean because we need a default starting directory to seed
   // the path field, and we want the dialog to remain mounted long
@@ -2063,11 +2053,12 @@ const LibraryPageContent = ({ searchParams }: { searchParams: ReadonlyURLSearchP
   };
 
   const isWebPwa = appService?.appPlatform === 'web' && appService.hasSafeAreaInset;
-  const libraryBgClass = viewSettings?.isEink ? 'bg-base-100' : 'bg-base-200';
+  const libraryBgClass = viewSettings?.isEink ? 'bg-base-100' : 'bg-[var(--surface-canvas)]';
   const showBookshelf = libraryLoaded || libraryBooks.length > 0;
   const { openBook } = useOpenBook({ setLoading, handleBookDownload });
   const {
     stats: libraryStats,
+    quickSummary,
     sessions: journalSessions,
     memories: readingMemories,
     loadingStats,
@@ -2075,7 +2066,8 @@ const LibraryPageContent = ({ searchParams }: { searchParams: ReadonlyURLSearchP
     refresh: refreshStatsAndMemories,
   } = useLibraryStatsAndMemories(
     libraryBooks,
-    showBookshelf && (visitedTabs.has('home') || visitedTabs.has('stats')),
+    showBookshelf && (activeTab === 'home' || activeTab === 'stats'),
+    { includeSessions: activeTab === 'stats' },
   );
 
   const [isQuickSyncing, setIsQuickSyncing] = useState(false);
@@ -2286,226 +2278,216 @@ const LibraryPageContent = ({ searchParams }: { searchParams: ReadonlyURLSearchP
       )}
     >
       <DropIndicator />
-      <div className='relative flex min-h-0 flex-1 flex-col overflow-hidden'>
-        {visitedTabs.has('library') && (
-          <div
-            aria-hidden={activeTab !== 'library'}
-            className={clsx(
-              'flex min-h-0 flex-1 flex-col',
-              activeTab === 'library'
-                ? 'rf-tab-enter relative z-10'
-                : 'invisible pointer-events-none absolute inset-0 z-0',
-            )}
-          >
+      <div className='rf-shell-layout flex min-h-0 flex-1 overflow-hidden'>
+        <MainTabBar
+          activeTab={activeTab}
+          onChange={(tab) => handleSelectMainTab(tab)}
+          hidden={isSelectMode}
+        />
+        <div className='flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden bg-[var(--surface-canvas)]'>
+          {activeTab === 'library' && (
             <div
-              className={clsx(
-                'top-0 z-40 w-full',
-                isWebPwa ? ['sticky', libraryBgClass] : 'relative',
-              )}
-              role='banner'
-              tabIndex={-1}
-              aria-label={_('Library Header')}
+              data-testid='tab-panel-library'
+              className='flex min-h-0 flex-1 flex-col bg-[var(--surface-canvas)]'
             >
-              <LibraryHeader
-                isSelectMode={isSelectMode}
-                isSelectAll={isSelectAll}
-                isActive={activeTab === 'library'}
-                onPullLibrary={pullLibrary}
-                onImportBooksFromFiles={handleImportBooksFromFiles}
-                onImportPastedText={() => setShowImportPastedText(true)}
-                onImportBooksFromDirectory={
-                  appService?.canReadExternalDir ? handleImportBooksFromDirectory : undefined
-                }
-                onImportFromWebBrowser={
-                  isTauriAppPlatform() ? () => setShowWebSources(true) : undefined
-                }
-                onImportBookFromNovelUrl={
-                  isTauriAppPlatform() ? () => setShowImportNovel(true) : undefined
-                }
-                onOpenCatalogManager={handleShowOPDSDialog}
-                onOpenFeeds={handleShowFeeds}
-                onToggleSelectMode={() => handleSetSelectMode(!isSelectMode)}
-                onSelectAll={handleSelectAll}
-                onDeselectAll={handleDeselectAll}
-                searchQuery={librarySearchQuery}
-                searchTarget={librarySearchTarget}
-                searchConfig={librarySearchConfig}
-                onSearchConfigChange={handleSearchConfigChange}
-                onSearchQueryChange={handleSearchQueryChange}
-                onSearchQueryApply={handleSearchQueryApply}
-                onSearchTargetChange={handleSearchTargetChange}
-              />
-              <progress
-                aria-label={_('Library Search Progress')}
-                aria-hidden={librarySearchProgress != null ? 'false' : 'true'}
+              <div
                 className={clsx(
-                  'progress progress-primary absolute bottom-0 left-0 right-0 h-0.5 translate-y-[2px] transition-opacity duration-200',
-                  librarySearchProgress != null ? 'opacity-100' : 'opacity-0',
+                  'top-0 z-40 w-full',
+                  isWebPwa ? ['sticky', libraryBgClass] : 'relative',
                 )}
-                value={librarySearchProgress ?? 0}
-                max={100}
-              />
-              <progress
-                aria-label={_('Library Sync Progress')}
-                aria-hidden={isSyncing ? 'false' : 'true'}
-                className={clsx(
-                  'progress progress-success absolute bottom-0 left-0 right-0 h-0.5 transition-opacity duration-200',
-                  librarySearchProgress != null ? 'translate-y-[5px]' : 'translate-y-[2px]',
-                  isSyncing ? 'opacity-100' : 'opacity-0',
-                )}
-                value={syncProgress * 100}
-                max='100'
+                role='banner'
+                tabIndex={-1}
+                aria-label={_('Library Header')}
+              >
+                <LibraryHeader
+                  isSelectMode={isSelectMode}
+                  isSelectAll={isSelectAll}
+                  isActive={activeTab === 'library'}
+                  onPullLibrary={pullLibrary}
+                  onImportBooksFromFiles={handleImportBooksFromFiles}
+                  onImportPastedText={() => setShowImportPastedText(true)}
+                  onImportBooksFromDirectory={
+                    appService?.canReadExternalDir ? handleImportBooksFromDirectory : undefined
+                  }
+                  onImportFromWebBrowser={
+                    isTauriAppPlatform() ? () => setShowWebSources(true) : undefined
+                  }
+                  onImportBookFromNovelUrl={
+                    isTauriAppPlatform() ? () => setShowImportNovel(true) : undefined
+                  }
+                  onOpenCatalogManager={handleShowOPDSDialog}
+                  onOpenFeeds={handleShowFeeds}
+                  onToggleSelectMode={() => handleSetSelectMode(!isSelectMode)}
+                  onSelectAll={handleSelectAll}
+                  onDeselectAll={handleDeselectAll}
+                  searchQuery={librarySearchQuery}
+                  searchTarget={librarySearchTarget}
+                  searchConfig={librarySearchConfig}
+                  onSearchConfigChange={handleSearchConfigChange}
+                  onSearchQueryChange={handleSearchQueryChange}
+                  onSearchQueryApply={handleSearchQueryApply}
+                  onSearchTargetChange={handleSearchTargetChange}
+                />
+                <progress
+                  aria-label={_('Library Search Progress')}
+                  aria-hidden={librarySearchProgress != null ? 'false' : 'true'}
+                  className={clsx(
+                    'progress progress-primary absolute bottom-0 left-0 right-0 h-0.5 translate-y-[2px] transition-opacity duration-200',
+                    librarySearchProgress != null ? 'opacity-100' : 'opacity-0',
+                  )}
+                  value={librarySearchProgress ?? 0}
+                  max={100}
+                />
+                <progress
+                  aria-label={_('Library Sync Progress')}
+                  aria-hidden={isSyncing ? 'false' : 'true'}
+                  className={clsx(
+                    'progress progress-success absolute bottom-0 left-0 right-0 h-0.5 transition-opacity duration-200',
+                    librarySearchProgress != null ? 'translate-y-[5px]' : 'translate-y-[2px]',
+                    isSyncing ? 'opacity-100' : 'opacity-0',
+                  )}
+                  value={syncProgress * 100}
+                  max='100'
+                />
+              </div>
+              {currentGroupPath && (
+                <div
+                  className={`transition-all duration-300 ease-in-out ${
+                    currentGroupPath ? 'opacity-100' : 'max-h-0 opacity-0'
+                  }`}
+                >
+                  <div className='flex flex-wrap items-center gap-y-1 px-4 text-base'>
+                    <button
+                      onClick={() => handleNavigateToPath(undefined)}
+                      className='hover:bg-base-300 text-base-content/85 rounded-sm px-2 py-1'
+                    >
+                      {_('All')}
+                    </button>
+                    {getBreadcrumbs(currentGroupPath).map((crumb, index, array) => {
+                      const isLast = index === array.length - 1;
+                      return (
+                        <React.Fragment key={index}>
+                          <MdChevronRight
+                            size={iconSize}
+                            className='text-neutral-content rtl:-scale-x-100'
+                          />
+                          {isLast ? (
+                            <span className='truncate rounded-sm px-2 py-1'>{crumb.name}</span>
+                          ) : (
+                            <button
+                              onClick={() => handleNavigateToPath(crumb.path)}
+                              className='hover:bg-base-300 text-base-content/85 truncate rounded-sm px-2 py-1'
+                            >
+                              {crumb.name}
+                            </button>
+                          )}
+                        </React.Fragment>
+                      );
+                    })}
+                  </div>
+                </div>
+              )}
+              {currentVirtualGroup && (
+                <GroupHeader
+                  groupBy={currentVirtualGroup.groupBy}
+                  groupName={currentVirtualGroup.groupName}
+                  localized={currentVirtualGroup.localized}
+                  isActive={activeTab === 'library'}
+                />
+              )}
+              {showBookshelf && (
+                <div aria-label={_('Your Bookshelf')} className='flex min-h-0 grow flex-col'>
+                  <div
+                    ref={containerRef}
+                    className='scroll-container flex min-h-0 grow flex-col'
+                    style={{
+                      paddingRight: `${insets.right}px`,
+                      paddingLeft: `${insets.left}px`,
+                    }}
+                  >
+                    <Bookshelf
+                      libraryBooks={libraryBooks}
+                      isSelectMode={isSelectMode}
+                      isSelectAll={isSelectAll}
+                      isSelectNone={isSelectNone}
+                      isActive={activeTab === 'library'}
+                      onScrollerRef={handleScrollerRef}
+                      handleImportBooks={setImportMenuAnchor}
+                      handleBookUpload={handleBookUpload}
+                      handleBookDownload={handleBookDownload}
+                      handleBookDelete={handleBookDelete('both')}
+                      handleBookPurge={handleBookDelete('purge')}
+                      handleBookDeleteLocalCopy={handleBookDelete('local')}
+                      handleSetSelectMode={handleSetSelectMode}
+                      handleShowDetailsBook={handleShowDetailsBook}
+                      handleLibraryNavigation={handleLibraryNavigation}
+                      booksTransferProgress={booksTransferProgress}
+                      handlePushLibrary={pushLibrary}
+                      onSearchContents={() => handleSearchTargetChange('text')}
+                      onSearchProgress={setLibrarySearchProgress}
+                      hasBottomTabBar={false}
+                      contentSearch={
+                        librarySearchTarget === 'text'
+                          ? { query: searchParams?.get('q') ?? '', config: librarySearchConfig }
+                          : null
+                      }
+                    />
+                  </div>
+                </div>
+              )}
+            </div>
+          )}
+          {activeTab === 'home' && showBookshelf && (
+            <div
+              data-testid='tab-panel-home'
+              className='flex min-h-0 flex-1 flex-col bg-[var(--surface-canvas)]'
+            >
+              <HomeTab
+                books={libraryBooks}
+                daily={libraryStats?.daily ?? quickSummary?.daily ?? EMPTY_DAILY_MAP}
+                streaks={libraryStats?.streaks ?? quickSummary?.streaks ?? EMPTY_STREAKS}
+                memories={readingMemories}
+                isActive={activeTab === 'home'}
+                onOpenBook={handleOpenBookFromTab}
+                onShowBookDetails={handleShowDetailsBook}
+                onImportBooks={setImportMenuAnchor}
+                onOpenSearch={handleOpenSearchFromTab}
+                onOpenWebDAV={handleOpenWebDAVSettings}
+                onQuickSync={handleQuickHomeSync}
+                isSyncing={isQuickSyncing || isPullingLibrary || isSyncing || isFileSyncing}
+                onOpenSettings={handleOpenSettingsFromTab}
+                onSwitchTab={handleSelectMainTab}
               />
             </div>
-            {currentGroupPath && (
-              <div
-                className={`transition-all duration-300 ease-in-out ${
-                  currentGroupPath ? 'opacity-100' : 'max-h-0 opacity-0'
-                }`}
-              >
-                <div className='flex flex-wrap items-center gap-y-1 px-4 text-base'>
-                  <button
-                    onClick={() => handleNavigateToPath(undefined)}
-                    className='hover:bg-base-300 text-base-content/85 rounded-sm px-2 py-1'
-                  >
-                    {_('All')}
-                  </button>
-                  {getBreadcrumbs(currentGroupPath).map((crumb, index, array) => {
-                    const isLast = index === array.length - 1;
-                    return (
-                      <React.Fragment key={index}>
-                        <MdChevronRight
-                          size={iconSize}
-                          className='text-neutral-content rtl:-scale-x-100'
-                        />
-                        {isLast ? (
-                          <span className='truncate rounded-sm px-2 py-1'>{crumb.name}</span>
-                        ) : (
-                          <button
-                            onClick={() => handleNavigateToPath(crumb.path)}
-                            className='hover:bg-base-300 text-base-content/85 truncate rounded-sm px-2 py-1'
-                          >
-                            {crumb.name}
-                          </button>
-                        )}
-                      </React.Fragment>
-                    );
-                  })}
-                </div>
-              </div>
-            )}
-            {currentVirtualGroup && (
-              <GroupHeader
-                groupBy={currentVirtualGroup.groupBy}
-                groupName={currentVirtualGroup.groupName}
-                localized={currentVirtualGroup.localized}
-                isActive={activeTab === 'library'}
+          )}
+          {activeTab === 'stats' && showBookshelf && (
+            <div
+              data-testid='tab-panel-stats'
+              className='flex min-h-0 flex-1 flex-col bg-[var(--surface-canvas)]'
+            >
+              <StatsTab
+                books={libraryBooks}
+                stats={libraryStats}
+                sessions={journalSessions}
+                memories={readingMemories}
+                loadingStats={loadingStats}
+                statsFailed={statsFailed}
+                isActive={activeTab === 'stats'}
+                initialSubView={statsInitialSubView}
+                onSubViewConsumed={handleConsumedStatsSubView}
+                onRefreshStats={refreshStatsAndMemories}
+                onSyncStats={
+                  getActiveFileSyncBackends(settings).length > 0 ||
+                  (isReadestCloudEnabled(settings) && !!user)
+                    ? handleQuickHomeSync
+                    : undefined
+                }
+                onOpenBook={handleOpenBookFromTab}
+                onOpenSettings={handleOpenSettingsFromTab}
               />
-            )}
-            {showBookshelf && (
-              <div aria-label={_('Your Bookshelf')} className='flex min-h-0 grow flex-col'>
-                <div
-                  ref={containerRef}
-                  className='scroll-container flex min-h-0 grow flex-col'
-                  style={{
-                    paddingRight: `${insets.right}px`,
-                    paddingLeft: `${insets.left}px`,
-                  }}
-                >
-                  <Bookshelf
-                    libraryBooks={libraryBooks}
-                    isSelectMode={isSelectMode}
-                    isSelectAll={isSelectAll}
-                    isSelectNone={isSelectNone}
-                    isActive={activeTab === 'library'}
-                    onScrollerRef={handleScrollerRef}
-                    handleImportBooks={setImportMenuAnchor}
-                    handleBookUpload={handleBookUpload}
-                    handleBookDownload={handleBookDownload}
-                    handleBookDelete={handleBookDelete('both')}
-                    handleBookPurge={handleBookDelete('purge')}
-                    handleBookDeleteLocalCopy={handleBookDelete('local')}
-                    handleSetSelectMode={handleSetSelectMode}
-                    handleShowDetailsBook={handleShowDetailsBook}
-                    handleLibraryNavigation={handleLibraryNavigation}
-                    booksTransferProgress={booksTransferProgress}
-                    handlePushLibrary={pushLibrary}
-                    onSearchContents={() => handleSearchTargetChange('text')}
-                    onSearchProgress={setLibrarySearchProgress}
-                    hasBottomTabBar={!isSelectMode}
-                    contentSearch={
-                      librarySearchTarget === 'text'
-                        ? { query: searchParams?.get('q') ?? '', config: librarySearchConfig }
-                        : null
-                    }
-                  />
-                </div>
-              </div>
-            )}
-          </div>
-        )}
-        {visitedTabs.has('home') && showBookshelf && (
-          <div
-            aria-hidden={activeTab !== 'home'}
-            className={clsx(
-              'flex min-h-0 flex-1 flex-col',
-              activeTab === 'home'
-                ? 'rf-tab-enter relative z-10'
-                : 'invisible pointer-events-none absolute inset-0 z-0',
-            )}
-          >
-            <HomeTab
-              books={libraryBooks}
-              daily={libraryStats?.daily ?? EMPTY_DAILY_MAP}
-              streaks={libraryStats?.streaks ?? EMPTY_STREAKS}
-              memories={readingMemories}
-              isActive={activeTab === 'home'}
-              onOpenBook={handleOpenBookFromTab}
-              onShowBookDetails={handleShowDetailsBook}
-              onImportBooks={setImportMenuAnchor}
-              onOpenSearch={handleOpenSearchFromTab}
-              onOpenWebDAV={handleOpenWebDAVSettings}
-              onQuickSync={handleQuickHomeSync}
-              isSyncing={isQuickSyncing || isPullingLibrary || isSyncing || isFileSyncing}
-              onOpenSettings={handleOpenSettingsFromTab}
-              onSwitchTab={handleSelectMainTab}
-            />
-          </div>
-        )}
-        {visitedTabs.has('stats') && showBookshelf && (
-          <div
-            aria-hidden={activeTab !== 'stats'}
-            className={clsx(
-              'flex min-h-0 flex-1 flex-col',
-              activeTab === 'stats'
-                ? 'rf-tab-enter relative z-10'
-                : 'invisible pointer-events-none absolute inset-0 z-0',
-            )}
-          >
-            <StatsTab
-              books={libraryBooks}
-              stats={libraryStats}
-              sessions={journalSessions}
-              memories={readingMemories}
-              loadingStats={
-                loadingStats || isPullingLibrary || isSyncing || isQuickSyncing || isFileSyncing
-              }
-              statsFailed={statsFailed}
-              isActive={activeTab === 'stats'}
-              initialSubView={statsInitialSubView}
-              onSubViewConsumed={handleConsumedStatsSubView}
-              onRefreshStats={refreshStatsAndMemories}
-              onSyncStats={
-                getActiveFileSyncBackends(settings).length > 0 ||
-                (isReadestCloudEnabled(settings) && !!user)
-                  ? handleQuickHomeSync
-                  : undefined
-              }
-              onOpenBook={handleOpenBookFromTab}
-              onOpenSettings={handleOpenSettingsFromTab}
-            />
-          </div>
-        )}
+            </div>
+          )}
+        </div>
       </div>
       {loading && (
         <div className='pointer-events-none fixed inset-0 z-50 flex items-center justify-center'>
@@ -2553,11 +2535,6 @@ const LibraryPageContent = ({ searchParams }: { searchParams: ReadonlyURLSearchP
           onOpenFeeds={handleShowFeeds}
         />
       )}
-      <MainTabBar
-        activeTab={activeTab}
-        onChange={(tab) => handleSelectMainTab(tab)}
-        hidden={isSelectMode}
-      />
       <NowPlayingBar isSelectMode={isSelectMode} hasBottomTabBar={!isSelectMode} />
       {showDetailsBook && (
         <BookDetailModal

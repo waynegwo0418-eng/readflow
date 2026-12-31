@@ -134,8 +134,8 @@ const SectionInfo: React.FC<SectionInfoProps> = ({
           isEink
             ? 'font-normal'
             : blended
-              ? 'text-white/75 mix-blend-difference font-light'
-              : 'text-base-content font-light',
+              ? 'text-white/75 mix-blend-difference font-normal'
+              : 'text-base-content font-normal',
           isVertical ? 'writing-vertical-rl max-h-[85%] leading-tight' : 'top-0',
           hidden && 'invisible',
         )}

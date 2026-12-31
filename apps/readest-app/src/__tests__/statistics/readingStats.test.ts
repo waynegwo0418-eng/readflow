@@ -5,6 +5,8 @@ import { migrate } from '@/services/database/migrate';
 import { getMigrations } from '@/services/database/migrations';
 import { StatisticsDb } from '@/services/statistics/statisticsDb';
 import {
+  formatSecondsAsMinutes,
+  getAllTimeReadingBars,
   getDailySeconds,
   getReadingBars,
   getStreaks,
@@ -81,32 +83,32 @@ describe('getStreaks', () => {
 });
 
 describe('getReadingBars', () => {
-  it('covers the Sunday-first calendar week holding the date', () => {
-    // 2026-10-21 is a Wednesday: its week runs Sunday 10-18 to Saturday 10-24.
+  it('covers the Monday-first calendar week holding the date', () => {
+    // 2026-10-21 is a Wednesday: its week runs Monday 10-19 to Sunday 10-25.
     const days = daily({
-      '2026-10-17': 999,
-      '2026-10-18': 30,
+      '2026-10-18': 999,
+      '2026-10-19': 30,
       '2026-10-21': 60,
-      '2026-10-25': 999,
+      '2026-10-26': 999,
     });
     const week = getReadingBars(days, 'week', today);
     expect(week.map((b) => toDateKey(b.date))).toEqual([
-      '2026-10-18',
       '2026-10-19',
       '2026-10-20',
       '2026-10-21',
       '2026-10-22',
       '2026-10-23',
       '2026-10-24',
+      '2026-10-25',
     ]);
-    expect(week.map((b) => b.seconds)).toEqual([30, 0, 0, 60, 0, 0, 0]);
+    expect(week.map((b) => b.seconds)).toEqual([30, 0, 60, 0, 0, 0, 0]);
   });
 
   it('runs a week across a year end', () => {
-    // 2027-01-01 is a Friday.
+    // 2027-01-01 is a Friday (Monday 2026-12-28 to Sunday 2027-01-03).
     const week = getReadingBars(new Map(), 'week', new Date('2027-01-01T08:00:00'));
-    expect(toDateKey(week[0]!.date)).toBe('2026-12-27');
-    expect(toDateKey(week[6]!.date)).toBe('2027-01-02');
+    expect(toDateKey(week[0]!.date)).toBe('2026-12-28');
+    expect(toDateKey(week[6]!.date)).toBe('2027-01-03');
   });
 
   it('covers the calendar month from its first to its last day', () => {
@@ -137,11 +139,36 @@ describe('getReadingBars', () => {
 });
 
 describe('shiftPeriod', () => {
-  it('steps to the start of the neighbouring week, month or year', () => {
-    expect(toDateKey(shiftPeriod('week', today, -1))).toBe('2026-10-11');
-    expect(toDateKey(shiftPeriod('week', new Date('2026-12-30T12:00:00'), 1))).toBe('2027-01-03');
+  it('steps to the start of the neighbouring Monday-first week, month or year', () => {
+    expect(toDateKey(shiftPeriod('week', today, -1))).toBe('2026-10-12');
+    expect(toDateKey(shiftPeriod('week', new Date('2026-12-30T12:00:00'), 1))).toBe('2027-01-04');
     expect(toDateKey(shiftPeriod('month', new Date('2026-01-31T12:00:00'), -1))).toBe('2025-12-01');
     expect(toDateKey(shiftPeriod('month', new Date('2026-01-31T12:00:00'), 1))).toBe('2026-02-01');
     expect(toDateKey(shiftPeriod('year', today, -1))).toBe('2025-01-01');
+  });
+});
+
+describe('formatSecondsAsMinutes & getAllTimeReadingBars', () => {
+  it('rounds positive reading durations consistently to >= 1 min', () => {
+    expect(formatSecondsAsMinutes(0)).toBe(0);
+    expect(formatSecondsAsMinutes(-10)).toBe(0);
+    expect(formatSecondsAsMinutes(15)).toBe(1);
+    expect(formatSecondsAsMinutes(50)).toBe(1);
+    expect(formatSecondsAsMinutes(1800)).toBe(30);
+  });
+
+  it('aggregates All Time bars by month (<=24m) and by year (>24m)', () => {
+    const recent = daily({ '2026-08-01': 1200, '2026-10-10': 1800 });
+    const monthly = getAllTimeReadingBars(recent, today);
+    expect(monthly.granularity).toBe('month');
+    expect(monthly.bars.length).toBeGreaterThanOrEqual(6);
+    expect(monthly.bars.reduce((s, b) => s + b.seconds, 0)).toBe(3000);
+
+    const span = daily({ '2023-01-01': 3600, '2026-10-10': 1800 });
+    const yearly = getAllTimeReadingBars(span, today);
+    expect(yearly.granularity).toBe('year');
+    expect(yearly.bars.map((b) => b.label)).toEqual(['2023', '2024', '2025', '2026']);
+    expect(yearly.bars[0]!.seconds).toBe(3600);
+    expect(yearly.bars[3]!.seconds).toBe(1800);
   });
 });

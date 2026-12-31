@@ -1,145 +1,86 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024" width="1024" height="1024">
   <defs>
-    <!-- Full-bleed rich velvet terracotta-to-cinnabar editorial canvas -->
-    <linearGradient id="rfBg" x1="0.12" y1="0.02" x2="0.9" y2="0.98">
-      <stop offset="0%" stop-color="#DE7847"/>
-      <stop offset="44%" stop-color="#B84F28"/>
-      <stop offset="100%" stop-color="#702711"/>
+    <linearGradient id="rf-bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#CC683E"/>
+      <stop offset="50%" stop-color="#B34F2B"/>
+      <stop offset="100%" stop-color="#933A1C"/>
     </linearGradient>
-    <radialGradient id="rfStudioGlow" cx="30%" cy="22%" r="62%">
-      <stop offset="0%" stop-color="#F9B582" stop-opacity="0.34"/>
-      <stop offset="52%" stop-color="#E27E4B" stop-opacity="0.08"/>
-      <stop offset="100%" stop-color="#4A170A" stop-opacity="0"/>
+    <radialGradient id="rf-warm" cx="0.28" cy="0.18" r="0.72">
+      <stop offset="0%" stop-color="#F7C29B" stop-opacity="0.34"/>
+      <stop offset="60%" stop-color="#B34F2B" stop-opacity="0"/>
+      <stop offset="100%" stop-color="#531A08" stop-opacity="0.24"/>
     </radialGradient>
-    <radialGradient id="rfVignette" cx="50%" cy="54%" r="70%">
-      <stop offset="58%" stop-color="#3C1206" stop-opacity="0"/>
-      <stop offset="100%" stop-color="#381005" stop-opacity="0.30"/>
-    </radialGradient>
-
-    <!-- Back stacked pages (warm antique cream edge) -->
-    <linearGradient id="rfPageStack" x1="0" y1="0" x2="0" y2="1">
-      <stop offset="0%" stop-color="#E7CEAD"/>
-      <stop offset="100%" stop-color="#C8A27A"/>
-    </linearGradient>
-
-    <!-- Left open cotton page -->
-    <linearGradient id="rfPageLeft" x1="0.1" y1="0.1" x2="1" y2="0.85">
-      <stop offset="0%" stop-color="#FFFDF8"/>
-      <stop offset="68%" stop-color="#F7ECDC"/>
-      <stop offset="100%" stop-color="#E3CEB4"/>
-    </linearGradient>
-
-    <!-- Right open cotton page -->
-    <linearGradient id="rfPageRight" x1="0" y1="0.2" x2="0.95" y2="0.8">
-      <stop offset="0%" stop-color="#DFC7AB"/>
-      <stop offset="28%" stop-color="#F4E6D3"/>
-      <stop offset="100%" stop-color="#FFFBF2"/>
-    </linearGradient>
-
-    <!-- Luminous lifted turning leaf ("Flow" signature) -->
-    <linearGradient id="rfFlowLeaf" x1="0.18" y1="0.02" x2="0.88" y2="0.96">
+    <!-- Crisp layered ivory paper shading -->
+    <linearGradient id="rf-p-left" x1="0.1" y1="0.0" x2="0.95" y2="1.0">
       <stop offset="0%" stop-color="#FFFFFF"/>
-      <stop offset="52%" stop-color="#FBF3E7"/>
-      <stop offset="100%" stop-color="#EAD8C0"/>
+      <stop offset="72%" stop-color="#FCF7F0"/>
+      <stop offset="100%" stop-color="#EFE2D2"/>
     </linearGradient>
-
-    <!-- Burnished gold bookmark ribbon spark -->
-    <linearGradient id="rfGoldRibbon" x1="0" y1="0" x2="0.25" y2="1">
-      <stop offset="0%" stop-color="#FCD993"/>
-      <stop offset="48%" stop-color="#E7A546"/>
-      <stop offset="100%" stop-color="#BC701B"/>
+    <linearGradient id="rf-p-right" x1="0.05" y1="0.0" x2="0.95" y2="1.0">
+      <stop offset="0%" stop-color="#FBF4EA"/>
+      <stop offset="65%" stop-color="#F0E1CE"/>
+      <stop offset="100%" stop-color="#DFC8AE"/>
     </linearGradient>
-
-    <!-- Center spine shadow -->
-    <linearGradient id="rfSpineShadow" x1="0" y1="0" x2="1" y2="0">
-      <stop offset="0%" stop-color="#6B3519" stop-opacity="0"/>
-      <stop offset="46%" stop-color="#6B3519" stop-opacity="0.28"/>
-      <stop offset="54%" stop-color="#6B3519" stop-opacity="0.10"/>
-      <stop offset="100%" stop-color="#6B3519" stop-opacity="0"/>
+    <linearGradient id="rf-under" x1="0.2" y1="0" x2="0.8" y2="1">
+      <stop offset="0%" stop-color="#E7D4BF"/>
+      <stop offset="100%" stop-color="#C9A889"/>
     </linearGradient>
-
-    <!-- Optical studio drop shadows -->
-    <filter id="rfBookShadow" x="-18%" y="-18%" width="136%" height="146%">
-      <feDropShadow dx="0" dy="30" stdDeviation="28" flood-color="#3E1407" flood-opacity="0.44"/>
-      <feDropShadow dx="0" dy="8" stdDeviation="10" flood-color="#3E1407" flood-opacity="0.24"/>
-    </filter>
-    <filter id="rfTurnShadow" x="-22%" y="-18%" width="144%" height="144%">
-      <feDropShadow dx="-12" dy="14" stdDeviation="16" flood-color="#4A1B0B" flood-opacity="0.28"/>
-    </filter>
-    <filter id="rfRibbonShadow" x="-30%" y="-15%" width="160%" height="150%">
-      <feDropShadow dx="0" dy="10" stdDeviation="8" flood-color="#4A1A0A" flood-opacity="0.34"/>
+    <filter id="rf-soft" x="-18%" y="-14%" width="136%" height="142%">
+      <feDropShadow dx="0" dy="18" stdDeviation="20" flood-color="#4B1807" flood-opacity="0.32"/>
+      <feDropShadow dx="0" dy="4" stdDeviation="5" flood-color="#4B1807" flood-opacity="0.18"/>
     </filter>
   </defs>
 
-  <!-- Full-bleed background canvas (OS supplies squircle/circle mask cleanly) -->
-  <rect width="1024" height="1024" fill="url(#rfBg)"/>
-  <rect width="1024" height="1024" fill="url(#rfStudioGlow)"/>
-  <rect width="1024" height="1024" fill="url(#rfVignette)"/>
+  <!-- Full-bleed terracotta-amber plate -->
+  <rect width="1024" height="1024" fill="url(#rf-bg)"/>
+  <rect width="1024" height="1024" fill="url(#rf-warm)"/>
 
-  <!-- Subtle warm halo behind book -->
-  <ellipse cx="512" cy="524" rx="355" ry="305" fill="#FFE0C2" opacity="0.065"/>
+  <!-- Optical-centered open flowing book (58% safe canvas, crisp at 16px to 1024px) -->
+  <g transform="translate(512 518) scale(0.84) translate(-512 -512)" filter="url(#rf-soft)">
+    <!-- Subtle bottom thickness plate giving Craft-like stacked paper depth -->
+    <path d="M222 710
+             C292 688, 392 688, 466 720
+             C494 732, 530 732, 558 720
+             C632 688, 732 688, 802 710
+             C814 714, 822 726, 818 738
+             C814 750, 802 756, 788 752
+             C724 732, 634 732, 566 762
+             C532 777, 492 777, 458 762
+             C390 732, 300 732, 236 752
+             C222 756, 210 750, 206 738
+             C202 726, 210 714, 222 710 Z"
+          fill="url(#rf-under)" opacity="0.88"/>
 
-  <!-- Sculptural Open Book + Floating Turning Page -->
-  <g filter="url(#rfBookShadow)">
-    <!-- Lower page-block thickness giving tactile hardcover weight -->
-    <path
-      d="M206 664 C206 694 232 716 264 714 L434 704 C468 702 496 718 512 742 C528 718 556 702 590 704 L760 714 C792 716 818 694 818 664 L818 692 C818 726 792 752 758 750 L592 738 C558 736 530 752 512 778 C494 752 466 736 432 738 L266 750 C232 752 206 726 206 692 Z"
-      fill="url(#rfPageStack)"
-    />
+    <!-- Left luminous page with symmetrical smooth spine flow -->
+    <path d="M242 292
+             C312 266, 404 270, 464 300
+             C476 306, 484 318, 484 332
+             C484 388, 466 432, 466 488
+             C466 544, 484 588, 484 654
+             C484 676, 462 691, 441 683
+             C382 661, 306 660, 242 682
+             C220 690, 198 674, 198 650
+             L198 340
+             C198 318, 216 301, 242 292 Z"
+          fill="url(#rf-p-left)"/>
 
-    <!-- Left Open Page -->
-    <path
-      d="M206 320 C206 286 234 260 270 264 L416 280 C464 286 498 310 512 346 L512 732 C496 704 464 686 420 690 L262 706 C230 710 206 686 206 654 Z"
-      fill="url(#rfPageLeft)"
-    />
+    <!-- Right slightly-nested page forming a graceful wide S-curve negative-space stream -->
+    <path d="M782 292
+             C712 266, 620 270, 560 300
+             C548 306, 540 318, 540 332
+             C540 388, 558 432, 558 488
+             C558 544, 540 588, 540 654
+             C540 676, 562 691, 583 683
+             C642 661, 718 660, 782 682
+             C804 690, 826 674, 826 650
+             L826 340
+             C826 318, 808 301, 782 292 Z"
+          fill="url(#rf-p-right)"/>
 
-    <!-- Right Open Page -->
-    <path
-      d="M818 320 C818 286 790 260 754 264 L608 280 C560 286 526 310 512 346 L512 732 C528 704 560 686 604 690 L762 706 C794 710 818 686 818 654 Z"
-      fill="url(#rfPageRight)"
-    />
-
-    <!-- Center spine valley shading -->
-    <rect x="466" y="320" width="92" height="414" fill="url(#rfSpineShadow)"/>
-  </g>
-
-  <!-- Burnished gold silk bookmark tucked crisply onto the right page -->
-  <g filter="url(#rfRibbonShadow)">
-    <path
-      d="M642 276 L710 268 L710 478 L676 448 L642 482 Z"
-      fill="url(#rfGoldRibbon)"
-    />
-    <path
-      d="M642 276 L710 268 L710 294 L642 302 Z"
-      fill="#9A510E"
-      opacity="0.22"
-    />
-    <line
-      x1="656"
-      y1="288"
-      x2="656"
-      y2="454"
-      stroke="#FFECB8"
-      stroke-width="3.5"
-      stroke-linecap="round"
-      opacity="0.6"
-    />
-  </g>
-
-  <!-- Gracefully lifted turning page rising from the center spine (the ReadFlow signature!) -->
-  <g filter="url(#rfTurnShadow)">
-    <path
-      d="M512 346 C498 284 446 226 364 214 C330 210 302 232 302 266 L302 586 C302 618 326 642 358 640 C426 636 482 668 512 732 Z"
-      fill="url(#rfFlowLeaf)"
-    />
-    <!-- Whisper-thin highlight along the lifted top crest -->
-    <path
-      d="M310 250 C316 226 340 214 366 218 C442 230 492 280 510 340"
-      fill="none"
-      stroke="#FFFFFF"
-      stroke-width="6"
-      stroke-linecap="round"
-      opacity="0.92"
-    />
+    <!-- Crisp subtle specular rim highlights along top edges -->
+    <path d="M226 316 C296 290, 388 292, 452 320"
+          fill="none" stroke="#FFFFFF" stroke-opacity="0.92" stroke-width="6" stroke-linecap="round"/>
+    <path d="M798 316 C728 290, 636 292, 572 320"
+          fill="none" stroke="#FFFFFF" stroke-opacity="0.62" stroke-width="5" stroke-linecap="round"/>
   </g>
 </svg>

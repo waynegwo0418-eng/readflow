@@ -3,16 +3,18 @@
 export const THEME_PRE_HYDRATION_SCRIPT = `(() => {
   try {
     var builtinBg = {
-      'default-light': '#FAF7F0', 'default-dark': '#1C1917',
+      'default-light': '#F6F3EC', 'default-dark': '#141312',
       'oled-light': '#ffffff', 'oled-dark': '#000000',
-      'gray-light': '#e0e0e0', 'gray-dark': '#222222',
-      'sepia-light': '#f1e8d6', 'sepia-dark': '#3b2e26',
-      'grass-light': '#d7dbbd', 'grass-dark': '#2b332b',
-      'cherry-light': '#f0d8d8', 'cherry-dark': '#462f32',
-      'eye-light': '#d4e6d2', 'eye-dark': '#1b271e',
+      'gray-light': '#e0e0e0', 'gray-dark': '#444444',
+      'sepia-light': '#f1e8d0', 'sepia-dark': '#342e25',
+      'grass-light': '#d7dbbd', 'grass-dark': '#333627',
+      'cherry-light': '#f0d1d5', 'cherry-dark': '#462f32',
+      'sky-light': '#cedef5', 'sky-dark': '#282e47',
       'solarized-light': '#fdf6e3', 'solarized-dark': '#002b36',
       'gruvbox-light': '#fbf1c7', 'gruvbox-dark': '#282828',
-      'nord-light': '#eceff4', 'nord-dark': '#2e3440'
+      'nord-light': '#eceff4', 'nord-dark': '#2e3440',
+      'contrast-light': '#ffffff', 'contrast-dark': '#000000',
+      'sunset-light': '#fff7f0', 'sunset-dark': '#3c2b25'
     };
     var isReader = typeof location !== 'undefined' && location.pathname.indexOf('/reader') === 0;
     var mode = (isReader
@@ -49,7 +51,7 @@ export const THEME_PRE_HYDRATION_SCRIPT = `(() => {
         }
       }
     }
-    if (!bg) bg = isDark ? '#1C1917' : '#FAF7F0';
+    if (!bg) bg = isDark ? '#141312' : '#F6F3EC';
     document.documentElement.style.backgroundColor = bg;
     document.documentElement.dataset.prepaintBg = '1';
   } catch (_) {}

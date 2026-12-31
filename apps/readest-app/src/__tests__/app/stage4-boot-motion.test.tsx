@@ -1,15 +1,12 @@
 // @vitest-environment happy-dom
-import { useRef } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { act, fireEvent, render, screen } from '@testing-library/react';
+import { fireEvent, render, screen } from '@testing-library/react';
 import type { SystemSettings } from '@/types/settings';
 import type { DatabaseService } from '@/types/database';
 import type { AppService, BaseDir, FileSystem, ResolvedPath } from '@/types/system';
 
 const mockSettingsLoad = vi.hoisted(() => vi.fn());
 const mockSettingsSave = vi.hoisted(() => vi.fn());
-const mockLenisDestroy = vi.hoisted(() => vi.fn());
-const mockLenisCtor = vi.hoisted(() => vi.fn());
 const mockWebviewWindowCtor = vi.hoisted(() => vi.fn());
 
 const mockEnvState = vi.hoisted(() => ({
@@ -29,17 +26,6 @@ vi.mock('@/services/settingsService', async (importOriginal) => {
     saveSettings: mockSettingsSave,
   };
 });
-
-vi.mock('lenis', () => ({
-  default: class MockLenis {
-    constructor(options: unknown) {
-      mockLenisCtor(options);
-    }
-    destroy() {
-      mockLenisDestroy();
-    }
-  },
-}));
 
 vi.mock('@tauri-apps/plugin-os', () => ({
   version: () => '10.0.22621',
@@ -80,13 +66,7 @@ import { BaseAppService } from '@/services/appService';
 import { THEME_PRE_HYDRATION_SCRIPT } from '@/styles/themePreHydration';
 import { loadBundledLocalCJKFontCss, rewriteBundledFontCss } from '@/styles/fonts';
 import { showReaderWindow } from '@/utils/nav';
-import { useBookTransitionStore } from '@/store/bookTransitionStore';
-import BookOpenTransitionOverlay from '@/components/BookOpenTransitionOverlay';
 import BottomSheet from '@/components/BottomSheet';
-import {
-  shouldEnableDesktopSmoothScroll,
-  useDesktopSmoothScroll,
-} from '@/hooks/useDesktopSmoothScroll';
 
 class TestAppService extends BaseAppService {
   protected fs: FileSystem = {
@@ -169,7 +149,6 @@ describe('Stage 4 boot, zero-flicker, motion, sheet & smooth scroll', () => {
       hasHaptics: false,
     };
     installMatchMedia({ '(pointer: fine)': true });
-    useBookTransitionStore.getState().cancelHeroTransition();
   });
 
   afterEach(() => {
@@ -180,7 +159,6 @@ describe('Stage 4 boot, zero-flicker, motion, sheet & smooth scroll', () => {
     });
     vi.useRealTimers();
     vi.restoreAllMocks();
-    useBookTransitionStore.getState().cancelHeroTransition();
   });
 
   it('deduplicates concurrent loadSettings, isolates clones, updates on save, and invalidates', async () => {
@@ -230,7 +208,7 @@ describe('Stage 4 boot, zero-flicker, motion, sheet & smooth scroll', () => {
     runScript();
     expect(document.documentElement.getAttribute('data-theme')).toBe('default-light');
     expect(document.documentElement.style.backgroundColor.toLowerCase()).toMatch(
-      /^(#faf7f0|rgb\(250,\s*247,\s*240\))$/,
+      /^(#f6f3ec|rgb\(246,\s*243,\s*236\))$/,
     );
     expect(document.documentElement.dataset['prepaintBg']).toBe('1');
 
@@ -333,48 +311,6 @@ describe('Stage 4 boot, zero-flicker, motion, sheet & smooth scroll', () => {
     );
   });
 
-  it('drives Hero book-open transition overlay phases and skips in E-ink mode', () => {
-    vi.useFakeTimers();
-    render(<BookOpenTransitionOverlay />);
-    expect(screen.queryByTestId('book-hero-transition-overlay')).toBeNull();
-
-    act(() => {
-      useBookTransitionStore.getState().startHeroTransition({
-        bookHash: 'b1',
-        title: 'Warm Paper',
-        coverUrl: null,
-        rect: { left: 20, top: 40, width: 100, height: 145 },
-      });
-    });
-    const overlay = screen.getByTestId('book-hero-transition-overlay');
-    expect(overlay.getAttribute('data-phase')).toBe('expanding');
-    expect(document.documentElement.getAttribute('data-hero-transition')).toBe('1');
-
-    act(() => {
-      useBookTransitionStore.getState().markReaderReady('b1');
-    });
-    expect(screen.getByTestId('book-hero-transition-overlay').getAttribute('data-phase')).toBe(
-      'revealing',
-    );
-
-    act(() => {
-      vi.advanceTimersByTime(300);
-    });
-    expect(useBookTransitionStore.getState().active).toBeNull();
-    expect(document.documentElement.getAttribute('data-hero-transition')).toBeNull();
-
-    document.documentElement.dataset['eink'] = 'true';
-    act(() => {
-      useBookTransitionStore.getState().startHeroTransition({
-        bookHash: 'b2',
-        title: 'E-Ink Book',
-        coverUrl: null,
-        rect: { left: 0, top: 0, width: 80, height: 120 },
-      });
-    });
-    expect(useBookTransitionStore.getState().active).toBeNull();
-  });
-
   it('renders Vaul BottomSheet title/content and invokes onClose via close button', () => {
     const onClose = vi.fn();
     render(
@@ -386,32 +322,5 @@ describe('Stage 4 boot, zero-flicker, motion, sheet & smooth scroll', () => {
     expect(screen.getByText('Sheet Body')).toBeTruthy();
     fireEvent.click(screen.getByLabelText('Close'));
     expect(onClose).toHaveBeenCalledTimes(1);
-  });
-
-  it('enables Lenis smooth wheel only on desktop fine-pointer non-eink non-reduced-motion', () => {
-    expect(shouldEnableDesktopSmoothScroll(false)).toBe(true);
-    expect(shouldEnableDesktopSmoothScroll(true)).toBe(false);
-
-    document.documentElement.dataset['eink'] = 'true';
-    expect(shouldEnableDesktopSmoothScroll(false)).toBe(false);
-    document.documentElement.removeAttribute('data-eink');
-
-    installMatchMedia({ '(pointer: fine)': true, '(prefers-reduced-motion: reduce)': true });
-    expect(shouldEnableDesktopSmoothScroll(false)).toBe(false);
-
-    installMatchMedia({ '(pointer: fine)': true });
-    const Demo = () => {
-      const ref = useRef<HTMLDivElement>(null);
-      useDesktopSmoothScroll(ref, true);
-      return (
-        <div ref={ref}>
-          <div>Inner Content</div>
-        </div>
-      );
-    };
-    const { unmount } = render(<Demo />);
-    expect(mockLenisCtor).toHaveBeenCalledTimes(1);
-    unmount();
-    expect(mockLenisDestroy).toHaveBeenCalledTimes(1);
   });
 });

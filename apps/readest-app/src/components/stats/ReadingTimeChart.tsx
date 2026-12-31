@@ -1,9 +1,24 @@
 import clsx from 'clsx';
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
+import {
+  Bar,
+  BarChart,
+  CartesianGrid,
+  Cell,
+  ReferenceLine,
+  ResponsiveContainer,
+  Tooltip,
+  XAxis,
+  YAxis,
+} from 'recharts';
 import { CaretLeft, CaretRight } from '@/components/icons';
 import SegmentedControl from '@/components/SegmentedControl';
 import { useTranslation } from '@/hooks/useTranslation';
+import { useSettingsStore } from '@/store/settingsStore';
+import { useThemeStore } from '@/store/themeStore';
 import {
+  formatSecondsAsMinutes,
+  getAllTimeReadingBars,
   getReadingBars,
   shiftPeriod,
   toDateKey,
@@ -12,11 +27,39 @@ import {
 import { formatDuration } from '@/utils/duration';
 import { getLocale } from '@/utils/misc';
 
+const NICE_Y_STEPS = [15, 20, 30, 60, 120, 180, 300, 600, 1200, 2400] as const;
+
+function computeNiceYAxis(targetMinutes: number): { max: number; ticks: number[] } {
+  const safeTarget = Math.max(30, targetMinutes);
+  let chosenStep: number = NICE_Y_STEPS[NICE_Y_STEPS.length - 1]!;
+  for (const step of NICE_Y_STEPS) {
+    const count = Math.ceil(safeTarget / step);
+    if (count >= 2 && count <= 5) {
+      chosenStep = step;
+      break;
+    }
+  }
+  const steps = Math.max(2, Math.ceil(safeTarget / chosenStep));
+  const max = steps * chosenStep;
+  const ticks = Array.from({ length: steps + 1 }, (_, i) => i * chosenStep);
+  return { max, ticks };
+}
+
 interface ReadingTimeChartProps {
   daily: Map<string, number>;
-  controlledRange?: ReadingRange;
+  controlledRange?: ReadingRange | 'all';
   controlledPeriod?: Date;
   hideControls?: boolean;
+  dailyGoalMinutes?: number;
+}
+
+interface ChartDatum {
+  key: string;
+  label: string;
+  fullLabel: string;
+  minutes: number;
+  seconds: number;
+  isFuture: boolean;
 }
 
 const ReadingTimeChart: React.FC<ReadingTimeChartProps> = ({
@@ -24,103 +67,151 @@ const ReadingTimeChart: React.FC<ReadingTimeChartProps> = ({
   controlledRange,
   controlledPeriod,
   hideControls = false,
+  dailyGoalMinutes = 0,
 }) => {
   const _ = useTranslation();
+  const { settings } = useSettingsStore();
+  const { isDarkMode } = useThemeStore();
+  const isEink = !!settings.globalViewSettings?.isEink;
   const [internalRange, setRange] = useState<ReadingRange>('week');
   const [internalPeriod, setPeriod] = useState(() => new Date());
   const range = controlledRange ?? internalRange;
   const period = controlledPeriod ?? internalPeriod;
-  const [selected, setSelected] = useState<number | null>(null);
-  const pointerFocus = useRef(false);
+  const [selectedIndex, setSelectedIndex] = useState<number | null>(null);
+  const pointerDownRef = useRef(false);
 
   useEffect(() => {
-    setSelected(null);
+    setSelectedIndex(null);
   }, [controlledRange, controlledPeriod]);
 
   const locale = getLocale();
-  const today = new Date();
-  const todayKey = toDateKey(today);
-  // A reading dated after today (from a device whose clock runs ahead) doesn't count yet.
-  const pastDaily = new Map([...daily].filter(([key]) => key <= todayKey));
-  const bars = getReadingBars(pastDaily, range, period);
-  const start = bars[0]!.date;
-  const end = shiftPeriod(range, start, 1);
-  const isCurrent = end > today;
-  const firstKey = [...pastDaily.keys(), todayKey].sort()[0]!;
-  // Days not yet come can't be selected, and the average leaves them out.
-  const lastIndex = bars.filter((bar) => bar.date <= today).length - 1;
+  const todayKey = toDateKey(new Date());
+  const today = useMemo(() => new Date(`${todayKey}T23:59:59`), [todayKey]);
+
+  // Filter out future dates reported by ahead device clocks.
+  const pastDaily = useMemo(
+    () => new Map([...daily].filter(([key]) => key <= todayKey)),
+    [daily, todayKey],
+  );
+
+  const { bars, granularity } = useMemo(() => {
+    if (range === 'all') {
+      return getAllTimeReadingBars(pastDaily, today);
+    }
+    return {
+      bars: getReadingBars(pastDaily, range, period),
+      granularity: range === 'year' ? ('year-months' as const) : ('day' as const),
+    };
+  }, [pastDaily, range, period, today]);
+
+  const start = bars[0]?.date ?? today;
+  const end = range === 'all' ? today : shiftPeriod(range, start, 1);
+  const isCurrent = range === 'all' || end > today;
+  const firstKey = useMemo(() => [...pastDaily.keys(), todayKey].sort()[0]!, [pastDaily, todayKey]);
+
+  const total = useMemo(() => bars.reduce((sum, b) => sum + b.seconds, 0), [bars]);
+  const lastIndex = useMemo(
+    () => Math.max(0, bars.filter((bar) => bar.date <= today).length - 1),
+    [bars, today],
+  );
   const daysEnd = isCurrent
     ? new Date(today.getFullYear(), today.getMonth(), today.getDate() + 1)
     : end;
-  const days = Math.round((daysEnd.getTime() - start.getTime()) / 86400000);
-  const total = bars.reduce((sum, bar) => sum + bar.seconds, 0);
-  const max = Math.max(...bars.map((bar) => bar.seconds), 60);
-  const time = (seconds: number) => formatDuration(Math.floor(seconds / 60), _);
+  const days = Math.max(1, Math.round((daysEnd.getTime() - start.getTime()) / 86400000));
+
+  const formatTime = (seconds: number) => formatDuration(formatSecondsAsMinutes(seconds), _);
+
+  const formatBarFullLabel = (date: Date) => {
+    if (granularity === 'year') return String(date.getFullYear());
+    if (granularity === 'month' || granularity === 'year-months') {
+      return date.toLocaleDateString(locale, { month: 'long', year: 'numeric' });
+    }
+    return date.toLocaleDateString(locale, { weekday: 'short', month: 'short', day: 'numeric' });
+  };
+
+  const chartData: ChartDatum[] = useMemo(
+    () =>
+      bars.map((item, idx) => {
+        let label = '';
+        if (granularity === 'year') {
+          label = item.label || String(item.date.getFullYear());
+        } else if (granularity === 'month') {
+          label = item.date.toLocaleDateString(locale, { month: 'short' });
+        } else if (granularity === 'year-months') {
+          label = item.date.toLocaleDateString(locale, { month: 'narrow' });
+        } else if (range === 'week') {
+          label = item.date.toLocaleDateString(locale, { weekday: 'narrow' });
+        } else {
+          label = idx % 5 === 0 || idx === bars.length - 1 ? String(item.date.getDate()) : '';
+        }
+        return {
+          key: toDateKey(item.date),
+          label,
+          fullLabel: formatBarFullLabel(item.date),
+          minutes: formatSecondsAsMinutes(item.seconds),
+          seconds: item.seconds,
+          isFuture: range !== 'all' && item.date > today,
+        };
+      }),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [bars, granularity, locale, range, today],
+  );
+
+  const showGoalLine = dailyGoalMinutes > 0 && (range === 'week' || range === 'month') && !isEink;
+  const isZh = locale.toLowerCase().startsWith('zh');
+  const yAxis = useMemo(() => {
+    const dataMax = Math.max(0, ...chartData.map((d) => d.minutes));
+    const target = showGoalLine ? Math.max(dataMax, dailyGoalMinutes) : dataMax;
+    return computeNiceYAxis(target);
+  }, [chartData, showGoalLine, dailyGoalMinutes]);
+  const formatYAxisTick = (v: number) => {
+    if (v === 0) return '0';
+    if (yAxis.max <= 120 || v < 60) {
+      return isZh ? `${v}分` : `${v}m`;
+    }
+    const h = v % 60 === 0 ? String(v / 60) : (v / 60).toFixed(1);
+    return isZh ? `${h}时` : `${h}h`;
+  };
 
   const periodLabel =
-    range === 'year'
-      ? String(start.getFullYear())
-      : range === 'month'
-        ? start.toLocaleDateString(locale, { month: 'long', year: 'numeric' })
-        : new Intl.DateTimeFormat(locale, {
-            month: 'short',
-            day: 'numeric',
-            year: 'numeric',
-          }).formatRange(start, bars[bars.length - 1]!.date);
-  const [previousLabel, nextLabel] = {
-    week: [_('Previous Week'), _('Next Week')],
-    month: [_('Previous Month'), _('Next Month')],
-    year: [_('Previous Year'), _('Next Year')],
-  }[range];
+    range === 'all'
+      ? _('All Time')
+      : range === 'year'
+        ? String(start.getFullYear())
+        : range === 'month'
+          ? start.toLocaleDateString(locale, { month: 'long', year: 'numeric' })
+          : new Intl.DateTimeFormat(locale, {
+              month: 'short',
+              day: 'numeric',
+            }).formatRange(start, bars[bars.length - 1]?.date ?? today);
+
+  const [previousLabel, nextLabel] =
+    range === 'all'
+      ? ['', '']
+      : {
+          week: [_('Previous Week'), _('Next Week')],
+          month: [_('Previous Month'), _('Next Month')],
+          year: [_('Previous Year'), _('Next Year')],
+        }[range];
 
   const changePeriod = (delta: number) => {
+    if (range === 'all') return;
     setPeriod(shiftPeriod(range, start, delta));
-    setSelected(null);
+    setSelectedIndex(null);
   };
 
-  const formatBarDate = (date: Date) =>
-    range === 'year'
-      ? date.toLocaleDateString(locale, { month: 'long', year: 'numeric' })
-      : date.toLocaleDateString(locale, { weekday: 'short', month: 'short', day: 'numeric' });
-
-  const formatAxisLabel = (date: Date, index: number) => {
-    if (range === 'week') return date.toLocaleDateString(locale, { weekday: 'narrow' });
-    if (range === 'year') return date.toLocaleDateString(locale, { month: 'narrow' });
-    return index % 7 === 0 ? String(date.getDate()) : '';
-  };
-
-  const bar = selected !== null ? bars[selected] : undefined;
-
-  // One tab stop for the chart, like the heatmap: arrows step through the bars
-  // and the caption above announces the selected one.
-  // Bound in the capture phase: Dialog stops every keydown at its own node,
-  // so a bubbling React handler inside it never runs.
-  const handleKeyDown = (event: React.KeyboardEvent<HTMLDivElement>) => {
-    const rtl = getComputedStyle(event.currentTarget).direction === 'rtl';
-    const step = { ArrowLeft: rtl ? 1 : -1, ArrowRight: rtl ? -1 : 1 }[event.key];
-    if (!step || selected === null) return;
-    event.preventDefault();
-    setSelected(Math.min(lastIndex, Math.max(0, selected + step)));
-  };
-
-  // Hover only brightens the bar under the pointer (with a tooltip); the
-  // headline changes on a deliberate click, tap or arrow key, never in passing.
-  const handleClick = (event: React.MouseEvent) => {
-    pointerFocus.current = false;
-    const index = (event.target as HTMLElement).closest<HTMLElement>('[data-index]')?.dataset[
-      'index'
-    ];
-    if (index !== undefined) setSelected(selected === Number(index) ? null : Number(index));
-  };
-
-  const handleFocus = () => {
-    if (!pointerFocus.current) setSelected((current) => current ?? lastIndex);
-    pointerFocus.current = false;
-  };
+  const selectedBar = selectedIndex !== null ? chartData[selectedIndex] : undefined;
+  const barFill = isEink ? (isDarkMode ? '#FFFFFF' : '#000000') : 'var(--color-primary)';
+  const gridStroke = isEink
+    ? 'var(--color-base-content)'
+    : isDarkMode
+      ? 'rgba(255,255,255,0.08)'
+      : 'rgba(28,25,23,0.08)';
+  const axisTickColor = isDarkMode ? 'rgba(236,231,223,0.58)' : 'rgba(28,25,23,0.55)';
 
   return (
-    <div className='flex flex-col gap-4'>
-      {!hideControls && (
+    <div className='flex flex-col gap-3'>
+      {!hideControls && range !== 'all' && (
         <>
           <SegmentedControl<ReadingRange>
             fullWidth
@@ -134,18 +225,18 @@ const ReadingTimeChart: React.FC<ReadingTimeChartProps> = ({
             onChange={(value) => {
               setRange(value);
               setPeriod(new Date());
-              setSelected(null);
+              setSelectedIndex(null);
             }}
           />
           <div className='flex items-center justify-between'>
-            <span className='font-medium tabular-nums'>{periodLabel}</span>
+            <span className='text-sm font-medium tabular-nums'>{periodLabel}</span>
             <div className='flex items-center gap-1'>
               <button
                 type='button'
                 aria-label={previousLabel}
                 disabled={toDateKey(start) <= firstKey}
                 onClick={() => changePeriod(-1)}
-                className='btn btn-ghost btn-circle h-8 min-h-8 w-8 p-0 disabled:bg-transparent'
+                className='btn btn-ghost btn-circle text-base-content/80 h-8 min-h-8 w-8 p-0 disabled:bg-transparent disabled:text-base-content/35 disabled:opacity-100'
               >
                 <CaretLeft size={18} className='rtl:-scale-x-100' />
               </button>
@@ -154,92 +245,164 @@ const ReadingTimeChart: React.FC<ReadingTimeChartProps> = ({
                 aria-label={nextLabel}
                 disabled={isCurrent}
                 onClick={() => changePeriod(1)}
-                className='btn btn-ghost btn-circle h-8 min-h-8 w-8 p-0 disabled:bg-transparent'
+                className='btn btn-ghost btn-circle text-base-content/80 h-8 min-h-8 w-8 p-0 disabled:bg-transparent disabled:text-base-content/35 disabled:opacity-100'
               >
                 <CaretRight size={18} className='rtl:-scale-x-100' />
               </button>
             </div>
           </div>
           <div role='status'>
-            <div className='text-2xl font-semibold tabular-nums'>
-              {time(bar ? bar.seconds : total)}
+            <div className='text-2xl font-bold tabular-nums'>
+              {formatTime(selectedBar ? selectedBar.seconds : total)}
             </div>
-            <div className='text-base-content/70 text-[0.85em]'>
-              {bar
-                ? formatBarDate(bar.date)
-                : _('Daily average {{time}}', { time: time(total / days) })}
+            <div className='text-base-content/65 text-xs'>
+              {selectedBar
+                ? selectedBar.fullLabel
+                : _('Daily average {{time}}', { time: formatTime(total / days) })}
             </div>
           </div>
         </>
       )}
-      {hideControls && bar && (
+
+      {hideControls && selectedBar && (
         <div role='status' className='text-base-content/75 text-xs font-medium tabular-nums'>
-          {formatBarDate(bar.date)} · {time(bar.seconds)}
+          {selectedBar.fullLabel} · {formatTime(selectedBar.seconds)}
         </div>
       )}
-      {/* eslint-disable-next-line jsx-a11y/click-events-have-key-events */}
+
       <div
         role='group'
         tabIndex={0}
         aria-label={_('Reading Time')}
-        className='focus-visible:ring-base-content/15 rounded-sm focus-visible:outline-hidden focus-visible:ring-2'
-        onPointerDown={() => (pointerFocus.current = true)}
-        onClick={handleClick}
-        onFocus={handleFocus}
-        onBlur={() => setSelected(null)}
-        onKeyDownCapture={handleKeyDown}
+        onPointerDown={() => {
+          pointerDownRef.current = true;
+        }}
+        onPointerUp={() => {
+          pointerDownRef.current = false;
+        }}
+        onPointerCancel={() => {
+          pointerDownRef.current = false;
+        }}
+        onFocus={() => {
+          if (!pointerDownRef.current && selectedIndex === null) {
+            setSelectedIndex(lastIndex);
+          }
+        }}
+        onBlur={() => setSelectedIndex(null)}
+        onKeyDownCapture={(e) => {
+          if (e.key === 'ArrowLeft') {
+            e.preventDefault();
+            e.stopPropagation();
+            setSelectedIndex((prev) => Math.max(0, (prev ?? lastIndex) - 1));
+          } else if (e.key === 'ArrowRight') {
+            e.preventDefault();
+            e.stopPropagation();
+            setSelectedIndex((prev) => Math.min(lastIndex, (prev ?? lastIndex) + 1));
+          }
+        }}
+        className='relative h-48 w-full select-none outline-none focus-visible:ring-2 focus-visible:ring-[var(--color-primary)]/40 focus-visible:rounded-lg'
       >
-        <div
-          aria-hidden='true'
-          className='border-base-300 relative flex h-32 items-end gap-0.5 border-b sm:gap-1'
+        {total === 0 && (
+          <div className='text-base-content/45 pointer-events-none absolute inset-0 z-10 flex items-center justify-center text-xs'>
+            {_('No reading activity in this period')}
+          </div>
+        )}
+        <ResponsiveContainer
+          width='100%'
+          height='100%'
+          minWidth={0}
+          minHeight={160}
+          initialDimension={{ width: 340, height: 192 }}
         >
-          {total === 0 && (
-            <div className='text-base-content/45 pointer-events-none absolute inset-0 flex items-center justify-center text-xs'>
-              {_('No reading activity in this period')}
-            </div>
-          )}
-          {bars.map((item, index) => (
-            <span
-              key={item.date.getTime()}
-              data-index={index <= lastIndex ? index : undefined}
-              title={
-                index <= lastIndex
-                  ? `${formatBarDate(item.date)} · ${time(item.seconds)}`
-                  : undefined
+          <BarChart
+            data={chartData}
+            margin={{ top: 8, right: 8, left: 0, bottom: 0 }}
+            onClick={(state) => {
+              const idx =
+                typeof state?.activeTooltipIndex === 'number' ? state.activeTooltipIndex : null;
+              if (idx !== null && idx <= lastIndex) {
+                setSelectedIndex((prev) => (prev === idx ? null : idx));
               }
-              className={clsx(
-                'group flex h-full min-w-0 flex-1 items-end',
-                index <= lastIndex && 'cursor-pointer',
-              )}
-            >
-              <span
-                className={clsx(
-                  'mx-auto w-full max-w-10 rounded-t-sm transition-colors duration-150',
-                  selected === index
-                    ? 'bg-primary eink:bg-base-content'
-                    : 'bg-primary/55 group-hover:bg-primary/80 eink:bg-base-content/60',
-                )}
-                style={{
-                  height: item.seconds > 0 ? `${Math.max(2, (item.seconds / max) * 100)}%` : 0,
-                }}
+            }}
+          >
+            <CartesianGrid strokeDasharray='3 3' vertical={false} stroke={gridStroke} />
+            <XAxis
+              dataKey='label'
+              axisLine={false}
+              tickLine={false}
+              tick={{ fill: axisTickColor, fontSize: 11 }}
+              interval={0}
+            />
+            <YAxis
+              width={42}
+              domain={[0, yAxis.max]}
+              ticks={yAxis.ticks}
+              axisLine={false}
+              tickLine={false}
+              tick={{ fill: axisTickColor, fontSize: 11 }}
+              tickFormatter={formatYAxisTick}
+            />
+            {showGoalLine && (
+              <ReferenceLine
+                y={dailyGoalMinutes}
+                stroke='var(--color-primary)'
+                strokeOpacity={0.72}
+                strokeWidth={1.5}
+                strokeDasharray='5 4'
               />
-            </span>
-          ))}
-        </div>
-        <div
-          aria-hidden='true'
-          className='text-base-content/70 mt-1 flex gap-0.5 text-[0.75em] sm:gap-1'
-        >
-          {bars.map((item, index) => (
-            <span
-              key={item.date.getTime()}
-              className='min-w-0 flex-1 whitespace-nowrap text-center tabular-nums'
+            )}
+            <Tooltip
+              cursor={{ fill: isDarkMode ? 'rgba(255,255,255,0.06)' : 'rgba(28,25,23,0.05)' }}
+              content={({ active, payload }) => {
+                if (!active || !payload?.length) return null;
+                const d = payload[0]?.payload as ChartDatum | undefined;
+                if (!d || d.isFuture) return null;
+                return (
+                  <div className='bg-[var(--surface-elevated)] border border-[var(--border-subtle)] text-base-content rounded-xl px-3 py-2 text-xs shadow-lg'>
+                    <p className='font-semibold'>{d.fullLabel}</p>
+                    <p className='text-primary mt-0.5 font-bold tabular-nums'>
+                      {formatTime(d.seconds)}
+                    </p>
+                  </div>
+                );
+              }}
+            />
+            <Bar
+              dataKey='minutes'
+              radius={[6, 6, 2, 2]}
+              maxBarSize={28}
+              isAnimationActive={!isEink}
+              animationDuration={280}
             >
-              {formatAxisLabel(item.date, index)}
-            </span>
-          ))}
-        </div>
+              {chartData.map((entry, idx) => (
+                <Cell
+                  key={entry.key}
+                  fill={barFill}
+                  fillOpacity={
+                    entry.isFuture
+                      ? 0.1
+                      : selectedIndex === null
+                        ? 0.85
+                        : selectedIndex === idx
+                          ? 1
+                          : 0.35
+                  }
+                  className={clsx(!entry.isFuture && 'cursor-pointer')}
+                />
+              ))}
+            </Bar>
+          </BarChart>
+        </ResponsiveContainer>
       </div>
+      {showGoalLine && (
+        <div className='text-base-content/55 flex items-center justify-end gap-1.5 text-xs'>
+          <span
+            aria-hidden='true'
+            className='border-primary/60 inline-block w-4 border-t border-dashed'
+          />
+          <span>{_('Goal: {{count}} min', { count: dailyGoalMinutes })}</span>
+        </div>
+      )}
     </div>
   );
 };

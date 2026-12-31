@@ -1,12 +1,11 @@
 import clsx from 'clsx';
-import React, { useMemo, useRef, useState } from 'react';
+import React, { useLayoutEffect, useMemo, useRef, useState } from 'react';
 import {
   ArrowsClockwise,
   BookOpen,
   BookOpenText,
   CaretLeft,
   CaretRight,
-  CloudArrowUp,
   Flag,
   Flame,
   GearSix,
@@ -19,13 +18,12 @@ import type { Book } from '@/types/book';
 import BookCover from '@/components/BookCover';
 import WindowButtons from '@/components/WindowButtons';
 import { useEnv } from '@/context/EnvContext';
-import { useDesktopSmoothScroll } from '@/hooks/useDesktopSmoothScroll';
 import { useTrafficLight } from '@/hooks/useTrafficLight';
 import { useTranslation } from '@/hooks/useTranslation';
 import { saveSysSettings } from '@/helpers/settings';
 import { useSettingsStore } from '@/store/settingsStore';
 import { useThemeStore } from '@/store/themeStore';
-import { toDateKey } from '@/services/statistics/readingStats';
+import { formatSecondsAsMinutes, toDateKey } from '@/services/statistics/readingStats';
 import type { ReadingMemoryItem } from '@/services/statistics/readingMemory';
 import { formatAuthors } from '@/utils/book';
 import { formatDuration } from '@/utils/duration';
@@ -58,8 +56,8 @@ interface HomeTabProps {
   onSwitchTab: (tab: 'home' | 'library' | 'stats', statsSubView?: 'overview' | 'memory') => void;
 }
 
-const ARC_RADIUS = 38;
-const ARC_LENGTH = Math.PI * ARC_RADIUS * (220 / 180);
+// Preserve Home scroll position across single-active-tab unmounts.
+let savedHomeScrollTop = 0;
 
 const getMondayFirstWeekDays = (today: Date): Date[] => {
   const day = today.getDay();
@@ -81,12 +79,9 @@ export const HomeTab: React.FC<HomeTabProps> = ({
   onShowBookDetails,
   onImportBooks,
   onOpenSearch,
-  onOpenWebDAV,
-  onQuickSync,
-  isSyncing = false,
-  isActive = true,
   onOpenSettings,
   onSwitchTab,
+  isActive = true,
 }) => {
   const _ = useTranslation();
   const { envConfig, appService } = useEnv();
@@ -99,9 +94,7 @@ export const HomeTab: React.FC<HomeTabProps> = ({
   const [selectedDayKey, setSelectedDayKey] = useState<string | null>(null);
   const [memoryId, setMemoryId] = useState<string | null>(null);
 
-  // Pull-to-resume gesture state
   const scrollContainerRef = useRef<HTMLDivElement>(null);
-  useDesktopSmoothScroll(scrollContainerRef, isActive);
   const recentStripRef = useRef<HTMLDivElement>(null);
   const titlebarRef = useRef<HTMLDivElement>(null);
   const { isTrafficLightVisible } = useTrafficLight(titlebarRef);
@@ -109,6 +102,16 @@ export const HomeTab: React.FC<HomeTabProps> = ({
   const touchStartRef = useRef<{ x: number; y: number } | null>(null);
   const pullAxisRef = useRef<'none' | 'x' | 'y'>('none');
   const [pullOffsetPx, setPullOffsetPx] = useState(0);
+
+  useLayoutEffect(() => {
+    const el = scrollContainerRef.current;
+    if (el && savedHomeScrollTop > 0) {
+      el.scrollTop = savedHomeScrollTop;
+    }
+    return () => {
+      if (el) savedHomeScrollTop = el.scrollTop;
+    };
+  }, []);
 
   const activeBooks = useMemo(() => books.filter((b) => !b.deletedAt), [books]);
   const booksByLastRead = useMemo(
@@ -139,21 +142,16 @@ export const HomeTab: React.FC<HomeTabProps> = ({
     setMemoryId(picked.id);
   };
 
-  const today = new Date();
-  const todayKey = toDateKey(today);
+  const todayKey = toDateKey(new Date());
+  const today = useMemo(() => new Date(`${todayKey}T00:00:00`), [todayKey]);
+  const weekDays = useMemo(() => getMondayFirstWeekDays(today), [today]);
+
   const todaySeconds = daily.get(todayKey) ?? 0;
-  const todayMinutes = Math.floor(todaySeconds / 60);
+  const todayMinutes = formatSecondsAsMinutes(todaySeconds);
   const goalProgress =
     goalMinutes > 0 ? Math.min(1, todayMinutes / goalMinutes) : todaySeconds > 0 ? 1 : 0;
-  const weekDays = getMondayFirstWeekDays(today);
 
   const locale = getLocale();
-  const eyebrowDate = today.toLocaleDateString(locale, {
-    month: 'long',
-    day: 'numeric',
-    weekday: 'long',
-  });
-
   const topSafePadding = appService?.hasSafeAreaInset
     ? `max(${insets?.top ?? 0}px, ${systemUIVisible ? statusBarHeight : 0}px)`
     : '0px';
@@ -212,9 +210,11 @@ export const HomeTab: React.FC<HomeTabProps> = ({
   };
 
   const heroProgress = (lastReadBook ? getProgressPercentage(lastReadBook) : 0) ?? 0;
+  const headerBtnClass =
+    'btn btn-ghost btn-sm btn-circle h-9 w-9 border border-[var(--border-subtle)] bg-[var(--surface-elevated)] text-base-content/80 hover:text-base-content eink:border-base-content eink:bg-base-100';
 
   return (
-    <div className='flex min-h-0 flex-1 flex-col'>
+    <div className='flex min-h-0 flex-1 flex-col bg-[var(--surface-canvas)]'>
       {appService?.hasWindowBar && (
         <div
           ref={titlebarRef}
@@ -234,7 +234,7 @@ export const HomeTab: React.FC<HomeTabProps> = ({
         </div>
       )}
       <div className='relative flex min-h-0 flex-1 flex-col'>
-        {/* Pull-to-resume floating hint */}
+        {/* Pull-to-resume floating hint (solid opaque surface — zero blur ghosting) */}
         {canPullToResume && pullOffsetPx > 6 && (
           <div
             aria-live='polite'
@@ -246,10 +246,10 @@ export const HomeTab: React.FC<HomeTabProps> = ({
           >
             <div
               className={clsx(
-                'flex items-center gap-2 rounded-full px-4 py-1.5 text-xs font-medium shadow-md',
+                'flex items-center gap-2 rounded-full border px-4 py-1.5 text-xs font-medium shadow-md',
                 pullProgress >= 1
-                  ? 'bg-primary text-primary-content'
-                  : 'bg-base-100/90 text-base-content/80 border-base-content/10 border backdrop-blur-md',
+                  ? 'bg-primary text-primary-content border-transparent'
+                  : 'bg-[var(--surface-elevated)] text-base-content border-[var(--border-subtle)]',
               )}
             >
               <BookOpen size={14} weight='duotone' className='shrink-0' />
@@ -264,6 +264,9 @@ export const HomeTab: React.FC<HomeTabProps> = ({
         <div
           ref={scrollContainerRef}
           data-testid='home-tab'
+          onScroll={(e) => {
+            savedHomeScrollTop = e.currentTarget.scrollTop;
+          }}
           onTouchStart={handleTouchStart}
           onTouchMove={handleTouchMove}
           onTouchEnd={handleTouchEnd}
@@ -279,36 +282,29 @@ export const HomeTab: React.FC<HomeTabProps> = ({
           style={{ paddingTop: appService?.hasWindowBar ? '0px' : topSafePadding }}
         >
           <div
-            className='mx-auto flex w-full max-w-5xl flex-col gap-5 px-4 pt-3 sm:px-6'
+            className='mx-auto flex w-full max-w-5xl flex-col gap-5 px-4 pb-8 pt-2 sm:px-6 lg:px-8'
             style={{
-              paddingBottom: `calc(${appService?.hasSafeAreaInset ? (insets?.bottom ?? 0) : 0}px + var(--now-playing-inset, 0px) + 6.5rem)`,
               transform:
                 pullOffsetPx > 0 ? `translate3d(0, ${pullOffsetPx.toFixed(1)}px, 0)` : undefined,
               transition:
-                pullOffsetPx === 0 ? 'transform 220ms cubic-bezier(0.22, 1, 0.36, 1)' : 'none',
+                pullOffsetPx === 0 ? 'transform 180ms cubic-bezier(0.22, 1, 0.36, 1)' : 'none',
             }}
           >
-            {/* Main Tab Header */}
-            <header className='flex items-end justify-between gap-3 pt-1'>
-              <div>
-                <p className='text-base-content/55 text-xs font-medium tracking-wide'>
-                  {eyebrowDate}
-                </p>
-                <h1 className='text-base-content mt-0.5 text-2xl font-bold tracking-tight sm:text-3xl'>
-                  {_('Home')}
-                </h1>
-              </div>
-
-              <div className='flex items-center gap-1.5'>
+            {/* Unified Main Page Header (56px rhythm) */}
+            <header className='flex h-14 items-center justify-between gap-3'>
+              <h1 className='text-base-content truncate text-2xl font-bold tracking-tight'>
+                {_('Home')}
+              </h1>
+              <div className='flex shrink-0 items-center gap-2'>
                 {onOpenSearch && (
                   <button
                     type='button'
                     onClick={onOpenSearch}
                     aria-label={_('Search Books')}
                     title={_('Search Books')}
-                    className='btn btn-ghost btn-sm btn-circle bg-base-100/80 border-base-content/10 border'
+                    className={headerBtnClass}
                   >
-                    <MagnifyingGlass size={16} />
+                    <MagnifyingGlass size={18} />
                   </button>
                 )}
                 <button
@@ -316,74 +312,53 @@ export const HomeTab: React.FC<HomeTabProps> = ({
                   onClick={(e) => onImportBooks(e.currentTarget)}
                   aria-label={_('Import Books')}
                   title={_('Import Books')}
-                  className='btn btn-ghost btn-sm btn-circle bg-base-100/80 border-base-content/10 border'
+                  className={headerBtnClass}
                 >
-                  <Plus size={16} />
-                </button>
-                <button
-                  type='button'
-                  onClick={onQuickSync ?? onOpenWebDAV}
-                  disabled={isSyncing}
-                  aria-label={isSyncing ? _('Syncing...') : _('Sync Now')}
-                  title={isSyncing ? _('Syncing...') : _('Sync Now')}
-                  className='btn btn-ghost btn-sm btn-circle bg-base-100/80 border-base-content/10 border transition-transform duration-150 active:scale-95'
-                >
-                  {isSyncing ? (
-                    <ArrowsClockwise size={16} className='animate-spin text-primary' />
-                  ) : (
-                    <CloudArrowUp size={16} />
-                  )}
+                  <Plus size={18} />
                 </button>
                 <button
                   type='button'
                   onClick={onOpenSettings}
                   aria-label={_('Settings')}
                   title={_('Settings')}
-                  className='btn btn-ghost btn-sm btn-circle bg-base-100/80 border-base-content/10 border'
+                  className={headerBtnClass}
                 >
-                  <GearSix size={16} />
+                  <GearSix size={18} />
                 </button>
               </div>
             </header>
 
-            {/* Hero Continue Reading + Daily Goal (2-col on wide desktop) */}
-            <div className='grid grid-cols-1 gap-4 lg:grid-cols-2 lg:items-stretch'>
-              {/* Hero Continue Reading Card */}
+            {/* Hero Continue Reading Card + Compact Goal Strip */}
+            <div className='grid grid-cols-1 gap-4 lg:grid-cols-12 lg:items-stretch'>
               {lastReadBook ? (
                 <section
                   aria-label={_('Continue Reading')}
                   className={clsx(
-                    'relative overflow-hidden rounded-3xl p-4 sm:p-5',
+                    'rounded-2xl p-4 sm:p-5 lg:col-span-7',
                     isEink ? 'bg-base-100 border-base-content border' : 'rf-card',
                   )}
                 >
-                  {!isEink && (
-                    <div
-                      aria-hidden='true'
-                      className='from-primary/10 via-base-100/0 pointer-events-none absolute inset-0 bg-gradient-to-br to-amber-500/8'
-                    />
-                  )}
-                  <div className='relative flex items-center gap-4 sm:gap-5'>
+                  <div className='flex items-center gap-4 sm:gap-5'>
                     <button
                       type='button'
                       data-book-cover-hash={lastReadBook.hash}
                       onClick={() => onOpenBook(lastReadBook)}
-                      className='aspect-28/41 w-24 shrink-0 overflow-hidden rounded-xl shadow-md transition-transform active:scale-97 sm:w-28'
+                      className='aspect-2/3 w-[88px] shrink-0 overflow-hidden rounded-lg shadow-md transition-transform active:scale-[0.97] sm:w-[104px]'
                     >
                       <BookCover
                         mode='grid'
                         book={lastReadBook}
                         coverFit='crop'
-                        imageClassName='rounded-xl'
+                        imageClassName='rounded-lg'
                       />
                     </button>
 
                     <div className='flex min-w-0 flex-1 flex-col'>
-                      <span className='text-primary text-[11px] font-semibold tracking-wider uppercase'>
+                      <span className='text-primary text-xs font-semibold'>
                         {_('Continue Reading')}
                       </span>
                       <h2
-                        className='text-base-content mt-1 line-clamp-2 text-lg font-bold leading-snug'
+                        className='text-base-content mt-1 line-clamp-2 text-base font-bold leading-snug sm:text-lg'
                         dir='auto'
                       >
                         {lastReadBook.title}
@@ -396,11 +371,11 @@ export const HomeTab: React.FC<HomeTabProps> = ({
                       <div className='mt-3 flex items-center gap-2'>
                         <div className='bg-base-content/12 h-1.5 flex-1 overflow-hidden rounded-full'>
                           <div
-                            className='bg-primary h-full rounded-full transition-all duration-300'
+                            className='bg-primary h-full rounded-full'
                             style={{ width: `${Math.min(100, Math.max(0, heroProgress))}%` }}
                           />
                         </div>
-                        <span className='text-base-content/75 text-xs font-semibold tabular-nums'>
+                        <span className='text-base-content/75 shrink-0 text-xs font-semibold tabular-nums'>
                           {heroProgress}%
                         </span>
                       </div>
@@ -409,7 +384,7 @@ export const HomeTab: React.FC<HomeTabProps> = ({
                         <button
                           type='button'
                           onClick={() => onOpenBook(lastReadBook)}
-                          className='btn btn-primary btn-sm rounded-full px-4 font-semibold shadow-xs'
+                          className='btn btn-primary btn-sm whitespace-nowrap rounded-full px-4 font-semibold'
                         >
                           <BookOpen size={16} weight='duotone' />
                           <span>{_('Continue Reading')}</span>
@@ -418,7 +393,7 @@ export const HomeTab: React.FC<HomeTabProps> = ({
                           type='button'
                           onClick={() => onShowBookDetails(lastReadBook)}
                           aria-label={_('Show Book Details')}
-                          className='btn btn-ghost btn-sm btn-circle border-base-content/10 border'
+                          className='btn btn-ghost btn-sm btn-circle shrink-0 border border-[var(--border-subtle)]'
                         >
                           <Info size={16} />
                         </button>
@@ -427,14 +402,19 @@ export const HomeTab: React.FC<HomeTabProps> = ({
                   </div>
                 </section>
               ) : (
-                <section className='rf-card flex flex-col items-center rounded-3xl px-6 py-10 text-center'>
-                  <div className='bg-primary/10 text-primary ring-primary/15 flex h-14 w-14 items-center justify-center rounded-2xl ring-1'>
-                    <BookOpenText size={28} weight='duotone' />
+                <section
+                  className={clsx(
+                    'flex flex-col items-center rounded-2xl px-6 py-6 text-center lg:col-span-7 [@media(min-height:500px)]:py-10',
+                    isEink ? 'bg-base-100 border-base-content border' : 'rf-card',
+                  )}
+                >
+                  <div className='bg-primary/12 text-primary flex h-12 w-12 items-center justify-center rounded-2xl'>
+                    <BookOpenText size={24} weight='duotone' />
                   </div>
-                  <h2 className='text-base-content mt-3 text-lg font-bold'>
+                  <h2 className='text-base-content mt-3 text-base font-bold'>
                     {_('Your Reading Space')}
                   </h2>
-                  <p className='text-base-content/60 mt-1 max-w-sm text-xs'>
+                  <p className='text-base-content/60 mt-1 max-w-sm text-balance text-xs'>
                     {_(
                       'Import your EPUB, PDF, or TXT books to start building your reading rhythm.',
                     )}
@@ -450,195 +430,224 @@ export const HomeTab: React.FC<HomeTabProps> = ({
                 </section>
               )}
 
-              {/* Daily Goal + 7-Day Check-In Card */}
+              {/* Compact Today Goal & Monday-first 7-Day Check-In Strip */}
               <section
                 aria-label={_('Daily Reading Goal')}
                 className={clsx(
-                  'rounded-3xl p-4 sm:p-5',
+                  'flex flex-col justify-between gap-4 rounded-2xl p-4 sm:p-5 lg:col-span-5',
                   isEink ? 'bg-base-100 border-base-content border' : 'rf-card',
                 )}
               >
-                <div className='flex items-center justify-between gap-2'>
-                  <div className='flex items-center gap-2'>
-                    <Flag size={16} weight='duotone' className='text-primary' />
-                    <h3 className='text-sm font-bold'>{_('Today Goal & Check-In')}</h3>
-                  </div>
+                <div className='flex items-start justify-between gap-3'>
                   <button
                     type='button'
                     onClick={() => setGoalSheetOpen(true)}
-                    className='btn btn-ghost btn-xs text-primary rounded-full px-2.5'
+                    className='min-w-0 text-start'
                   >
-                    {goalMinutes > 0
-                      ? _('Goal: {{count}} min', { count: goalMinutes })
-                      : _('Set daily goal')}
-                  </button>
-                </div>
-
-                <div className='mt-3 flex flex-col gap-4 sm:flex-row sm:items-center'>
-                  {/* 220° Arc Progress Gauge */}
-                  <button
-                    type='button'
-                    onClick={() => setGoalSheetOpen(true)}
-                    className='flex items-center gap-3.5 text-start'
-                  >
-                    <div className='relative h-24 w-24 shrink-0'>
-                      <svg viewBox='0 0 100 100' className='h-full w-full'>
-                        <circle
-                          cx='50'
-                          cy='50'
-                          r={ARC_RADIUS}
-                          fill='none'
-                          stroke='currentColor'
-                          strokeWidth='8'
-                          strokeLinecap='round'
-                          strokeDasharray={`${ARC_LENGTH} ${Math.PI * 2 * ARC_RADIUS}`}
-                          transform='rotate(160 50 50)'
-                          className='text-base-content/12'
-                        />
-                        <circle
-                          cx='50'
-                          cy='50'
-                          r={ARC_RADIUS}
-                          fill='none'
-                          stroke='currentColor'
-                          strokeWidth='8'
-                          strokeLinecap='round'
-                          strokeDasharray={`${ARC_LENGTH * goalProgress} ${Math.PI * 2 * ARC_RADIUS}`}
-                          transform='rotate(160 50 50)'
-                          className={clsx(
-                            'transition-all duration-500',
-                            goalProgress >= 1 ? 'text-emerald-500' : 'text-primary',
-                          )}
-                        />
-                      </svg>
-                      <div className='absolute inset-0 flex flex-col items-center justify-center pt-1'>
-                        <span className='text-base-content text-base font-bold tabular-nums'>
-                          {todayMinutes}
-                        </span>
-                        <span className='text-base-content/55 text-[10px]'>{_('min today')}</span>
-                      </div>
+                    <div className='flex items-center gap-1.5 text-xs font-semibold text-base-content/70'>
+                      <Flag size={14} weight='duotone' className='text-primary' />
+                      <span>{_('Today')}</span>
                     </div>
-
-                    <div className='flex flex-col gap-1'>
-                      <span className='text-base-content text-sm font-semibold tabular-nums'>
-                        {goalProgress >= 1
-                          ? _('Goal reached!')
-                          : `${Math.round(goalProgress * 100)}% · ${formatDuration(goalMinutes, _)}`}
+                    <div className='mt-1 flex items-baseline gap-1.5 tabular-nums'>
+                      <span className='text-base-content text-2xl font-bold'>{todayMinutes}</span>
+                      <span className='text-base-content/55 text-xs'>
+                        {goalMinutes > 0 ? `/ ${formatDuration(goalMinutes, _)}` : _('min today')}
                       </span>
-                      <div className='text-base-content/65 flex items-center gap-1 text-xs'>
-                        <Flame
-                          size={16}
-                          weight='duotone'
-                          className={clsx(
-                            streaks.current > 0 ? 'text-amber-500' : 'text-base-content/40',
-                          )}
-                        />
-                        <span className='tabular-nums'>
-                          {_('Current streak: {{count}} days', { count: streaks.current })}
-                        </span>
-                      </div>
-                      {goalMinutes > 0 && (
-                        <span className='text-base-content/50 text-[11px]'>
-                          {todayMinutes >= goalMinutes
-                            ? _('Daily goal reached!')
-                            : _('{{count}} min remaining', {
-                                count: Math.max(0, goalMinutes - todayMinutes),
-                              })}
-                        </span>
-                      )}
                     </div>
                   </button>
-
-                  {/* 7-Day Check-In Dots */}
-                  <div className='flex flex-1 flex-col gap-2 sm:items-end'>
-                    <div className='grid w-full max-w-xs grid-cols-7 gap-1.5'>
-                      {weekDays.map((day) => {
-                        const key = toDateKey(day);
-                        const secs = daily.get(key) ?? 0;
-                        const met = goalMinutes > 0 ? secs >= goalMinutes * 60 : secs >= 60;
-                        const partial = !met && secs >= 60;
-                        const isToday = key === todayKey;
-                        const isSelected = selectedDayKey === key;
-                        const label = day.toLocaleDateString(locale, { weekday: 'narrow' });
-
-                        return (
-                          <button
-                            key={key}
-                            type='button'
-                            aria-pressed={isSelected}
-                            aria-label={`${key}: ${formatDuration(Math.floor(secs / 60), _)}`}
-                            onClick={() => setSelectedDayKey(isSelected ? null : key)}
-                            className='flex flex-col items-center gap-1 rounded-lg py-0.5 transition-transform active:scale-95'
-                          >
-                            <span
-                              className={clsx(
-                                'text-[10px]',
-                                isToday ? 'text-primary font-bold' : 'text-base-content/50',
-                              )}
-                            >
-                              {label}
-                            </span>
-                            <span
-                              title={`${key}: ${formatDuration(Math.floor(secs / 60), _)}`}
-                              className={clsx(
-                                'flex h-7 w-7 items-center justify-center rounded-full text-[11px] font-semibold tabular-nums',
-                                met
-                                  ? 'bg-emerald-500 text-white eink:bg-base-content eink:text-base-100'
-                                  : partial
-                                    ? 'bg-primary/25 text-primary border-primary/40 border'
-                                    : isToday
-                                      ? 'border-primary/60 text-base-content border border-dashed'
-                                      : 'bg-base-200 text-base-content/45',
-                                isSelected &&
-                                  'ring-primary ring-2 ring-offset-1 ring-offset-base-100',
-                              )}
-                            >
-                              {day.getDate()}
-                            </span>
-                          </button>
-                        );
-                      })}
-                    </div>
-                    {selectedDayKey && (
-                      <p
-                        role='status'
-                        className='text-base-content/70 self-end text-[11px] font-medium tabular-nums'
-                      >
-                        {new Date(`${selectedDayKey}T00:00:00`).toLocaleDateString(locale, {
-                          month: 'short',
-                          day: 'numeric',
-                          weekday: 'short',
-                        })}{' '}
-                        · {formatDuration(Math.floor((daily.get(selectedDayKey) ?? 0) / 60), _)}
-                      </p>
-                    )}
-
-                    <button
-                      type='button'
-                      onClick={() => onSwitchTab('stats')}
-                      className='text-base-content/65 hover:text-base-content inline-flex items-center gap-0.5 self-end text-xs font-medium'
-                    >
-                      <span>{_('View full statistics')}</span>
-                      <CaretRight size={16} className='rtl:-scale-x-100' />
-                    </button>
-                  </div>
+                  <button
+                    type='button'
+                    onClick={() => onSwitchTab('stats')}
+                    className='text-base-content/70 hover:text-base-content inline-flex shrink-0 items-center gap-1 rounded-full border border-[var(--border-subtle)] bg-[var(--surface-subtle)] px-2.5 py-1 text-xs font-semibold tabular-nums'
+                  >
+                    <Flame
+                      size={14}
+                      weight='duotone'
+                      className={streaks.current > 0 ? 'text-amber-500' : 'text-base-content/40'}
+                    />
+                    <span>{_('{{count}} days', { count: streaks.current })}</span>
+                    <CaretRight size={12} className='rtl:-scale-x-100' />
+                  </button>
                 </div>
+
+                {/* Linear Progress Bar */}
+                <div className='bg-base-content/10 h-2 w-full overflow-hidden rounded-full'>
+                  <div
+                    className={clsx(
+                      'h-full rounded-full',
+                      goalProgress >= 1 ? 'bg-emerald-500' : 'bg-primary',
+                    )}
+                    style={{ width: `${Math.round(goalProgress * 100)}%` }}
+                  />
+                </div>
+
+                {/* 7-Day Monday-first Check-in Dots */}
+                <div className='grid grid-cols-7 gap-1'>
+                  {weekDays.map((day) => {
+                    const key = toDateKey(day);
+                    const secs = daily.get(key) ?? 0;
+                    const met = goalMinutes > 0 ? secs >= goalMinutes * 60 : secs >= 60;
+                    const partial = !met && secs >= 60;
+                    const isToday = key === todayKey;
+                    const isSelected = selectedDayKey === key;
+                    const label = day.toLocaleDateString(locale, { weekday: 'narrow' });
+                    return (
+                      <button
+                        key={key}
+                        type='button'
+                        aria-pressed={isSelected}
+                        aria-label={`${key}: ${formatDuration(formatSecondsAsMinutes(secs), _)}`}
+                        onClick={() => setSelectedDayKey(isSelected ? null : key)}
+                        className='flex flex-col items-center gap-1 rounded-lg py-0.5 active:scale-95'
+                      >
+                        <span
+                          className={clsx(
+                            'text-xs',
+                            isToday ? 'text-primary font-bold' : 'text-base-content/50',
+                          )}
+                        >
+                          {label}
+                        </span>
+                        <span
+                          className={clsx(
+                            'flex h-7 w-7 items-center justify-center rounded-full text-xs font-semibold tabular-nums',
+                            met
+                              ? 'bg-emerald-500 text-white eink:bg-base-content eink:text-base-100'
+                              : partial
+                                ? 'bg-primary/20 text-primary border border-primary/40'
+                                : isToday
+                                  ? 'border-primary/60 text-base-content border border-dashed'
+                                  : 'bg-[var(--surface-subtle)] text-base-content/60',
+                            isSelected &&
+                              'ring-primary ring-2 ring-offset-1 ring-offset-[var(--surface-elevated)]',
+                          )}
+                        >
+                          {day.getDate()}
+                        </span>
+                      </button>
+                    );
+                  })}
+                </div>
+
+                {selectedDayKey && (
+                  <p
+                    role='status'
+                    className='text-base-content/70 text-end text-xs font-medium tabular-nums'
+                  >
+                    {new Date(`${selectedDayKey}T00:00:00`).toLocaleDateString(locale, {
+                      month: 'short',
+                      day: 'numeric',
+                      weekday: 'short',
+                    })}{' '}
+                    · {formatDuration(formatSecondsAsMinutes(daily.get(selectedDayKey) ?? 0), _)}
+                  </p>
+                )}
               </section>
             </div>
 
-            {/* Reading Memory Spotlight */}
+            {/* Recent Books Horizontal Strip */}
+            {recentBooks.length > 0 && (
+              <section className='flex flex-col gap-3'>
+                <div className='flex items-center justify-between'>
+                  <h3 className='text-base-content text-base font-semibold'>
+                    {_('Recently Read')}
+                  </h3>
+                  <button
+                    type='button'
+                    onClick={() => onSwitchTab('library')}
+                    className='text-base-content/65 hover:text-base-content inline-flex items-center gap-0.5 text-xs font-medium'
+                  >
+                    <span>{_('Open Library')}</span>
+                    <CaretRight size={14} className='rtl:-scale-x-100' />
+                  </button>
+                </div>
+                <div className='group/recent relative'>
+                  {recentBooks.length > 3 && (
+                    <>
+                      <button
+                        type='button'
+                        aria-label={_('Previous')}
+                        onClick={() =>
+                          recentStripRef.current?.scrollBy({ left: -280, behavior: 'smooth' })
+                        }
+                        className='bg-[var(--surface-elevated)] border-[var(--border-subtle)] text-base-content/80 hover:text-base-content pointer-events-none absolute start-1 top-[36%] z-10 hidden h-8 w-8 -translate-y-1/2 items-center justify-center rounded-full border opacity-0 shadow-md transition-opacity group-hover/recent:pointer-events-auto group-hover/recent:opacity-100 sm:flex'
+                      >
+                        <CaretLeft size={16} className='rtl:-scale-x-100' />
+                      </button>
+                      <button
+                        type='button'
+                        aria-label={_('Next')}
+                        onClick={() =>
+                          recentStripRef.current?.scrollBy({ left: 280, behavior: 'smooth' })
+                        }
+                        className='bg-[var(--surface-elevated)] border-[var(--border-subtle)] text-base-content/80 hover:text-base-content pointer-events-none absolute end-1 top-[36%] z-10 hidden h-8 w-8 -translate-y-1/2 items-center justify-center rounded-full border opacity-0 shadow-md transition-opacity group-hover/recent:pointer-events-auto group-hover/recent:opacity-100 sm:flex'
+                      >
+                        <CaretRight size={16} className='rtl:-scale-x-100' />
+                      </button>
+                    </>
+                  )}
+                  <div
+                    ref={recentStripRef}
+                    className='flex snap-x gap-3.5 overflow-x-auto pb-2 [scrollbar-width:thin]'
+                  >
+                    {recentBooks.map((book) => {
+                      const progress = getProgressPercentage(book) ?? 0;
+                      return (
+                        <button
+                          key={book.hash}
+                          type='button'
+                          onClick={() => onOpenBook(book)}
+                          className='flex w-[96px] shrink-0 snap-start flex-col text-start sm:w-[112px]'
+                        >
+                          <div
+                            data-book-cover-hash={book.hash}
+                            className='aspect-2/3 w-full overflow-hidden rounded-lg shadow-sm'
+                          >
+                            <BookCover
+                              mode='grid'
+                              book={book}
+                              coverFit='crop'
+                              imageClassName='rounded-lg'
+                            />
+                          </div>
+                          <span
+                            className='text-base-content mt-1.5 line-clamp-2 min-h-[2.4em] text-xs font-semibold leading-tight'
+                            dir='auto'
+                          >
+                            {book.title}
+                          </span>
+                          <div className='mt-1 flex w-full items-center gap-1.5'>
+                            <div className='bg-base-content/12 h-1 flex-1 overflow-hidden rounded-full'>
+                              <div
+                                className='bg-primary h-full rounded-full'
+                                style={{ width: `${Math.min(100, Math.max(0, progress))}%` }}
+                              />
+                            </div>
+                            <span className='text-base-content/55 text-xs tabular-nums'>
+                              {progress}%
+                            </span>
+                          </div>
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+              </section>
+            )}
+
+            {/* Reading Memory Spotlight (only shown when user has highlights/notes) */}
             {featuredMemory && (
               <section
                 aria-label={_('Reading Memory')}
                 className={clsx(
-                  'rounded-3xl p-4 sm:p-5',
+                  'rounded-2xl p-4 sm:p-5',
                   isEink ? 'bg-base-100 border-base-content border' : 'rf-card',
                 )}
               >
                 <div className='flex items-center justify-between gap-2'>
                   <div className='flex items-center gap-2'>
-                    <Quotes size={20} weight='duotone' className='text-amber-500' />
-                    <h3 className='text-sm font-bold'>{_('Reading Memory')}</h3>
+                    <Quotes size={18} weight='duotone' className='text-amber-500' />
+                    <h3 className='text-base font-semibold'>{_('Reading Memory')}</h3>
                   </div>
                   <div className='flex items-center gap-2'>
                     {memories.length > 1 && (
@@ -657,7 +666,7 @@ export const HomeTab: React.FC<HomeTabProps> = ({
                       className='text-base-content/65 hover:text-base-content inline-flex items-center text-xs font-medium'
                     >
                       <span>{_('All memories')}</span>
-                      <CaretRight size={16} className='rtl:-scale-x-100' />
+                      <CaretRight size={14} className='rtl:-scale-x-100' />
                     </button>
                   </div>
                 </div>
@@ -665,9 +674,9 @@ export const HomeTab: React.FC<HomeTabProps> = ({
                 <button
                   type='button'
                   onClick={() => onOpenBook(featuredMemory.book, featuredMemory.note.cfi)}
-                  className='bg-base-200/65 hover:bg-base-200 mt-3 flex w-full flex-col rounded-2xl p-3.5 text-start transition-colors'
+                  className='bg-[var(--surface-subtle)] mt-3 flex w-full flex-col rounded-xl p-3.5 text-start transition-colors hover:brightness-97'
                 >
-                  <div className='border-primary/60 border-s-3 ps-3'>
+                  <div className='border-primary/60 border-s-2 ps-3'>
                     {featuredMemory.note.text?.trim() && (
                       <p
                         className='text-base-content/90 line-clamp-4 text-sm leading-relaxed'
@@ -685,9 +694,9 @@ export const HomeTab: React.FC<HomeTabProps> = ({
                       </p>
                     )}
                   </div>
-                  <div className='text-base-content/55 mt-2.5 flex items-center justify-between gap-2 text-[11px]'>
+                  <div className='text-base-content/55 mt-2.5 flex items-center justify-between gap-2 text-xs'>
                     <span className='truncate font-medium'>《{featuredMemory.bookTitle}》</span>
-                    <span className='shrink-0'>
+                    <span className='shrink-0 tabular-nums'>
                       {new Date(featuredMemory.timestampMs).toLocaleDateString(locale)}
                     </span>
                   </div>
@@ -695,122 +704,21 @@ export const HomeTab: React.FC<HomeTabProps> = ({
               </section>
             )}
 
-            {/* Recent Books Horizontal Strip */}
-            {recentBooks.length > 0 && (
-              <section className='flex flex-col gap-2.5'>
-                <div className='flex items-center justify-between px-1'>
-                  <h3 className='text-sm font-bold'>{_('Recently Read')}</h3>
-                  <button
-                    type='button'
-                    onClick={() => onSwitchTab('library')}
-                    className='text-base-content/65 hover:text-base-content inline-flex items-center text-xs font-medium'
-                  >
-                    <span>{_('Open Library')}</span>
-                    <CaretRight size={16} className='rtl:-scale-x-100' />
-                  </button>
-                </div>
-                <div className='group/recent relative'>
-                  {recentBooks.length > 3 && (
-                    <>
-                      <button
-                        type='button'
-                        aria-label={_('Previous')}
-                        onClick={() =>
-                          recentStripRef.current?.scrollBy({ left: -280, behavior: 'smooth' })
-                        }
-                        className='bg-base-100/90 border-base-content/15 text-base-content/75 hover:bg-base-100 hover:text-base-content pointer-events-none absolute start-1 top-[38%] z-10 hidden h-8 w-8 -translate-y-1/2 items-center justify-center rounded-full border opacity-0 shadow-md transition-opacity group-hover/recent:pointer-events-auto group-hover/recent:opacity-100 sm:flex'
-                      >
-                        <CaretLeft size={18} className='rtl:-scale-x-100' />
-                      </button>
-                      <button
-                        type='button'
-                        aria-label={_('Next')}
-                        onClick={() =>
-                          recentStripRef.current?.scrollBy({ left: 280, behavior: 'smooth' })
-                        }
-                        className='bg-base-100/90 border-base-content/15 text-base-content/75 hover:bg-base-100 hover:text-base-content pointer-events-none absolute end-1 top-[38%] z-10 hidden h-8 w-8 -translate-y-1/2 items-center justify-center rounded-full border opacity-0 shadow-md transition-opacity group-hover/recent:pointer-events-auto group-hover/recent:opacity-100 sm:flex'
-                      >
-                        <CaretRight size={18} className='rtl:-scale-x-100' />
-                      </button>
-                    </>
-                  )}
-                  <div
-                    ref={recentStripRef}
-                    data-lenis-prevent
-                    className='no-scrollbar flex snap-x gap-3 overflow-x-auto pb-1'
-                  >
-                    {recentBooks.map((book) => {
-                      const progress = getProgressPercentage(book) ?? 0;
-                      return (
-                        <button
-                          key={book.hash}
-                          type='button'
-                          onClick={() => onOpenBook(book)}
-                          className='flex w-24 shrink-0 snap-start flex-col text-start sm:w-28'
-                        >
-                          <div
-                            data-book-cover-hash={book.hash}
-                            className='aspect-28/41 w-full overflow-hidden rounded-lg shadow-sm'
-                          >
-                            <BookCover
-                              mode='grid'
-                              book={book}
-                              coverFit='crop'
-                              imageClassName='rounded-lg'
-                            />
-                          </div>
-                          <span
-                            className='text-base-content mt-1.5 line-clamp-1 text-xs font-semibold'
-                            dir='auto'
-                          >
-                            {book.title}
-                          </span>
-                          <div className='mt-1 flex items-center gap-1.5'>
-                            <div className='bg-base-content/12 h-1 flex-1 overflow-hidden rounded-full'>
-                              <div
-                                className='bg-primary h-full rounded-full'
-                                style={{ width: `${Math.min(100, Math.max(0, progress))}%` }}
-                              />
-                            </div>
-                            <span className='text-base-content/55 text-[10px] tabular-nums'>
-                              {progress}%
-                            </span>
-                          </div>
-                        </button>
-                      );
-                    })}
-                  </div>
-                  {recentBooks.length > 3 && (
-                    <>
-                      <div
-                        aria-hidden='true'
-                        className='from-base-200/80 eink:hidden pointer-events-none absolute inset-y-0 start-0 w-4 bg-gradient-to-r to-transparent rtl:bg-gradient-to-l'
-                      />
-                      <div
-                        aria-hidden='true'
-                        className='from-base-200/80 eink:hidden pointer-events-none absolute inset-y-0 end-0 w-6 bg-gradient-to-l to-transparent rtl:bg-gradient-to-r'
-                      />
-                    </>
-                  )}
-                </div>
-              </section>
-            )}
-
             {/* Finished Books Mini-Grid */}
             {finishedBooks.length > 0 && (
-              <section className='flex flex-col gap-2.5'>
-                <div className='flex items-center justify-between px-1'>
-                  <h3 className='text-sm font-bold'>{_('Finished books')}</h3>
+              <section className='flex flex-col gap-3'>
+                <div className='flex items-center justify-between'>
+                  <h3 className='text-base font-semibold'>{_('Finished books')}</h3>
                   <button
                     type='button'
                     onClick={() => onSwitchTab('library')}
-                    className='text-base-content/65 hover:text-base-content inline-flex items-center text-xs font-medium'
+                    className='text-base-content/65 hover:text-base-content inline-flex items-center gap-0.5 text-xs font-medium'
                   >
                     <span>{_('Browse Library')}</span>
-                    <CaretRight size={16} className='rtl:-scale-x-100' />
+                    <CaretRight size={14} className='rtl:-scale-x-100' />
                   </button>
                 </div>
-                <div className='grid grid-cols-3 gap-3 sm:grid-cols-6'>
+                <div className='grid grid-cols-3 gap-3.5 sm:grid-cols-6'>
                   {finishedBooks.map((book) => (
                     <button
                       key={book.hash}
@@ -819,7 +727,7 @@ export const HomeTab: React.FC<HomeTabProps> = ({
                       data-book-cover-hash={book.hash}
                       className='flex flex-col text-start transition-transform duration-150 active:scale-[0.97]'
                     >
-                      <div className='aspect-28/41 w-full overflow-hidden rounded-lg shadow-sm'>
+                      <div className='aspect-2/3 w-full overflow-hidden rounded-lg shadow-sm'>
                         <BookCover
                           mode='grid'
                           book={book}
@@ -828,7 +736,7 @@ export const HomeTab: React.FC<HomeTabProps> = ({
                         />
                       </div>
                       <span
-                        className='text-base-content mt-1 line-clamp-1 text-[11px] font-medium'
+                        className='text-base-content mt-1.5 line-clamp-2 min-h-[2.4em] text-xs font-medium leading-tight'
                         dir='auto'
                       >
                         {book.title}

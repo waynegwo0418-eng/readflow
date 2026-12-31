@@ -199,9 +199,7 @@ const AutoScrollControl: React.FC<AutoScrollControlProps> = ({
           data-autoscroll-pill='true'
           className={clsx(
             'text-base-content flex items-center gap-1 rounded-full px-3 py-1.5',
-            isMobile
-              ? 'not-eink:rf-surface-glass eink-bordered'
-              : 'not-eink:rf-surface-glass eink-bordered',
+            'not-eink:bg-[var(--surface-elevated)] not-eink:border not-eink:border-[var(--border-subtle)] not-eink:shadow-lg eink-bordered eink:bg-base-100',
           )}
         >
           <button

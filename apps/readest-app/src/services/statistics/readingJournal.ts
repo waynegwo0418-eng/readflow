@@ -71,6 +71,7 @@ export interface PeriodInsightsSummary {
   readingDays: number;
   totalDays: number;
   dailyAverageSeconds: number;
+  activeDailyAverageSeconds: number;
   weekdayAverageSeconds: number;
   weekendAverageSeconds: number;
   goalMetDays: number;
@@ -442,6 +443,7 @@ export function computePeriodInsights(params: {
     readingDays,
     totalDays,
     dailyAverageSeconds: readingDays > 0 ? Math.round(totalSeconds / totalDays) : 0,
+    activeDailyAverageSeconds: readingDays > 0 ? Math.round(totalSeconds / readingDays) : 0,
     weekdayAverageSeconds:
       weekdayActiveDays > 0 ? Math.round(weekdaySeconds / weekdayActiveDays) : 0,
     weekendAverageSeconds:

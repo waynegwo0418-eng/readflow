@@ -149,6 +149,7 @@ describe('readingJournal', () => {
 
     expect(summary.totalSeconds).toBe(6600);
     expect(summary.readingDays).toBe(3);
+    expect(summary.activeDailyAverageSeconds).toBe(2200);
     expect(summary.goalMetDays).toBe(2);
     expect(summary.weekdayAverageSeconds).toBe(1800);
     expect(summary.weekendAverageSeconds).toBe(2400);

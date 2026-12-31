@@ -1,82 +1,58 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024" width="1024" height="1024">
   <defs>
-    <linearGradient id="rfPageStack" x1="0" y1="0" x2="0" y2="1">
-      <stop offset="0%" stop-color="#E7CEAD"/>
-      <stop offset="100%" stop-color="#C8A27A"/>
-    </linearGradient>
-    <linearGradient id="rfPageLeft" x1="0.1" y1="0.1" x2="1" y2="0.85">
-      <stop offset="0%" stop-color="#FFFDF8"/>
-      <stop offset="68%" stop-color="#F7ECDC"/>
-      <stop offset="100%" stop-color="#E3CEB4"/>
-    </linearGradient>
-    <linearGradient id="rfPageRight" x1="0" y1="0.2" x2="0.95" y2="0.8">
-      <stop offset="0%" stop-color="#DFC7AB"/>
-      <stop offset="28%" stop-color="#F4E6D3"/>
-      <stop offset="100%" stop-color="#FFFBF2"/>
-    </linearGradient>
-    <linearGradient id="rfFlowLeaf" x1="0.18" y1="0.02" x2="0.88" y2="0.96">
+    <linearGradient id="rf-fg-l" x1="0.1" y1="0.0" x2="0.95" y2="1.0">
       <stop offset="0%" stop-color="#FFFFFF"/>
-      <stop offset="52%" stop-color="#FBF3E7"/>
-      <stop offset="100%" stop-color="#EAD8C0"/>
+      <stop offset="72%" stop-color="#FCF7F0"/>
+      <stop offset="100%" stop-color="#EFE2D2"/>
     </linearGradient>
-    <linearGradient id="rfGoldRibbon" x1="0" y1="0" x2="0.25" y2="1">
-      <stop offset="0%" stop-color="#FCD993"/>
-      <stop offset="48%" stop-color="#E7A546"/>
-      <stop offset="100%" stop-color="#BC701B"/>
+    <linearGradient id="rf-fg-r" x1="0.05" y1="0.0" x2="0.95" y2="1.0">
+      <stop offset="0%" stop-color="#FBF4EA"/>
+      <stop offset="65%" stop-color="#F0E1CE"/>
+      <stop offset="100%" stop-color="#DFC8AE"/>
     </linearGradient>
-    <linearGradient id="rfSpineShadow" x1="0" y1="0" x2="1" y2="0">
-      <stop offset="0%" stop-color="#6B3519" stop-opacity="0"/>
-      <stop offset="46%" stop-color="#6B3519" stop-opacity="0.28"/>
-      <stop offset="54%" stop-color="#6B3519" stop-opacity="0.10"/>
-      <stop offset="100%" stop-color="#6B3519" stop-opacity="0"/>
+    <linearGradient id="rf-fg-u" x1="0.2" y1="0" x2="0.8" y2="1">
+      <stop offset="0%" stop-color="#E7D4BF"/>
+      <stop offset="100%" stop-color="#C9A889"/>
     </linearGradient>
-    <filter id="rfBookShadow" x="-18%" y="-18%" width="136%" height="146%">
-      <feDropShadow dx="0" dy="26" stdDeviation="24" flood-color="#3E1407" flood-opacity="0.44"/>
-      <feDropShadow dx="0" dy="7" stdDeviation="9" flood-color="#3E1407" flood-opacity="0.22"/>
-    </filter>
-    <filter id="rfTurnShadow" x="-22%" y="-18%" width="144%" height="144%">
-      <feDropShadow dx="-12" dy="14" stdDeviation="16" flood-color="#4A1B0B" flood-opacity="0.28"/>
-    </filter>
-    <filter id="rfRibbonShadow" x="-30%" y="-15%" width="160%" height="150%">
-      <feDropShadow dx="0" dy="9" stdDeviation="8" flood-color="#4A1A0A" flood-opacity="0.34"/>
+    <filter id="rf-fg-soft" x="-20%" y="-18%" width="140%" height="145%">
+      <feDropShadow dx="0" dy="14" stdDeviation="14" flood-color="#4B1807" flood-opacity="0.28"/>
     </filter>
   </defs>
-
-  <!-- Centered inside Android Adaptive 66% safe zone -->
-  <g transform="translate(512 520) scale(0.74) translate(-512 -500)">
-    <g filter="url(#rfBookShadow)">
-      <path
-        d="M206 664 C206 694 232 716 264 714 L434 704 C468 702 496 718 512 742 C528 718 556 702 590 704 L760 714 C792 716 818 694 818 664 L818 692 C818 726 792 752 758 750 L592 738 C558 736 530 752 512 778 C494 752 466 736 432 738 L266 750 C232 752 206 726 206 692 Z"
-        fill="url(#rfPageStack)"
-      />
-      <path
-        d="M206 320 C206 286 234 260 270 264 L416 280 C464 286 498 310 512 346 L512 732 C496 704 464 686 420 690 L262 706 C230 710 206 686 206 654 Z"
-        fill="url(#rfPageLeft)"
-      />
-      <path
-        d="M818 320 C818 286 790 260 754 264 L608 280 C560 286 526 310 512 346 L512 732 C528 704 560 686 604 690 L762 706 C794 710 818 686 818 654 Z"
-        fill="url(#rfPageRight)"
-      />
-      <rect x="466" y="320" width="92" height="414" fill="url(#rfSpineShadow)"/>
-    </g>
-    <g filter="url(#rfRibbonShadow)">
-      <path d="M642 276 L710 268 L710 478 L676 448 L642 482 Z" fill="url(#rfGoldRibbon)"/>
-      <path d="M642 276 L710 268 L710 294 L642 302 Z" fill="#9A510E" opacity="0.22"/>
-      <line x1="656" y1="288" x2="656" y2="454" stroke="#FFECB8" stroke-width="3.5" stroke-linecap="round" opacity="0.6"/>
-    </g>
-    <g filter="url(#rfTurnShadow)">
-      <path
-        d="M512 346 C498 284 446 226 364 214 C330 210 302 232 302 266 L302 586 C302 618 326 642 358 640 C426 636 482 668 512 732 Z"
-        fill="url(#rfFlowLeaf)"
-      />
-      <path
-        d="M310 250 C316 226 340 214 366 218 C442 230 492 280 510 340"
-        fill="none"
-        stroke="#FFFFFF"
-        stroke-width="6"
-        stroke-linecap="round"
-        opacity="0.92"
-      />
-    </g>
+  <!-- Strictly inside Android Adaptive 66% safe circle -->
+  <g transform="translate(512 516) scale(0.68) translate(-512 -512)" filter="url(#rf-fg-soft)">
+    <path d="M222 710
+             C292 688, 392 688, 466 720
+             C494 732, 530 732, 558 720
+             C632 688, 732 688, 802 710
+             C814 714, 822 726, 818 738
+             C814 750, 802 756, 788 752
+             C724 732, 634 732, 566 762
+             C532 777, 492 777, 458 762
+             C390 732, 300 732, 236 752
+             C222 756, 210 750, 206 738
+             C202 726, 210 714, 222 710 Z"
+          fill="url(#rf-fg-u)" opacity="0.88"/>
+    <path d="M242 292
+             C312 266, 404 270, 464 300
+             C476 306, 484 318, 484 332
+             C484 388, 466 432, 466 488
+             C466 544, 484 588, 484 654
+             C484 676, 462 691, 441 683
+             C382 661, 306 660, 242 682
+             C220 690, 198 674, 198 650
+             L198 340
+             C198 318, 216 301, 242 292 Z"
+          fill="url(#rf-fg-l)"/>
+    <path d="M782 292
+             C712 266, 620 270, 560 300
+             C548 306, 540 318, 540 332
+             C540 388, 558 432, 558 488
+             C558 544, 540 588, 540 654
+             C540 676, 562 691, 583 683
+             C642 661, 718 660, 782 682
+             C804 690, 826 674, 826 650
+             L826 340
+             C826 318, 808 301, 782 292 Z"
+          fill="url(#rf-fg-r)"/>
   </g>
 </svg>

@@ -112,19 +112,27 @@ export const themeVariables = (palette: Palette, scheme: ColorScheme): Record<st
   '--surface-elevated':
     scheme === 'dark'
       ? palette['base-100'].toLowerCase() === '#000000'
-        ? '#161618'
-        : tinycolor(palette['base-100']).lighten(8).toHexString()
-      : tinycolor(palette['base-100']).lighten(2).toHexString(),
-  '--surface-subtle': palette['base-200'],
-  '--border-subtle': scheme === 'dark' ? 'rgba(255, 255, 255, 0.12)' : 'rgba(31, 27, 24, 0.08)',
+        ? '#141416'
+        : tinycolor(palette['base-100']).lighten(6).toHexString()
+      : '#FFFDF9',
+  '--surface-subtle':
+    scheme === 'dark' && palette['base-100'].toLowerCase() === '#000000'
+      ? '#1E1E22'
+      : palette['base-200'],
+  '--border-subtle':
+    scheme === 'dark'
+      ? palette['base-100'].toLowerCase() === '#000000'
+        ? 'rgba(255, 255, 255, 0.13)'
+        : 'rgba(255, 255, 255, 0.11)'
+      : 'rgba(28, 25, 23, 0.08)',
   '--shadow-card':
     scheme === 'dark'
-      ? '0 1px 2px rgba(0, 0, 0, 0.45), 0 8px 24px rgba(0, 0, 0, 0.28)'
-      : '0 1px 2px rgba(44, 36, 30, 0.05), 0 8px 24px rgba(44, 36, 30, 0.06)',
+      ? '0 1px 2px rgba(0, 0, 0, 0.45), 0 6px 20px rgba(0, 0, 0, 0.25)'
+      : '0 1px 2px rgba(28, 25, 23, 0.04), 0 6px 18px rgba(28, 25, 23, 0.05)',
   '--shadow-float':
     scheme === 'dark'
-      ? '0 4px 16px rgba(0, 0, 0, 0.55), 0 16px 40px rgba(0, 0, 0, 0.4)'
-      : '0 4px 16px rgba(44, 36, 30, 0.08), 0 16px 40px rgba(44, 36, 30, 0.1)',
+      ? '0 4px 16px rgba(0, 0, 0, 0.58), 0 12px 32px rgba(0, 0, 0, 0.42)'
+      : '0 4px 16px rgba(28, 25, 23, 0.08), 0 12px 32px rgba(28, 25, 23, 0.09)',
 });
 
 export const generateLightPalette = ({ bg, fg, primary }: BaseColor) => {
@@ -169,8 +177,8 @@ export const themes = [
     name: 'default',
     label: _('Default'),
     colors: {
-      light: generateLightPalette({ fg: '#1F1B18', bg: '#FAF7F0', primary: '#B85A34' }),
-      dark: generateDarkPalette({ fg: '#EAE4DC', bg: '#1C1917', primary: '#DF8B5E' }),
+      light: generateLightPalette({ fg: '#1C1917', bg: '#F6F3EC', primary: '#B85A34' }),
+      dark: generateDarkPalette({ fg: '#ECE7DF', bg: '#141312', primary: '#E08B5E' }),
     },
   },
   {
@@ -260,14 +268,14 @@ export const themes = [
       light: generateLightPalette({ fg: '#141414', bg: '#ffffff', primary: '#3b6ea5' }),
       dark: {
         'base-100': '#000000',
-        'base-200': '#0F0F10',
-        'base-300': '#1A1A1D',
-        'base-content': '#D2CFC7',
+        'base-200': '#111113',
+        'base-300': '#1E1E22',
+        'base-content': '#E2DFD9',
         neutral: '#141416',
-        'neutral-content': '#9B978F',
-        primary: '#C99A63',
-        secondary: '#A87D4A',
-        accent: '#C99A63',
+        'neutral-content': '#9E9A92',
+        primary: '#E08B5E',
+        secondary: '#B8724B',
+        accent: '#E08B5E',
       },
     },
   },

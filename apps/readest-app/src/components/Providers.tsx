@@ -27,7 +27,6 @@ import { optOutTelemetry } from '@/utils/telemetry';
 import { getLibraryViewSettings } from '@/helpers/settings';
 import { DropdownProvider } from '@/context/DropdownContext';
 import { CommandPaletteProvider, CommandPalette } from '@/components/command-palette';
-import BookOpenTransitionOverlay from '@/components/BookOpenTransitionOverlay';
 import AtmosphereOverlay from '@/components/AtmosphereOverlay';
 import AppLockScreen from '@/components/AppLockScreen';
 import CarMediaLibraryBridge from '@/components/CarMediaLibraryBridge';
@@ -209,7 +208,6 @@ const Providers = ({ children }: { children: React.ReactNode }) => {
                   >
                     {children}
                     <CommandPalette />
-                    <BookOpenTransitionOverlay />
                     <AtmosphereOverlay />
                     <PassphrasePrompt />
                     <WindowResizeHandles />

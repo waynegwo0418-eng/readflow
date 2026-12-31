@@ -248,7 +248,7 @@ const SenseGroupQuickSheet: React.FC<SenseGroupQuickSheetProps> = ({
       {/* Live Typography Preview Card */}
       <div
         data-testid='reflow-live-preview'
-        className='rf-card bg-base-200/60 border-base-content/8 rounded-2xl border p-4 font-serif text-sm leading-relaxed'
+        className='rf-card bg-[var(--surface-subtle)] border-[var(--border-subtle)] rounded-2xl border p-4 font-serif text-sm leading-relaxed'
       >
         {previewSegments.map((seg, idx) => {
           const isSubseqPara = idx > 0 && seg.isParaStart;
@@ -256,22 +256,60 @@ const SenseGroupQuickSheet: React.FC<SenseGroupQuickSheetProps> = ({
           const showDivider =
             reflowMode !== 'original' && paraMarkerStyle === 'divider' && isSubseqPara;
           const showDot = reflowMode !== 'original' && paraMarkerStyle === 'dot' && seg.isParaStart;
-          const indentRem = reflowMode === 'cascade' && cascadeIndent ? seg.indentLevel * 1.1 : 0;
+          const indentEm =
+            reflowMode === 'cascade' && cascadeIndent
+              ? seg.indentLevel === 1
+                ? 0.75
+                : seg.indentLevel >= 2
+                  ? 1.45
+                  : 0
+              : 0;
 
           return (
             <p
               key={`${reflowMode}-${cascadeRhythm}-${idx}`}
               className={clsx(
-                'text-base-content/90 transition-all duration-150',
+                'text-base-content/90 relative transition-all duration-150',
                 isSubseqPara && !showDivider && 'mt-2.5',
-                showBar && 'border-primary border-s-2 ps-2.5',
-                showDivider && 'border-base-content/15 mt-2 border-t pt-2',
+                showBar && 'ps-[0.72em]',
+                showDivider && 'mt-2.5 pt-[0.55em]',
               )}
-              style={{ marginInlineStart: indentRem > 0 ? `${indentRem}rem` : undefined }}
+              style={{
+                paddingInlineStart:
+                  indentEm > 0
+                    ? `calc(${indentEm}em + ${reflowMode !== 'original' && paraMarkerStyle === 'bar' ? '0.72em' : '0em'})`
+                    : undefined,
+              }}
             >
+              {showBar && (
+                <span
+                  aria-hidden='true'
+                  className='bg-current pointer-events-none absolute opacity-35'
+                  style={{
+                    insetInlineStart: '0.12em',
+                    insetBlockStart: 'calc(0.5lh - 0.42em)',
+                    inlineSize: '2px',
+                    blockSize: '0.84em',
+                    borderRadius: '1px',
+                  }}
+                />
+              )}
+              {showDivider && (
+                <span
+                  aria-hidden='true'
+                  className='bg-current pointer-events-none absolute opacity-25'
+                  style={{
+                    insetInlineStart: 0,
+                    insetBlockStart: '0.12em',
+                    inlineSize: '1.6em',
+                    blockSize: '1.5px',
+                    borderRadius: '1px',
+                  }}
+                />
+              )}
               {showDot && (
-                <span aria-hidden='true' className='text-primary me-1.5 font-sans'>
-                  •
+                <span aria-hidden='true' className='me-[0.3em] font-bold opacity-45'>
+                  ·
                 </span>
               )}
               {seg.text}

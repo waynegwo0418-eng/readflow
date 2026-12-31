@@ -1259,7 +1259,7 @@ const Bookshelf: React.FC<BookshelfProps> = ({
           aria-label={_('Import Books')}
           aria-haspopup='menu'
           className={clsx(
-            'bookitem-main eink-bordered bg-base-100/50 hover:bg-base-300/50 flex aspect-28/41 w-full items-center justify-center rounded-sm',
+            'bookitem-main eink-bordered bg-base-100/50 border-base-content/20 hover:border-base-content/35 hover:bg-base-300/50 flex aspect-28/41 w-full items-center justify-center rounded-lg border border-dashed',
             'focus-visible:ring-base-content/15 focus-visible:outline-hidden focus-visible:ring-2',
           )}
           onClick={(event) => handleImportBooks(event.currentTarget)}

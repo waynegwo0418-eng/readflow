@@ -276,10 +276,7 @@ export const ReadingMemoryView: React.FC<ReadingMemoryViewProps> = ({
             const borderClass = HIGHLIGHT_BORDER_MAP[item.note.color || ''] || 'border-primary/70';
             const copied = copiedId === item.id;
             return (
-              <article
-                key={item.id}
-                className='bg-base-100 border-base-content/8 rounded-2xl border p-4 shadow-2xs'
-              >
+              <article key={item.id} className='rf-card rounded-2xl p-4'>
                 <div className={clsx('border-s-3 ps-3', borderClass)}>
                   {item.note.text?.trim() && (
                     <p className='text-base-content text-sm leading-relaxed' dir='auto'>
@@ -288,7 +285,7 @@ export const ReadingMemoryView: React.FC<ReadingMemoryViewProps> = ({
                   )}
                   {item.note.note?.trim() && (
                     <p
-                      className='text-base-content/70 mt-2 rounded-xl bg-base-200/60 px-3 py-2 text-xs leading-relaxed'
+                      className='text-base-content/70 mt-2 rounded-xl bg-[var(--surface-subtle)] px-3 py-2 text-xs leading-relaxed'
                       dir='auto'
                     >
                       {item.note.note.trim()}
@@ -296,14 +293,14 @@ export const ReadingMemoryView: React.FC<ReadingMemoryViewProps> = ({
                   )}
                 </div>
 
-                <div className='mt-3 flex items-center justify-between gap-2 border-t border-base-content/6 pt-2.5'>
+                <div className='mt-3 flex items-center justify-between gap-2 border-t border-[var(--border-subtle)] pt-2.5'>
                   <div className='flex min-w-0 items-center gap-2'>
-                    <div className='aspect-28/41 w-6 shrink-0 overflow-hidden rounded-xs'>
+                    <div className='aspect-2/3 w-7 shrink-0 overflow-hidden rounded-lg'>
                       <BookCover
                         mode='grid'
                         book={item.book}
                         coverFit='crop'
-                        imageClassName='rounded-xs'
+                        imageClassName='rounded-lg'
                       />
                     </div>
                     <div className='min-w-0'>

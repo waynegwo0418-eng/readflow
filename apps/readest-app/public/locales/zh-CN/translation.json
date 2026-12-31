@@ -405,7 +405,7 @@
   "Select Metadata Source": "选择元数据来源",
   "Keep manual input": "保留手动输入",
   "Google Books": "谷歌图书",
-  "Open Library": "开放图书馆",
+  "Open Library": "打开书库",
   "Fiction, Science, History": "小说，科学，历史",
   "Open Book in New Window": "在新窗口中打开书籍",
   "Yandex Translate": "Yandex 翻译",
@@ -3149,5 +3149,10 @@
   "Display the Read-Aloud button in the reader bar and TTS settings tab": "在阅读器底部栏显示听书按钮，并在设置中显示听书页签",
   "Sleep timer: {{minutes}} min": "睡前定时：{{minutes}} 分钟后停止",
   "Sleep timer off": "已关闭睡前定时",
-  "Sleep timer ended — Auto Scroll stopped": "睡前定时已到，已停止自动滚动"
+  "Sleep timer ended — Auto Scroll stopped": "睡前定时已到，已停止自动滚动",
+  "{{count}}d streak": "连续 {{count}} 天",
+  "Tap any day to inspect": "点击任意日期查看详情",
+  "Recorded reading time on this day": "当日有阅读记录",
+  "No reading activity in this period": "该时段暂无阅读记录",
+  "Reading Trend": "阅读趋势"
 }

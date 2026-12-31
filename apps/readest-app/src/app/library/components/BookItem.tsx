@@ -150,7 +150,7 @@ const BookItem: React.FC<BookItemProps> = ({
         title={coverOnly ? book.title : undefined}
         data-book-cover-hash={book.hash}
         className={clsx(
-          'bookitem-main relative flex justify-center overflow-hidden rounded-sm',
+          'bookitem-main relative flex justify-center overflow-hidden rounded-lg',
           !fitCoverInGrid && 'aspect-28/41',
           coverFit === 'crop' && 'shadow-md',
           mode === 'grid' && 'items-end',
@@ -163,7 +163,7 @@ const BookItem: React.FC<BookItemProps> = ({
           book={book}
           coverFit={coverFit}
           showSpine={showSpine}
-          imageClassName={clsx('shadow-md', showSpine ? 'rounded-none' : 'rounded-sm')}
+          imageClassName={clsx('shadow-md', showSpine ? 'rounded-none' : 'rounded-lg')}
           onAspectRatioChange={setCoverAspect}
         />
         {isTransferring && (
@@ -223,7 +223,7 @@ const BookItem: React.FC<BookItemProps> = ({
               dir='auto'
               className={clsx(
                 'overflow-hidden text-ellipsis font-semibold [text-align:-webkit-match-parent] [text-align:match-parent]',
-                mode === 'grid' && 'block whitespace-nowrap text-xs',
+                mode === 'grid' && 'line-clamp-2 min-h-[2.4em] text-xs leading-tight',
                 mode === 'list' && 'text-base max-sm:[overflow-wrap:anywhere] sm:line-clamp-1',
               )}
             >

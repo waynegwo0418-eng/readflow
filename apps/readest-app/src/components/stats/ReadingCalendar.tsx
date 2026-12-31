@@ -1,6 +1,6 @@
 import clsx from 'clsx';
 import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
-import { MdChevronLeft, MdChevronRight } from 'react-icons/md';
+import { CaretLeft, CaretRight } from '@/components/icons';
 import BookCover from '@/components/BookCover';
 import { useTranslation } from '@/hooks/useTranslation';
 import { useLibraryStore } from '@/store/libraryStore';
@@ -345,7 +345,7 @@ const ReadingCalendar: React.FC<ReadingCalendarProps> = ({ db, daily }) => {
             onClick={() => changeMonth(-1)}
             className='btn btn-ghost btn-circle size-11 min-h-11 p-0 disabled:bg-transparent'
           >
-            <MdChevronLeft className='size-5 rtl:-scale-x-100' />
+            <CaretLeft size={20} className='rtl:-scale-x-100' />
           </button>
           <button
             type='button'
@@ -354,7 +354,7 @@ const ReadingCalendar: React.FC<ReadingCalendarProps> = ({ db, daily }) => {
             onClick={() => changeMonth(1)}
             className='btn btn-ghost btn-circle size-11 min-h-11 p-0 disabled:bg-transparent'
           >
-            <MdChevronRight className='size-5 rtl:-scale-x-100' />
+            <CaretRight size={20} className='rtl:-scale-x-100' />
           </button>
           <button
             type='button'
@@ -393,7 +393,7 @@ const ReadingCalendar: React.FC<ReadingCalendarProps> = ({ db, daily }) => {
           >
             {Array.from({ length: 7 }, (_, index) => (
               <span key={index}>
-                {new Date(2026, 10, 1 + index).toLocaleDateString(locale, { weekday: 'narrow' })}
+                {new Date(2026, 10, 2 + index).toLocaleDateString(locale, { weekday: 'narrow' })}
               </span>
             ))}
           </div>

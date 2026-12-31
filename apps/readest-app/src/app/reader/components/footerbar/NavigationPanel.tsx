@@ -1,8 +1,13 @@
 import clsx from 'clsx';
 import React, { useCallback, useEffect } from 'react';
-import { RiArrowLeftSLine, RiArrowRightSLine } from 'react-icons/ri';
-import { RiArrowGoBackLine, RiArrowGoForwardLine } from 'react-icons/ri';
-import { RiArrowLeftDoubleLine, RiArrowRightDoubleLine } from 'react-icons/ri';
+import {
+  ArrowUUpLeft,
+  ArrowUUpRight,
+  CaretDoubleLeft,
+  CaretDoubleRight,
+  CaretLeft,
+  CaretRight,
+} from '@/components/icons';
 import { useEnv } from '@/context/EnvContext';
 import { useReaderStore } from '@/store/readerStore';
 import { useTranslation } from '@/hooks/useTranslation';
@@ -72,7 +77,7 @@ export const NavigationPanel: React.FC<NavigationPanelProps> = ({
   );
 
   const classes = clsx(
-    'footerbar-progress-mobile not-eink:bg-base-200 eink:bg-base-100 absolute flex w-full flex-col items-center gap-y-8 px-4 transition-all',
+    'footerbar-progress-mobile not-eink:bg-[var(--surface-elevated)] not-eink:border-t not-eink:border-[var(--border-subtle)] eink:bg-base-100 absolute flex w-full flex-col items-center gap-y-8 px-4 transition-transform duration-150',
     'eink:border-base-content eink:border-t',
     !forceMobileLayout && 'sm:hidden',
     // Paddings stay constant in both states (the slide is transform-only) so
@@ -84,14 +89,14 @@ export const NavigationPanel: React.FC<NavigationPanelProps> = ({
       : 'pointer-events-none invisible translate-y-full overflow-hidden ease-in',
   );
 
+  void appService;
+
   return (
     <div
       dir={viewSettings?.rtl ? 'rtl' : 'ltr'}
       className={classes}
       style={{
-        bottom: appService?.isAndroidApp
-          ? `calc(env(safe-area-inset-bottom) + 64px)`
-          : bottomOffset,
+        bottom: bottomOffset,
         ...insetStyle,
       }}
     >
@@ -120,22 +125,26 @@ export const NavigationPanel: React.FC<NavigationPanelProps> = ({
         <Button
           icon={getNavigationIcon(
             viewSettings?.rtl,
-            <RiArrowLeftDoubleLine />,
-            <RiArrowRightDoubleLine />,
+            <CaretDoubleLeft size={20} />,
+            <CaretDoubleRight size={20} />,
           )}
           onClick={navigationHandlers.onPrevSection}
           label={_('Previous Section')}
         />
         <Button
-          icon={getNavigationIcon(viewSettings?.rtl, <RiArrowLeftSLine />, <RiArrowRightSLine />)}
+          icon={getNavigationIcon(
+            viewSettings?.rtl,
+            <CaretLeft size={20} />,
+            <CaretRight size={20} />,
+          )}
           onClick={navigationHandlers.onPrevPage}
           label={_('Previous Page')}
         />
         <Button
           icon={getNavigationIcon(
             viewSettings?.rtl,
-            <RiArrowGoBackLine />,
-            <RiArrowGoForwardLine />,
+            <ArrowUUpLeft size={20} />,
+            <ArrowUUpRight size={20} />,
           )}
           onClick={navigationHandlers.onGoBack}
           label={_('Go Back')}
@@ -144,23 +153,27 @@ export const NavigationPanel: React.FC<NavigationPanelProps> = ({
         <Button
           icon={getNavigationIcon(
             viewSettings?.rtl,
-            <RiArrowGoForwardLine />,
-            <RiArrowGoBackLine />,
+            <ArrowUUpRight size={20} />,
+            <ArrowUUpLeft size={20} />,
           )}
           onClick={navigationHandlers.onGoForward}
           label={_('Go Forward')}
           disabled={!view?.history.canGoForward}
         />
         <Button
-          icon={getNavigationIcon(viewSettings?.rtl, <RiArrowRightSLine />, <RiArrowLeftSLine />)}
+          icon={getNavigationIcon(
+            viewSettings?.rtl,
+            <CaretRight size={20} />,
+            <CaretLeft size={20} />,
+          )}
           onClick={navigationHandlers.onNextPage}
           label={_('Next Page')}
         />
         <Button
           icon={getNavigationIcon(
             viewSettings?.rtl,
-            <RiArrowRightDoubleLine />,
-            <RiArrowLeftDoubleLine />,
+            <CaretDoubleRight size={20} />,
+            <CaretDoubleLeft size={20} />,
           )}
           onClick={navigationHandlers.onNextSection}
           label={_('Next Section')}

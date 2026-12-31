@@ -259,10 +259,15 @@ function createSpan(doc: Document, ns: string | null, className: string): Elemen
 function shouldSkipParagraph(el: Element): boolean {
   if (el.closest(SKIP_ANCESTOR_SELECTOR)) return true;
   if (el.childElementCount > 0 && el.querySelector(NESTED_BLOCK_SELECTOR)) return true;
-  // Preserve explicit <br> line breaks (poetry, lyrics, addresses) and inline <math> formulas.
-  if (el.childElementCount > 0 && el.querySelector('br, math')) return true;
+  // Always skip paragraphs with inline <math> formulas; only skip <br> blocks
+  // when they look like intentional poetry/lyrics/addresses (multiple short lines).
+  if (el.childElementCount > 0 && el.querySelector('math')) return true;
   const plain = el.childElementCount === 0 ? el.textContent || '' : collectPlainText(el);
   if (!plain.trim()) return true;
+  if (el.childElementCount > 0) {
+    const brCount = el.querySelectorAll('br').length;
+    if (brCount >= 3 && plain.trim().length / (brCount + 1) < 24) return true;
+  }
   if (el.tagName.toLowerCase() === 'div' && plain.trim().length < 20) return true;
   return false;
 }

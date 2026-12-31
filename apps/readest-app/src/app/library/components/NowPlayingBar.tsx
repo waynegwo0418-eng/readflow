@@ -1,7 +1,7 @@
 import clsx from 'clsx';
 import { useRouter } from 'next/navigation';
 import { useEffect, useState } from 'react';
-import { MdClose, MdPauseCircleFilled, MdPlayCircleFilled } from 'react-icons/md';
+import { PauseCircle, PlayCircle, X } from '@/components/icons';
 import { ttsSessionManager, TTSSession } from '@/services/tts';
 import { asAudiobookController } from '@/services/audiobook/AudiobookController';
 import { resumePlayback } from '@/services/playback/playbackSource';
@@ -172,13 +172,13 @@ const NowPlayingBar = ({ isSelectMode, hasBottomTabBar = false }: NowPlayingBarP
       aria-label={`${_('Reading aloud')}: ${title}`}
       className={clsx(
         'pointer-events-none fixed bottom-0 start-1/2 z-40 -translate-x-1/2 rtl:translate-x-1/2',
-        'motion-safe:transition-all motion-safe:duration-200',
-        entered ? 'translate-y-0 opacity-100' : 'translate-y-2 opacity-0',
+        'motion-safe:transition-opacity motion-safe:duration-150',
+        entered ? 'opacity-100' : 'opacity-0',
       )}
       style={{
         paddingBottom: `${
           hasBottomTabBar && !isSelectMode
-            ? Math.max(12, (safeAreaInsets?.bottom ?? 0) + 8) + 64
+            ? (safeAreaInsets?.bottom ?? 0) + 66
             : (safeAreaInsets?.bottom ?? 0) + 16
         }px`,
       }}
@@ -194,7 +194,7 @@ const NowPlayingBar = ({ isSelectMode, hasBottomTabBar = false }: NowPlayingBarP
         }}
         aria-label={`${_('Open Book')}: ${title}`}
         className={clsx(
-          'pointer-events-auto not-eink:bg-base-300 eink-bordered flex items-center gap-2 rounded-full shadow-lg',
+          'pointer-events-auto not-eink:bg-[var(--surface-elevated)] not-eink:border not-eink:border-[var(--border-subtle)] eink-bordered flex items-center gap-2 rounded-full shadow-lg',
           'h-14 max-w-[calc(100vw-2rem)] min-w-[60vw] sm:min-w-0 cursor-pointer px-2',
           'focus-visible:ring-primary focus-visible:ring-2 focus-visible:outline-hidden',
         )}
@@ -220,7 +220,11 @@ const NowPlayingBar = ({ isSelectMode, hasBottomTabBar = false }: NowPlayingBarP
             handleToggle();
           }}
         >
-          {isPlaying ? <MdPauseCircleFilled size={size30} /> : <MdPlayCircleFilled size={size30} />}
+          {isPlaying ? (
+            <PauseCircle size={size30} weight='fill' className='text-primary' />
+          ) : (
+            <PlayCircle size={size30} weight='fill' className='text-primary' />
+          )}
         </button>
         <button
           type='button'
@@ -231,7 +235,7 @@ const NowPlayingBar = ({ isSelectMode, hasBottomTabBar = false }: NowPlayingBarP
             handleStop();
           }}
         >
-          <MdClose size={size20} />
+          <X size={size20} />
         </button>
       </div>
     </div>

@@ -112,9 +112,9 @@ export const ReadingJournalView: React.FC<ReadingJournalViewProps> = ({
           onClick={() => book && onOpenBook(book)}
           className='hover:bg-base-200/70 flex w-full items-center gap-3 rounded-2xl p-2.5 text-start transition-colors disabled:opacity-60'
         >
-          <div className='aspect-28/41 w-9 shrink-0 overflow-hidden rounded-md shadow-xs'>
+          <div className='aspect-2/3 w-9 shrink-0 overflow-hidden rounded-lg shadow-xs'>
             {book ? (
-              <BookCover mode='grid' book={book} coverFit='crop' imageClassName='rounded-md' />
+              <BookCover mode='grid' book={book} coverFit='crop' imageClassName='rounded-lg' />
             ) : (
               <div className='bg-base-300 flex h-full w-full items-center justify-center'>
                 <BookOpen size={16} className='text-base-content/40' />

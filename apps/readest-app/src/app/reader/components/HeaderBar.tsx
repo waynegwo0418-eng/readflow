@@ -330,7 +330,7 @@ const HeaderBar: React.FC<HeaderBarProps> = ({
           isHoveredAnim && 'hover-bar-anim',
           isHeaderVisible
             ? 'pointer-events-auto visible translate-y-0 opacity-100'
-            : 'pointer-events-none -translate-y-2 opacity-0',
+            : 'pointer-events-none invisible -translate-y-2 opacity-0',
           isDropdownOpen && 'header-bar-pinned',
         )}
         style={{
@@ -350,17 +350,8 @@ const HeaderBar: React.FC<HeaderBarProps> = ({
           }
         }}
       >
-        <div className='header-tools-start bg-base-100 sidebar-bookmark-toggler z-20 flex h-full min-w-0 items-center gap-x-4 pe-2 max-[350px]:gap-x-2'>
-          {/* h-full so this scroller spans the whole bar: `overflow-x-auto`
-              also clips vertically, and shrink-wrapped to the 32px icons it
-              cut the buttons' touch halos back down to 32px (#5401). */}
-          {/* no-scrollbar: the overlay scrollbar of `overflow-x-auto` owns a
-              hit-test strip at the scroller's bottom edge on Android, which
-              cut the touch halos short of the 44px target (#5401) —
-              `scrollbar-width: none` alone does not remove that strip.
-              px-1.5 reserves the 6px each 44px halo extends past its 32px
-              button, so the halos do not create a draggable scroll range. */}
-          <div className='no-scrollbar flex h-full min-w-0 items-center gap-x-4 overflow-x-auto px-1.5 max-[350px]:gap-x-2'>
+        <div className='header-tools-start bg-base-100 sidebar-bookmark-toggler z-20 flex h-full min-w-0 items-center gap-x-1 pe-1 sm:gap-x-3 sm:pe-2'>
+          <div className='no-scrollbar flex h-full min-w-0 items-center gap-x-1 overflow-x-auto px-1 sm:gap-x-3 sm:px-1.5'>
             {/* Tablets keep the toggle top-left in every orientation, where
                 it sits on desktop, so it is not mistaken for Go to Library
                 (#7292). Phones are hidden by `sm:`; iPhone Duo keeps the
@@ -389,7 +380,7 @@ const HeaderBar: React.FC<HeaderBarProps> = ({
                     />
                   }
                   label={_('Scrolled Mode')}
-                  className={clsx(isScrolledMode && 'bg-base-300/50')}
+                  className={clsx('hidden sm:inline-flex', isScrolledMode && 'bg-base-300/50')}
                   onClick={handleToggleScrolledMode}
                 />
                 <Button

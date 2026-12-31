@@ -89,7 +89,7 @@ const SidebarContent: React.FC<{
         )}
       >
         {targetTab === 'history' ? (
-          <div key='history' className='rf-tab-enter flex min-h-0 flex-1 flex-col'>
+          <div key='history' className='flex min-h-0 flex-1 flex-col'>
             <ChatHistoryView bookKey={sideBarBookKey} />
           </div>
         ) : (
@@ -105,10 +105,7 @@ const SidebarContent: React.FC<{
             }}
             defer
           >
-            <div
-              key={targetTab}
-              className={clsx('scroll-container rf-tab-enter h-full', fade && 'opacity-0')}
-            >
+            <div key={targetTab} className={clsx('scroll-container h-full', fade && 'opacity-0')}>
               {targetTab === 'toc' && (bookDoc.toc || bookDoc.getPageThumbnail) && (
                 <TOCView toc={bookDoc.toc ?? []} bookDoc={bookDoc} bookKey={sideBarBookKey} />
               )}

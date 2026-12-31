@@ -303,8 +303,13 @@ const ReaderContent: React.FC<{ ids?: string; settings: SystemSettings }> = ({ i
     const panX = getLockedPanX(getView(bookKey), getViewSettings(bookKey));
     if (viewState?.isPrimary && panX !== undefined) setConfig(bookKey, { panX });
     try {
-      getView(bookKey)?.close();
-      getView(bookKey)?.remove();
+      const view = getView(bookKey);
+      if (view) {
+        view.style.visibility = 'hidden';
+        view.style.display = 'none';
+      }
+      view?.close();
+      view?.remove();
     } catch {
       console.info('Error closing book', bookKey);
     }
@@ -316,6 +321,7 @@ const ReaderContent: React.FC<{ ids?: string; settings: SystemSettings }> = ({ i
       bookKey,
     });
     await saveBookConfig(bookKey);
+    eventDispatcher.dispatch('stats-synced');
     clearViewState(bookKey);
   };
 
@@ -332,7 +338,7 @@ const ReaderContent: React.FC<{ ids?: string; settings: SystemSettings }> = ({ i
   // blank reader and an empty shelf. Capture the open book first so the
   // library slides in over it once its shelves are drawn.
   const leaveToLibrary = (leave: () => Promise<void>) =>
-    appService?.supportsViewTransitionsAPI
+    appService?.supportsViewTransitionsAPI && !appService?.isAndroidApp
       ? transitionAway(leave, libraryArrived, 'back')
       : leave();
 

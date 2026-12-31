@@ -1,8 +1,6 @@
 import clsx from 'clsx';
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
-import { PiSun, PiMoon } from 'react-icons/pi';
-import { TbSunMoon } from 'react-icons/tb';
-import { MdOutlineSensors } from 'react-icons/md';
+import { Broadcast, Moon, Sun, SunDim } from '@/components/icons';
 import { useEnv } from '@/context/EnvContext';
 import { useThemeStore } from '@/store/themeStore';
 import { useTranslation } from '@/hooks/useTranslation';
@@ -89,7 +87,7 @@ export const ColorPanel: React.FC<ColorPanelProps> = ({
   };
 
   const classes = clsx(
-    'footerbar-color-mobile not-eink:bg-base-200 eink:bg-base-100 absolute flex w-full flex-col items-center gap-y-8 px-4 transition-all',
+    'footerbar-color-mobile not-eink:bg-[var(--surface-elevated)] not-eink:border-t not-eink:border-[var(--border-subtle)] eink:bg-base-100 absolute flex w-full flex-col items-center gap-y-8 px-4 transition-transform duration-150',
     'eink:border-base-content eink:border-t',
     !forceMobileLayout && 'sm:hidden',
     // Paddings stay constant in both states (the slide is transform-only) so
@@ -105,9 +103,7 @@ export const ColorPanel: React.FC<ColorPanelProps> = ({
     <div
       className={classes}
       style={{
-        bottom: appService?.isAndroidApp
-          ? `calc(env(safe-area-inset-bottom) + 64px)`
-          : bottomOffset,
+        bottom: bottomOffset,
         ...insetStyle,
       }}
     >
@@ -116,8 +112,8 @@ export const ColorPanel: React.FC<ColorPanelProps> = ({
           label={_('Screen Brightness')}
           initialValue={screenBrightnessValue}
           bubbleLabel={`${screenBrightnessValue}`}
-          minIcon={<PiSun size={16} />}
-          maxIcon={<PiSun size={24} />}
+          minIcon={<Sun size={16} />}
+          maxIcon={<Sun size={24} />}
           onChange={handleScreenBrightnessChange}
           min={SCREEN_BRIGHTNESS_LIMITS.MIN}
           max={SCREEN_BRIGHTNESS_LIMITS.MAX}
@@ -154,13 +150,13 @@ export const ColorPanel: React.FC<ColorPanelProps> = ({
             )}
           >
             {themeMode === 'light' ? (
-              <PiSun size={15} />
+              <Sun size={15} />
             ) : themeMode === 'dark' ? (
-              <PiMoon size={15} />
+              <Moon size={15} />
             ) : themeMode === 'ambient' ? (
-              <MdOutlineSensors size={15} />
+              <Broadcast size={15} />
             ) : (
-              <TbSunMoon size={15} />
+              <SunDim size={15} />
             )}
             <span>
               {themeMode === 'light'
@@ -214,13 +210,13 @@ export const ColorPanel: React.FC<ColorPanelProps> = ({
             }}
           >
             {themeMode === 'light' ? (
-              <PiSun size={20} />
+              <Sun size={20} />
             ) : themeMode === 'dark' ? (
-              <PiMoon size={20} />
+              <Moon size={20} />
             ) : themeMode === 'ambient' ? (
-              <MdOutlineSensors size={20} />
+              <Broadcast size={20} />
             ) : (
-              <TbSunMoon size={20} />
+              <SunDim size={20} />
             )}
           </button>
         </div>

@@ -5,7 +5,7 @@ import { useSettingsStore } from '@/store/settingsStore';
 import type { Book } from '@/types/book';
 import type { BookStats } from '@/types/statistics';
 import { StatisticsDb } from '@/services/statistics/statisticsDb';
-import { getDailySeconds, getStreaks } from '@/services/statistics/readingStats';
+import { getDailySeconds, getStreaks, toDateKey } from '@/services/statistics/readingStats';
 import {
   nameSpeedLanguages,
   type BookReadingSpeed,
@@ -37,38 +37,86 @@ interface StatsCacheEntry {
   signature: string;
   stats: LibraryStatsSnapshot;
   sessions: JournalSession[];
+  hasSessions: boolean;
 }
+
+const QUICK_SNAPSHOT_KEY = 'rf_stats_quick_snapshot_v1';
+
+interface QuickSnapshot {
+  daily: Array<[string, number]>;
+  streaks: { current: number; longest: number };
+}
+
+const readQuickSnapshot = (): {
+  daily: Map<string, number>;
+  streaks: { current: number; longest: number };
+} | null => {
+  if (typeof window === 'undefined') return null;
+  try {
+    const raw = window.localStorage.getItem(QUICK_SNAPSHOT_KEY);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw) as QuickSnapshot;
+    if (!parsed || !Array.isArray(parsed.daily) || !parsed.streaks) return null;
+    return {
+      daily: new Map(parsed.daily),
+      streaks: parsed.streaks,
+    };
+  } catch {
+    return null;
+  }
+};
+
+const writeQuickSnapshot = (
+  daily: Map<string, number>,
+  streaks: { current: number; longest: number },
+) => {
+  if (typeof window === 'undefined') return;
+  try {
+    const cutoff = new Date();
+    cutoff.setDate(cutoff.getDate() - 21);
+    const cutoffKey = toDateKey(cutoff);
+    const recent = [...daily.entries()].filter(([k, sec]) => k >= cutoffKey && sec > 0);
+    window.localStorage.setItem(QUICK_SNAPSHOT_KEY, JSON.stringify({ daily: recent, streaks }));
+  } catch {
+    // Ignore storage quota issues.
+  }
+};
 
 let statsCache: StatsCacheEntry | null = null;
 
 const computeStatsSignature = (books: Book[], refreshTick: number): string => {
   let count = 0;
   let maxUpdated = 0;
-  let sumUpdated = 0;
   for (const b of books) {
     if (b.deletedAt) continue;
     count += 1;
     if (b.updatedAt > maxUpdated) maxUpdated = b.updatedAt;
-    // Hash sum across all books so updating a book whose timestamp stays below
-    // another book's max updatedAt still invalidates stats & memory caches.
-    sumUpdated += b.updatedAt % 1_000_000_007;
   }
-  return `${count}:${maxUpdated}:${sumUpdated}:${refreshTick}`;
+  return `${count}:${maxUpdated}:${refreshTick}`;
 };
 
 const scheduleIdleWork = (fn: () => void): (() => void) => {
   if (typeof window !== 'undefined' && typeof window.requestIdleCallback === 'function') {
-    const id = window.requestIdleCallback(fn, { timeout: 180 });
+    const id = window.requestIdleCallback(fn, { timeout: 140 });
     return () => window.cancelIdleCallback(id);
   }
-  const timer = setTimeout(fn, 60);
+  const timer = setTimeout(fn, 32);
   return () => clearTimeout(timer);
 };
 
-export function useLibraryStatsAndMemories(libraryBooks: Book[], active = true) {
+export function useLibraryStatsAndMemories(
+  libraryBooks: Book[],
+  active = true,
+  options?: { includeSessions?: boolean },
+) {
   const { appService } = useEnv();
+  const includeSessions = options?.includeSessions ?? true;
 
-  const [stats, setStats] = useState<LibraryStatsSnapshot | null>(() => statsCache?.stats ?? null);
+  const [stats, setStats] = useState<LibraryStatsSnapshot | null>(() => {
+    if (statsCache?.stats) return statsCache.stats;
+    return null;
+  });
+  const [quickSummary] = useState(() => readQuickSnapshot());
   const [sessions, setSessions] = useState<JournalSession[]>(() => statsCache?.sessions ?? []);
   const [memories, setMemories] = useState<ReadingMemoryItem[]>([]);
   const [loadingStats, setLoadingStats] = useState(false);
@@ -93,7 +141,11 @@ export function useLibraryStatsAndMemories(libraryBooks: Book[], active = true) 
   useEffect(() => {
     if (!appService || !active) return;
     const signature = computeStatsSignature(libraryBooks, refreshTick);
-    if (statsCache && statsCache.signature === signature) {
+    if (
+      statsCache &&
+      statsCache.signature === signature &&
+      (!includeSessions || statsCache.hasSessions)
+    ) {
       setStats(statsCache.stats);
       setSessions(statsCache.sessions);
       setStatsFailed(false);
@@ -108,8 +160,6 @@ export function useLibraryStatsAndMemories(libraryBooks: Book[], active = true) 
       try {
         const db = await StatisticsDb.open(appService);
         const nowSec = Math.floor(Date.now() / 1000) + 86400;
-        // Fetch full page-event history (0..nowSec) so periods older than 1 year
-        // still populate activeBooksCount and topBooks consistently with quarters.
         const [quarters, totals, bookStats, speedQuarters, bookSpeeds, rawEvents] =
           await Promise.all([
             db.getQuarterHourDurations(),
@@ -117,7 +167,7 @@ export function useLibraryStatsAndMemories(libraryBooks: Book[], active = true) 
             db.getBookStats(),
             db.getReadingSpeedQuarters(),
             db.getBookReadingSpeeds(),
-            db.getPageEventsInRange(0, nowSec),
+            includeSessions ? db.getPageEventsInRange(0, nowSec) : Promise.resolve(null),
           ]);
 
         if (cancelled) return;
@@ -132,7 +182,12 @@ export function useLibraryStatsAndMemories(libraryBooks: Book[], active = true) 
 
         const daily = getDailySeconds(quarters);
         const streaks = getStreaks(daily);
-        const mergedSessions = mergePageEventsToSessions(rawEvents);
+        writeQuickSnapshot(daily, streaks);
+
+        const mergedSessions = rawEvents
+          ? mergePageEventsToSessions(rawEvents)
+          : (statsCache?.sessions ?? []);
+
         const snapshot: LibraryStatsSnapshot = {
           db,
           daily,
@@ -143,10 +198,15 @@ export function useLibraryStatsAndMemories(libraryBooks: Book[], active = true) 
           streaks,
         };
 
-        statsCache = { signature, stats: snapshot, sessions: mergedSessions };
+        statsCache = {
+          signature,
+          stats: snapshot,
+          sessions: mergedSessions,
+          hasSessions: rawEvents !== null || !!statsCache?.hasSessions,
+        };
         if (!cancelled) {
           setStats(snapshot);
-          setSessions(mergedSessions);
+          if (rawEvents !== null) setSessions(mergedSessions);
           setStatsFailed(false);
         }
       } catch (err) {
@@ -164,7 +224,7 @@ export function useLibraryStatsAndMemories(libraryBooks: Book[], active = true) 
       cancelled = true;
       cancelIdle();
     };
-  }, [appService, active, libraryBooks, refreshTick]);
+  }, [appService, active, libraryBooks, refreshTick, includeSessions]);
 
   useEffect(() => {
     if (!appService || !active) return;
@@ -194,6 +254,7 @@ export function useLibraryStatsAndMemories(libraryBooks: Book[], active = true) 
 
   return {
     stats,
+    quickSummary,
     sessions,
     memories,
     loadingStats,

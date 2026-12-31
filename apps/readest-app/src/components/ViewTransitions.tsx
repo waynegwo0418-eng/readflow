@@ -25,10 +25,7 @@ export function ViewTransitions({ children }: { children: ReactNode }) {
   useEffect(() => () => pending.current?.(), []);
 
   const navigate = useCallback((update: () => void) => {
-    if (
-      !document.startViewTransition ||
-      document.documentElement.getAttribute('data-hero-transition') === '1'
-    ) {
+    if (!document.startViewTransition) {
       return update();
     }
     pending.current?.();

@@ -6,10 +6,17 @@ const MIN_STREAK_SECONDS = 60;
 export type ReadingRange = 'week' | 'month' | 'year';
 
 export interface ReadingBar {
-  /** Local day or month this bar covers. */
+  /** Local day, month, or year this bar covers. */
   date: Date;
   seconds: number;
+  label?: string;
 }
+
+/** Consistent minute rounding shared across Home, Stats, Chart, Heatmap, and Journal. */
+export const formatSecondsAsMinutes = (seconds: number): number => {
+  if (!Number.isFinite(seconds) || seconds <= 0) return 0;
+  return Math.max(1, Math.round(seconds / 60));
+};
 
 /** 'YYYY-MM-DD' for a local date. */
 export const toDateKey = (date: Date): string =>
@@ -102,10 +109,10 @@ export const getDailyBookReadings = (
   );
 };
 
-/** Sunday-first month like the heatmap, padded to complete weeks; dates stay in local time. */
+/** Monday-first month matching the unified Home/Stats/Calendar week start; dates stay local. */
 export const getCalendarDays = (month: Date): (Date | null)[] => {
   const first = new Date(month.getFullYear(), month.getMonth(), 1);
-  const offset = first.getDay();
+  const offset = (first.getDay() + 6) % 7;
   const length = new Date(month.getFullYear(), month.getMonth() + 1, 0).getDate();
   return Array.from({ length: Math.ceil((offset + length) / 7) * 7 }, (_, index) =>
     index < offset || index >= offset + length
@@ -135,12 +142,13 @@ export const getStreaks = (daily: Map<string, number>, today = new Date()) => {
   return { current, longest };
 };
 
-/** Start of the calendar week (Sunday-first, like the heatmap), month or year `delta` periods from the one holding `date`. */
+/** Start of the calendar week (Monday-first, unified across Home & Stats), month or year. */
 export const shiftPeriod = (range: ReadingRange, date: Date, delta: number): Date => {
   const year = date.getFullYear();
   if (range === 'year') return new Date(year + delta, 0, 1);
   if (range === 'month') return new Date(year, date.getMonth() + delta, 1);
-  return new Date(year, date.getMonth(), date.getDate() - date.getDay() + 7 * delta);
+  const offsetToMonday = (date.getDay() + 6) % 7;
+  return new Date(year, date.getMonth(), date.getDate() - offsetToMonday + 7 * delta);
 };
 
 /** Bars for each day of the calendar week or month holding `date`, or for each month of its year. */
@@ -167,4 +175,72 @@ export const getReadingBars = (
     bars.push({ date: day, seconds: daily.get(toDateKey(day)) ?? 0 });
   }
   return bars;
+};
+
+/**
+ * Genuine lifetime trend bars for the "All Time" scope:
+ * aggregates by month when span <= 24 months, or by year when span > 24 months.
+ */
+export const getAllTimeReadingBars = (
+  daily: Map<string, number>,
+  today = new Date(),
+): { bars: ReadingBar[]; granularity: 'month' | 'year' } => {
+  const todayKey = toDateKey(today);
+  const positiveKeys = [...daily.entries()]
+    .filter(([key, sec]) => sec > 0 && key <= todayKey && /^\d{4}-\d{2}-\d{2}$/.test(key))
+    .map(([key]) => key)
+    .sort();
+
+  if (positiveKeys.length === 0) {
+    const start = new Date(today.getFullYear(), today.getMonth() - 5, 1);
+    const bars: ReadingBar[] = [];
+    for (let i = 0; i < 6; i++) {
+      bars.push({
+        date: new Date(start.getFullYear(), start.getMonth() + i, 1),
+        seconds: 0,
+      });
+    }
+    return { bars, granularity: 'month' };
+  }
+
+  const firstKey = positiveKeys[0]!;
+  const startYear = Number(firstKey.slice(0, 4));
+  const startMonth = Number(firstKey.slice(5, 7)) - 1;
+  const endYear = today.getFullYear();
+  const endMonth = today.getMonth();
+  const totalMonths = (endYear - startYear) * 12 + (endMonth - startMonth) + 1;
+
+  if (totalMonths > 24) {
+    const byYear = new Map<number, number>();
+    for (const [key, sec] of daily) {
+      if (sec <= 0 || key > todayKey || !/^\d{4}-/.test(key)) continue;
+      const y = Number(key.slice(0, 4));
+      byYear.set(y, (byYear.get(y) ?? 0) + sec);
+    }
+    const bars: ReadingBar[] = [];
+    for (let y = startYear; y <= endYear; y++) {
+      bars.push({
+        date: new Date(y, 0, 1),
+        seconds: byYear.get(y) ?? 0,
+        label: String(y),
+      });
+    }
+    return { bars, granularity: 'year' };
+  }
+
+  const byMonth = new Map<string, number>();
+  for (const [key, sec] of daily) {
+    if (sec <= 0 || key > todayKey || !/^\d{4}-\d{2}-/.test(key)) continue;
+    const prefix = key.slice(0, 7);
+    byMonth.set(prefix, (byMonth.get(prefix) ?? 0) + sec);
+  }
+  const bars: ReadingBar[] = [];
+  const count = Math.max(6, totalMonths);
+  const firstMonthDate = new Date(endYear, endMonth - count + 1, 1);
+  for (let i = 0; i < count; i++) {
+    const d = new Date(firstMonthDate.getFullYear(), firstMonthDate.getMonth() + i, 1);
+    const prefix = toDateKey(d).slice(0, 7);
+    bars.push({ date: d, seconds: byMonth.get(prefix) ?? 0 });
+  }
+  return { bars, granularity: 'month' };
 };

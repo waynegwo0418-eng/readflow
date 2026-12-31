@@ -89,8 +89,8 @@ const LibraryHeader: React.FC<LibraryHeaderProps> = ({
   const { systemUIVisible, statusBarHeight } = useThemeStore();
   const { currentBookshelf } = useLibraryStore();
 
-  const headerRef = useRef<HTMLDivElement>(null);
-  const { isTrafficLightVisible } = useTrafficLight(headerRef);
+  const titlebarRef = useRef<HTMLDivElement>(null);
+  const { isTrafficLightVisible } = useTrafficLight(titlebarRef);
   const iconSize18 = useResponsiveSize(18);
   const { safeAreaInsets: insets, isIPhoneDuo } = useThemeStore();
   const isRtl = getDirFromUILanguage() === 'rtl';
@@ -148,162 +148,66 @@ const LibraryHeader: React.FC<LibraryHeaderProps> = ({
   if (!insets) return null;
 
   return (
-    <div
-      ref={headerRef}
-      className={clsx(
-        'titlebar z-10 flex h-[52px] w-full items-center py-2 ps-0 pe-4 sm:h-[44px] sm:ps-2',
-        windowButtonVisible ? 'sm:pe-4' : 'sm:pe-6',
-        // The macOS traffic lights stay on the physical left in an RTL UI too.
-        isTrafficLightVisible && 'pl-16!',
-      )}
-      style={{
-        marginTop: appService?.hasSafeAreaInset
-          ? `max(${insets.top}px, ${systemUIVisible ? statusBarHeight : 0}px)`
-          : '0px',
-        // Keep the trailing buttons clear of iPhone Duo's side status strip /
-        // camera cutout (#6307); bases match ps-0 / pe-4, and the trailing
-        // side is the left one in an RTL UI. Only with a side inset, so
-        // responsive sm:ps-2 / sm:pe-6 keep applying otherwise.
-        ...(isIPhoneDuo && (insets.left || insets.right)
-          ? isRtl
-            ? { paddingLeft: `${insets.left + 16}px`, paddingRight: `${insets.right}px` }
-            : { paddingLeft: `${insets.left}px`, paddingRight: `${insets.right + 16}px` }
-          : {}),
-      }}
-    >
-      <div className='flex w-full items-center justify-between space-x-6 max-[361px]:space-x-2 sm:space-x-12'>
+    <div className='z-10 flex w-full flex-col'>
+      {appService?.hasWindowBar && (
         <div
-          ref={searchRef}
-          className='exclude-title-bar-mousedown relative flex w-full items-center ps-4'
-          onBlur={(event) => {
-            if (!event.currentTarget.contains(event.relatedTarget)) setHistoryOpen(false);
-          }}
-          onKeyDown={(event) => {
-            if (event.key === 'Escape' && historyOpen) {
-              event.preventDefault();
-              event.stopPropagation();
-              searchInputRef.current?.focus();
-              setHistoryOpen(false);
-            }
-          }}
+          ref={titlebarRef}
+          className={clsx(
+            'titlebar z-20 flex h-10 w-full shrink-0 items-center justify-end pe-3 ps-4 sm:h-[44px] sm:pe-4',
+            isTrafficLightVisible && 'pl-16!',
+          )}
         >
-          <div className='relative flex h-9 w-full items-center sm:h-7'>
-            {/* The icon doubles as the mode indicator and toggle: magnifier
-                for book search, full-text glyph for content search. */}
-            <div className='absolute inset-y-0 start-0 z-10 flex items-center'>
+          {isActive && (
+            <WindowButtons
+              headerRef={titlebarRef}
+              showMinimize={windowButtonVisible}
+              showMaximize={windowButtonVisible}
+              showClose={windowButtonVisible}
+            />
+          )}
+        </div>
+      )}
+      <div
+        className='mx-auto flex w-full max-w-5xl flex-col justify-center gap-2 px-4 pb-2 pt-2 sm:px-6 lg:px-8'
+        style={{
+          paddingTop:
+            !appService?.hasWindowBar && appService?.hasSafeAreaInset
+              ? `calc(max(${insets.top}px, ${systemUIVisible ? statusBarHeight : 0}px) + 8px)`
+              : '8px',
+          // Keep the trailing buttons clear of iPhone Duo's side status strip /
+          // camera cutout (#6307); only apply when a side inset exists.
+          ...(isIPhoneDuo && (insets.left || insets.right)
+            ? isRtl
+              ? { paddingLeft: `${insets.left + 16}px`, paddingRight: `${insets.right}px` }
+              : { paddingLeft: `${insets.left}px`, paddingRight: `${insets.right + 16}px` }
+            : {}),
+        }}
+      >
+        {/* Unified Main Page Title Row (matches HomeTab & StatsTab 56px rhythm) */}
+        <div className='flex h-14 w-full items-center justify-between gap-3'>
+          <h1 className='text-base-content truncate text-2xl font-bold tracking-tight'>
+            {_('Library')}
+          </h1>
+          {isSelectMode ? (
+            <div className='flex h-full items-center'>
               <button
-                type='button'
-                aria-pressed={searchTarget === 'text'}
-                aria-label={searchTarget === 'text' ? _('Full Text Search') : _('Search Books')}
-                title={searchTarget === 'text' ? _('Full Text Search') : _('Search Books')}
-                className={clsx(
-                  'text-base-content/55 hover:text-base-content',
-                  'not-eink:transition-colors ms-1.5 flex h-7 min-h-7 items-center justify-center',
-                  'touch-target w-8 rounded-full bg-transparent duration-150',
-                  'focus-visible:ring-base-content/15 focus-visible:outline-hidden focus-visible:ring-2',
-                )}
-                onClick={() => onSearchTargetChange(searchTarget === 'text' ? 'books' : 'text')}
+                onClick={isSelectAll ? onDeselectAll : onSelectAll}
+                className='btn btn-ghost text-base-content/85 h-9 min-h-9 rounded-full px-3'
+                aria-label={isSelectAll ? _('Deselect') : _('Select All')}
               >
-                {searchTarget === 'text' ? (
-                  <FileMagnifyingGlass size={17} weight='duotone' className='text-primary' />
-                ) : (
-                  <MagnifyingGlass size={16} />
-                )}
+                <span className='whitespace-nowrap font-sans text-sm font-medium'>
+                  {isSelectAll ? _('Deselect') : _('Select All')}
+                </span>
               </button>
             </div>
-            <input
-              ref={searchInputRef}
-              type='text'
-              value={searchQuery}
-              autoComplete='off'
-              aria-label={searchTarget === 'text' ? _('Full Text Search') : _('Search Books')}
-              aria-controls={showHistory ? historyId : undefined}
-              onFocus={openHistory}
-              onClick={openHistory}
-              onKeyDown={(event) => {
-                if (event.nativeEvent.isComposing) return;
-                if (event.key === 'Enter') {
-                  event.preventDefault();
-                  applySearch(searchQuery);
-                } else if (event.key === 'ArrowDown') {
-                  event.preventDefault();
-                  if (showHistory) {
-                    historyRef.current
-                      ?.querySelector<HTMLButtonElement>('[data-history-term]')
-                      ?.focus();
-                  } else {
-                    openHistory();
-                  }
-                }
-              }}
-              placeholder={
-                searchTarget === 'text'
-                  ? _('Search contents in {{count}} Book(s)...', { count: currentBooksCount })
-                  : currentBooksCount > 1
-                    ? _('Search in {{count}} Book(s)...', {
-                        count: currentBooksCount,
-                      })
-                    : _('Search Books...')
-              }
-              onChange={handleSearchChange}
-              spellCheck='false'
-              className={clsx(
-                'window-drag-input search-input input h-10 w-full rounded-full ps-10 sm:h-9',
-                searchTarget === 'text' ? 'pe-16' : searchQuery ? 'pe-9' : 'pe-4',
-                'bg-base-300/45 border border-transparent focus:border-primary/30',
-                'font-sans text-sm font-normal',
-                'placeholder:text-base-content/50 truncate transition-colors',
-                'focus:outline-hidden focus:ring-0',
-              )}
-            />
-            {searchQuery && (
-              <button
-                type='button'
-                onClick={() => onSearchQueryChange('')}
-                className={clsx(
-                  'text-base-content/45 hover:text-base-content/75 absolute flex h-7 w-7 items-center justify-center rounded-full transition-colors',
-                  searchTarget === 'text' ? 'end-10' : 'end-1.5',
-                )}
-                aria-label={_('Clear Search')}
-              >
-                <XCircle size={16} weight='fill' />
-              </button>
-            )}
-            {searchTarget === 'text' && (
-              <div
-                className={clsx(
-                  'not-eink:bg-base-300/70 not-eink:hover:bg-base-300 not-eink:transition-colors',
-                  'absolute end-0 flex h-full w-9 items-center justify-center rounded-e-full duration-150',
-                )}
-              >
-                <Dropdown
-                  label={_('Search Options')}
-                  className='dropdown-bottom dropdown-end'
-                  menuClassName='no-triangle mt-1'
-                  buttonClassName={clsx(
-                    'btn btn-ghost h-full min-h-0 w-9 rounded-none rounded-e-full p-0',
-                    'bg-transparent! hover:bg-transparent!',
-                  )}
-                  toggleButton={
-                    <CaretDown role='none' size={12} className='text-base-content/50' />
-                  }
-                >
-                  <LibrarySearchOptionsMenu
-                    config={searchConfig}
-                    onConfigChange={onSearchConfigChange}
-                  />
-                </Dropdown>
-              </div>
-            )}
-          </div>
-          {searchTarget !== 'text' && (
-            <div className='ms-1.5 flex shrink-0 items-center gap-1'>
+          ) : (
+            <div className='flex shrink-0 items-center gap-2'>
               <Dropdown
                 label={_('Import Books')}
                 className='exclude-title-bar-mousedown dropdown-bottom dropdown-end cursor-pointer'
                 menuClassName='no-triangle mt-1'
-                buttonClassName='btn btn-ghost btn-circle touch-target h-9 min-h-9 w-9 p-0 transition-transform duration-150 active:scale-95'
-                toggleButton={<Plus role='none' size={19} />}
+                buttonClassName='btn btn-ghost btn-sm btn-circle touch-target h-9 w-9 border border-[var(--border-subtle)] bg-[var(--surface-elevated)] text-base-content/80 hover:text-base-content p-0 eink:border-base-content eink:bg-base-100'
+                toggleButton={<Plus role='none' size={18} />}
               >
                 <ImportMenu
                   onImportBooksFromFiles={onImportBooksFromFiles}
@@ -315,143 +219,238 @@ const LibraryHeader: React.FC<LibraryHeaderProps> = ({
                   onOpenFeeds={onOpenFeeds}
                 />
               </Dropdown>
-              <button
-                onClick={onToggleSelectMode}
-                aria-label={_('Select Books')}
-                title={_('Select Books')}
-                className='btn btn-ghost btn-circle touch-target flex h-9 min-h-9 w-9 items-center justify-center p-0 transition-transform duration-150 active:scale-95'
+              <Dropdown
+                label={_('View Menu')}
+                className='exclude-title-bar-mousedown dropdown-bottom dropdown-end'
+                buttonClassName='btn btn-ghost btn-sm btn-circle touch-target h-9 w-9 border border-[var(--border-subtle)] bg-[var(--surface-elevated)] text-base-content/80 hover:text-base-content p-0 eink:border-base-content eink:bg-base-100'
+                toggleButton={<DotsThreeCircle role='none' size={iconSize18} />}
               >
-                {isSelectMode ? (
-                  <ListChecks role='none' size={19} weight='duotone' className='text-primary' />
-                ) : (
-                  <ListChecks role='none' size={19} className='text-base-content/70' />
-                )}
-              </button>
-            </div>
-          )}
-          {showHistory && (
-            <div
-              ref={historyRef}
-              id={historyId}
-              role='region'
-              aria-label={_('Search history')}
-              className='settings-content absolute start-4 end-0 top-full z-20 mt-2'
-            >
-              <BoxedList cardClassName='rounded-xl shadow-lg' innerClassName='ps-0!'>
-                <div className='flex min-h-11 items-center justify-between gap-2 px-3'>
-                  <SettingLabel>{_('Search history')}</SettingLabel>
-                  <button
-                    type='button'
-                    aria-label={_('Clear search history')}
-                    className='focus-visible:ring-base-content/15 min-h-11 shrink-0 rounded-md px-2 text-[0.85em] focus-visible:outline-hidden focus-visible:ring-2'
-                    onClick={() => {
-                      if (searchTarget === 'books') onSearchQueryApply(searchQuery);
-                      clearLibrarySearchHistory(searchTarget);
-                      setSearchHistory([]);
-                      searchInputRef.current?.focus();
-                    }}
-                  >
-                    {_('Clear All')}
-                  </button>
-                </div>
-                <ul className='max-h-[min(20rem,50dvh)] overflow-y-auto py-1'>
-                  {matchingHistory.map((term) => (
-                    <li key={term} className='flex min-h-11 items-center gap-1 px-1'>
-                      <button
-                        type='button'
-                        data-history-term
-                        className='hover:bg-base-200 focus-visible:ring-base-content/15 flex min-h-11 min-w-0 flex-1 items-center gap-3 rounded-md px-3 text-start transition-colors duration-150 focus-visible:outline-hidden focus-visible:ring-2'
-                        onClick={() => applySearch(term)}
-                      >
-                        <ClockCounterClockwise
-                          aria-hidden='true'
-                          className='text-base-content/60 h-5 w-5 shrink-0'
-                        />
-                        <span className='truncate' dir='auto'>
-                          {term}
-                        </span>
-                      </button>
-                      <button
-                        type='button'
-                        aria-label={_('Remove {{term}} from search history', { term })}
-                        title={_('Remove from history')}
-                        className='btn btn-ghost btn-circle h-11 min-h-11 w-11 shrink-0 p-0 focus-visible:ring-base-content/15 focus-visible:outline-hidden focus-visible:ring-2'
-                        onClick={() => {
-                          if (searchTarget === 'books') onSearchQueryApply(searchQuery);
-                          removeLibrarySearchHistory(term, searchTarget);
-                          setSearchHistory(loadLibrarySearchHistory(searchTarget));
-                          searchInputRef.current?.focus();
-                        }}
-                      >
-                        <X aria-hidden='true' size={16} />
-                      </button>
-                    </li>
-                  ))}
-                </ul>
-                {searchTarget === 'books' && (
-                  <p className='text-base-content/65 px-3 py-2 text-[0.85em]'>
-                    {_('Search by field:')}{' '}
-                    <code dir='ltr'>author:tolkien or tag:"science fiction"</code>
-                  </p>
-                )}
-              </BoxedList>
+                <ViewMenu />
+              </Dropdown>
+              <Dropdown
+                label={_('Settings Menu')}
+                className='exclude-title-bar-mousedown dropdown-bottom dropdown-end'
+                buttonClassName='btn btn-ghost btn-sm btn-circle touch-target h-9 w-9 border border-[var(--border-subtle)] bg-[var(--surface-elevated)] text-base-content/80 hover:text-base-content p-0 eink:border-base-content eink:bg-base-100'
+                toggleButton={<List role='none' size={iconSize18} />}
+              >
+                <SettingsMenu onPullLibrary={onPullLibrary} />
+              </Dropdown>
             </div>
           )}
         </div>
-        {isSelectMode ? (
+
+        {/* Inline Search + Select row */}
+        <div className='flex w-full items-center gap-2'>
           <div
-            className={clsx(
-              'flex h-full items-center',
-              'w-max-[72px] w-min-[72px] sm:w-max-[80px] sm:w-min-[80px]',
-            )}
+            ref={searchRef}
+            className='exclude-title-bar-mousedown relative flex w-full items-center'
+            onBlur={(event) => {
+              if (!event.currentTarget.contains(event.relatedTarget)) setHistoryOpen(false);
+            }}
+            onKeyDown={(event) => {
+              if (event.key === 'Escape' && historyOpen) {
+                event.preventDefault();
+                event.stopPropagation();
+                searchInputRef.current?.focus();
+                setHistoryOpen(false);
+              }
+            }}
           >
-            <button
-              onClick={isSelectAll ? onDeselectAll : onSelectAll}
-              className='btn btn-ghost text-base-content/85 h-8 min-h-8 w-[72px] p-0 sm:w-[80px]'
-              aria-label={isSelectAll ? _('Deselect') : _('Select All')}
-            >
-              <span className='font-sans text-base font-normal sm:text-sm whitespace-nowrap truncate'>
-                {isSelectAll ? _('Deselect') : _('Select All')}
-              </span>
-            </button>
-            {/* Mounted without buttons so the header still drags the window (#6917). */}
-            {appService?.hasWindowBar && isActive && (
-              <WindowButtons
-                headerRef={headerRef}
-                showMinimize={false}
-                showMaximize={false}
-                showClose={false}
+            <div className='relative flex h-9 w-full items-center'>
+              {/* The icon doubles as the mode indicator and toggle: magnifier
+                for book search, full-text glyph for content search. */}
+              <div className='absolute inset-y-0 start-0 z-10 flex items-center'>
+                <button
+                  type='button'
+                  aria-pressed={searchTarget === 'text'}
+                  aria-label={searchTarget === 'text' ? _('Full Text Search') : _('Search Books')}
+                  title={searchTarget === 'text' ? _('Full Text Search') : _('Search Books')}
+                  className={clsx(
+                    'text-base-content/55 hover:text-base-content',
+                    'not-eink:transition-colors ms-1.5 flex h-7 min-h-7 items-center justify-center',
+                    'touch-target w-8 rounded-full bg-transparent duration-150',
+                    'focus-visible:ring-base-content/15 focus-visible:outline-hidden focus-visible:ring-2',
+                  )}
+                  onClick={() => onSearchTargetChange(searchTarget === 'text' ? 'books' : 'text')}
+                >
+                  {searchTarget === 'text' ? (
+                    <FileMagnifyingGlass size={17} weight='duotone' className='text-primary' />
+                  ) : (
+                    <MagnifyingGlass size={16} />
+                  )}
+                </button>
+              </div>
+              <input
+                ref={searchInputRef}
+                type='text'
+                value={searchQuery}
+                autoComplete='off'
+                aria-label={searchTarget === 'text' ? _('Full Text Search') : _('Search Books')}
+                aria-controls={showHistory ? historyId : undefined}
+                onFocus={openHistory}
+                onClick={openHistory}
+                onKeyDown={(event) => {
+                  if (event.nativeEvent.isComposing) return;
+                  if (event.key === 'Enter') {
+                    event.preventDefault();
+                    applySearch(searchQuery);
+                  } else if (event.key === 'ArrowDown') {
+                    event.preventDefault();
+                    if (showHistory) {
+                      historyRef.current
+                        ?.querySelector<HTMLButtonElement>('[data-history-term]')
+                        ?.focus();
+                    } else {
+                      openHistory();
+                    }
+                  }
+                }}
+                placeholder={
+                  searchTarget === 'text'
+                    ? _('Search contents in {{count}} Book(s)...', { count: currentBooksCount })
+                    : currentBooksCount > 1
+                      ? _('Search in {{count}} Book(s)...', {
+                          count: currentBooksCount,
+                        })
+                      : _('Search Books...')
+                }
+                onChange={handleSearchChange}
+                spellCheck='false'
+                className={clsx(
+                  'window-drag-input search-input input h-10 w-full rounded-full ps-10 sm:h-9',
+                  searchTarget === 'text' ? 'pe-16' : searchQuery ? 'pe-9' : 'pe-4',
+                  'bg-base-300/45 border border-transparent focus:border-primary/30',
+                  'font-sans text-sm font-normal',
+                  'placeholder:text-base-content/50 truncate transition-colors',
+                  'focus:outline-hidden focus:ring-0',
+                )}
               />
+              {searchQuery && (
+                <button
+                  type='button'
+                  onClick={() => onSearchQueryChange('')}
+                  className={clsx(
+                    'text-base-content/45 hover:text-base-content/75 absolute flex h-7 w-7 items-center justify-center rounded-full transition-colors',
+                    searchTarget === 'text' ? 'end-10' : 'end-1.5',
+                  )}
+                  aria-label={_('Clear Search')}
+                >
+                  <XCircle size={16} weight='fill' />
+                </button>
+              )}
+              {searchTarget === 'text' && (
+                <div
+                  className={clsx(
+                    'not-eink:bg-base-300/70 not-eink:hover:bg-base-300 not-eink:transition-colors',
+                    'absolute end-0 flex h-full w-9 items-center justify-center rounded-e-full duration-150',
+                  )}
+                >
+                  <Dropdown
+                    label={_('Search Options')}
+                    className='dropdown-bottom dropdown-end'
+                    menuClassName='no-triangle mt-1'
+                    buttonClassName={clsx(
+                      'btn btn-ghost h-full min-h-0 w-9 rounded-none rounded-e-full p-0',
+                      'bg-transparent! hover:bg-transparent!',
+                    )}
+                    toggleButton={
+                      <CaretDown role='none' size={12} className='text-base-content/50' />
+                    }
+                  >
+                    <LibrarySearchOptionsMenu
+                      config={searchConfig}
+                      onConfigChange={onSearchConfigChange}
+                    />
+                  </Dropdown>
+                </div>
+              )}
+            </div>
+            {searchTarget !== 'text' && (
+              <div className='ms-1.5 flex shrink-0 items-center'>
+                <button
+                  onClick={onToggleSelectMode}
+                  aria-label={_('Select Books')}
+                  title={_('Select Books')}
+                  className='btn btn-ghost btn-circle touch-target flex h-9 min-h-9 w-9 items-center justify-center p-0 transition-transform duration-150 active:scale-95'
+                >
+                  {isSelectMode ? (
+                    <ListChecks role='none' size={19} weight='duotone' className='text-primary' />
+                  ) : (
+                    <ListChecks role='none' size={19} className='text-base-content/70' />
+                  )}
+                </button>
+              </div>
+            )}
+            {showHistory && (
+              <div
+                ref={historyRef}
+                id={historyId}
+                role='region'
+                aria-label={_('Search history')}
+                className='settings-content absolute start-4 end-0 top-full z-20 mt-2'
+              >
+                <BoxedList cardClassName='rounded-xl shadow-lg' innerClassName='ps-0!'>
+                  <div className='flex min-h-11 items-center justify-between gap-2 px-3'>
+                    <SettingLabel>{_('Search history')}</SettingLabel>
+                    <button
+                      type='button'
+                      aria-label={_('Clear search history')}
+                      className='focus-visible:ring-base-content/15 min-h-11 shrink-0 rounded-md px-2 text-[0.85em] focus-visible:outline-hidden focus-visible:ring-2'
+                      onClick={() => {
+                        if (searchTarget === 'books') onSearchQueryApply(searchQuery);
+                        clearLibrarySearchHistory(searchTarget);
+                        setSearchHistory([]);
+                        searchInputRef.current?.focus();
+                      }}
+                    >
+                      {_('Clear All')}
+                    </button>
+                  </div>
+                  <ul className='max-h-[min(20rem,50dvh)] overflow-y-auto py-1'>
+                    {matchingHistory.map((term) => (
+                      <li key={term} className='flex min-h-11 items-center gap-1 px-1'>
+                        <button
+                          type='button'
+                          data-history-term
+                          className='hover:bg-base-200 focus-visible:ring-base-content/15 flex min-h-11 min-w-0 flex-1 items-center gap-3 rounded-md px-3 text-start transition-colors duration-150 focus-visible:outline-hidden focus-visible:ring-2'
+                          onClick={() => applySearch(term)}
+                        >
+                          <ClockCounterClockwise
+                            aria-hidden='true'
+                            className='text-base-content/60 h-5 w-5 shrink-0'
+                          />
+                          <span className='truncate' dir='auto'>
+                            {term}
+                          </span>
+                        </button>
+                        <button
+                          type='button'
+                          aria-label={_('Remove {{term}} from search history', { term })}
+                          title={_('Remove from history')}
+                          className='btn btn-ghost btn-circle h-11 min-h-11 w-11 shrink-0 p-0 focus-visible:ring-base-content/15 focus-visible:outline-hidden focus-visible:ring-2'
+                          onClick={() => {
+                            if (searchTarget === 'books') onSearchQueryApply(searchQuery);
+                            removeLibrarySearchHistory(term, searchTarget);
+                            setSearchHistory(loadLibrarySearchHistory(searchTarget));
+                            searchInputRef.current?.focus();
+                          }}
+                        >
+                          <X aria-hidden='true' size={16} />
+                        </button>
+                      </li>
+                    ))}
+                  </ul>
+                  {searchTarget === 'books' && (
+                    <p className='text-base-content/65 px-3 py-2 text-[0.85em]'>
+                      {_('Search by field:')}{' '}
+                      <code dir='ltr'>author:tolkien or tag:"science fiction"</code>
+                    </p>
+                  )}
+                </BoxedList>
+              </div>
             )}
           </div>
-        ) : (
-          <div className='flex h-full items-center gap-x-2 sm:gap-x-4'>
-            <Dropdown
-              label={_('View Menu')}
-              className='exclude-title-bar-mousedown dropdown-bottom dropdown-end'
-              buttonClassName='btn btn-ghost h-8 min-h-8 w-8 p-0'
-              toggleButton={<DotsThreeCircle role='none' size={iconSize18} />}
-            >
-              <ViewMenu />
-            </Dropdown>
-            <Dropdown
-              label={_('Settings Menu')}
-              className='exclude-title-bar-mousedown dropdown-bottom dropdown-end'
-              buttonClassName='btn btn-ghost h-8 min-h-8 w-8 p-0'
-              toggleButton={<List role='none' size={iconSize18} />}
-            >
-              <SettingsMenu onPullLibrary={onPullLibrary} />
-            </Dropdown>
-            {appService?.hasWindowBar && isActive && (
-              <WindowButtons
-                headerRef={headerRef}
-                showMinimize={windowButtonVisible}
-                showMaximize={windowButtonVisible}
-                showClose={windowButtonVisible}
-              />
-            )}
-          </div>
-        )}
+        </div>
       </div>
     </div>
   );
