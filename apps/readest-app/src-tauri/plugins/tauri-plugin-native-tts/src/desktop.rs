@@ -185,6 +185,55 @@ impl<R: Runtime> NativeTts<R> {
     pub fn take_cold_playback(&self) -> crate::Result<TakeColdPlaybackResponse> {
         Err(crate::Error::UnsupportedPlatformError)
     }
+    pub fn baybook_status(&self) -> crate::Result<BaybookStatusResponse> {
+        Ok(BaybookStatusResponse {
+            supported: false,
+            unsupported_reason: Some("Baybook neural voice is only available on Android".to_string()),
+            downloaded: false,
+            downloading: false,
+            download_state: "unsupported".to_string(),
+            download_file: String::new(),
+            downloaded_bytes: 0,
+            total_bytes: 1_115_476_064,
+            error: None,
+            source: "auto".to_string(),
+            use_npu: false,
+            npu_generation: 0,
+            on_npu: false,
+            threads: 0,
+            model_loaded: false,
+        })
+    }
+    pub fn baybook_probe_sources(&self) -> crate::Result<BaybookProbeResponse> {
+        Err(crate::Error::UnsupportedPlatformError)
+    }
+    pub fn baybook_download_model(
+        &self,
+        _payload: BaybookDownloadArgs,
+    ) -> crate::Result<BaybookStatusResponse> {
+        Err(crate::Error::UnsupportedPlatformError)
+    }
+    pub fn baybook_cancel_download(&self) -> crate::Result<BaybookStatusResponse> {
+        Err(crate::Error::UnsupportedPlatformError)
+    }
+    pub fn baybook_delete_model(&self) -> crate::Result<BaybookStatusResponse> {
+        Err(crate::Error::UnsupportedPlatformError)
+    }
+    pub fn baybook_set_npu(
+        &self,
+        _payload: BaybookSetNpuArgs,
+    ) -> crate::Result<BaybookStatusResponse> {
+        Err(crate::Error::UnsupportedPlatformError)
+    }
+    pub fn baybook_synthesize(
+        &self,
+        _payload: BaybookSynthesizeArgs,
+    ) -> crate::Result<BaybookSynthesizeNativeResponse> {
+        Err(crate::Error::UnsupportedPlatformError)
+    }
+    pub fn baybook_cancel_synth(&self) -> crate::Result<()> {
+        Err(crate::Error::UnsupportedPlatformError)
+    }
 }
 
 impl<R: Runtime> NativeTts<R> {

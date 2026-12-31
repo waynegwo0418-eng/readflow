@@ -2,7 +2,6 @@ import clsx from 'clsx';
 import React, { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { useEnv } from '@/context/EnvContext';
 import { useSettingsStore } from '@/store/settingsStore';
-import { useResponsiveSize } from '@/hooks/useResponsiveSize';
 import { useTranslation } from '@/hooks/useTranslation';
 import { useCommandPalette } from '@/components/command-palette';
 import {
@@ -75,7 +74,6 @@ type TabConfig = {
 const SettingsDialog: React.FC<{ bookKey: string }> = ({ bookKey }) => {
   const _ = useTranslation();
   const { appService } = useEnv();
-  const closeIconSize = useResponsiveSize(16);
   const [isRtl] = useState(() => getDirFromUILanguage() === 'rtl');
   const tabsRef = useRef<HTMLDivElement | null>(null);
   const panelRef = useRef<HTMLDivElement | null>(null);
@@ -470,7 +468,7 @@ const SettingsDialog: React.FC<{ bookKey: string }> = ({ bookKey }) => {
         title={`${_('Search Settings')} (${getCommandPaletteShortcut()})`}
         className='btn btn-ghost flex h-8 min-h-8 w-8 items-center justify-center p-0'
       >
-        <MagnifyingGlass size={16} />
+        <MagnifyingGlass size={18} />
       </button>
       <Dropdown
         label={_('Settings Menu')}
@@ -494,7 +492,7 @@ const SettingsDialog: React.FC<{ bookKey: string }> = ({ bookKey }) => {
           'bg-base-300/65 eink:bg-transparent btn btn-ghost btn-circle hidden h-7 min-h-7 w-7 p-0 sm:flex'
         }
       >
-        <X size={closeIconSize} />
+        <X size={16} />
       </button>
     </div>
   );
@@ -545,35 +543,47 @@ const SettingsDialog: React.FC<{ bookKey: string }> = ({ bookKey }) => {
               role='group'
               aria-label={_('Settings Panels') + ' - ' + (currentPanel?.label || '')}
               className={clsx(
-                'dialog-tabs ms-1 flex h-10 w-full items-center gap-1 overflow-x-auto sm:ms-0',
+                'dialog-tabs flex h-11 w-full items-center gap-1 overflow-x-auto px-1 sm:h-10 sm:px-0',
               )}
               style={{ scrollbarWidth: 'none', msOverflowStyle: 'none' }}
             >
               {tabConfig
                 .filter((t) => !t.disabled)
-                .map(({ tab, icon: Icon, label }) => (
-                  <button
-                    key={tab}
-                    data-tab={tab}
-                    tabIndex={0}
-                    title={label}
-                    className={clsx(
-                      'btn btn-ghost text-base-content btn-sm gap-1 px-2 max-[350px]:px-1',
-                      activePanel === tab ? 'btn-active eink-bordered' : '',
-                    )}
-                    onClick={() => handleSetActivePanel(tab)}
-                  >
-                    <Icon className='me-0' />
-                    <span
+                .map(({ tab, icon: Icon, label }) => {
+                  const isActiveTab = activePanel === tab;
+                  return (
+                    <button
+                      key={tab}
+                      type='button'
+                      data-tab={tab}
+                      tabIndex={0}
+                      title={label}
+                      aria-label={label}
+                      aria-current={isActiveTab ? 'true' : undefined}
                       className={clsx(
-                        'hidden sm:inline',
-                        !(showAllTabLabels || activePanel === tab) && 'hidden!',
+                        'btn btn-ghost text-base-content h-10 min-h-10 flex-1 shrink-0 justify-center rounded-xl px-1.5 sm:btn-sm sm:h-8 sm:min-h-8 sm:flex-none sm:gap-1.5 sm:rounded-lg sm:px-2.5',
+                        isActiveTab
+                          ? 'bg-primary/14 text-primary sm:btn-active sm:text-base-content eink-bordered font-semibold'
+                          : 'text-base-content/65 hover:text-base-content',
                       )}
+                      onClick={() => handleSetActivePanel(tab)}
                     >
-                      {label}
-                    </span>
-                  </button>
-                ))}
+                      <Icon
+                        size={20}
+                        weight={isActiveTab ? 'duotone' : 'regular'}
+                        className='me-0 shrink-0'
+                      />
+                      <span
+                        className={clsx(
+                          'hidden sm:inline',
+                          !(showAllTabLabels || isActiveTab) && 'hidden!',
+                        )}
+                      >
+                        {label}
+                      </span>
+                    </button>
+                  );
+                })}
             </div>
             {canScrollTabsForward && (
               <button

@@ -1,6 +1,7 @@
 import clsx from 'clsx';
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { CheckCircle, Info, Warning, X, XCircle } from '@/components/icons';
+import { useTranslation } from '@/hooks/useTranslation';
 import { useThemeStore } from '@/store/themeStore';
 import { eventDispatcher } from '@/utils/event';
 import { getHorizontalInsetStyle } from '@/utils/insets';
@@ -13,6 +14,7 @@ interface ToastItem {
   type: ToastType;
   timeout: number;
   className: string;
+  replaceKey?: string;
   callback: (() => void) | null;
   action: { label: string; onAction: () => void } | null;
 }
@@ -27,6 +29,7 @@ const ACTION_TOAST_TIMEOUT = 4500;
 const EXIT_DURATION_MS = 220;
 
 export const Toast = () => {
+  const _ = useTranslation();
   const { safeAreaInsets, isIPhoneDuo } = useThemeStore();
   const [active, setActive] = useState<ToastItem | null>(null);
   const [isVisible, setIsVisible] = useState(false);
@@ -48,14 +51,14 @@ export const Toast = () => {
       <CheckCircle
         size={18}
         weight='duotone'
-        className='text-emerald-600 dark:text-emerald-400 eink:text-base-content'
+        className='text-emerald-600 theme-dark:text-emerald-400 eink:text-base-content'
       />
     ),
     warning: (
       <Warning
         size={18}
         weight='duotone'
-        className='text-amber-600 dark:text-amber-400 eink:text-base-content'
+        className='text-amber-600 theme-dark:text-amber-400 eink:text-base-content'
       />
     ),
     error: <XCircle size={18} weight='duotone' className='text-error eink:text-base-content' />,
@@ -127,6 +130,7 @@ export const Toast = () => {
         type = 'info',
         timeout,
         className = '',
+        replaceKey,
         callback = null,
         actionLabel,
         onAction,
@@ -144,9 +148,38 @@ export const Toast = () => {
         type,
         timeout: typeof timeout === 'number' && timeout > 0 ? timeout : defaultTimeout,
         className,
+        replaceKey: typeof replaceKey === 'string' && replaceKey ? replaceKey : undefined,
         callback: typeof callback === 'function' ? callback : null,
         action,
       };
+
+      // Replace an active toast with the same key in place (e.g. rapid sleep-timer cycling).
+      if (nextItem.replaceKey) {
+        queueRef.current = queueRef.current.filter(
+          (item) => item.replaceKey !== nextItem.replaceKey,
+        );
+        if (activeRef.current?.replaceKey === nextItem.replaceKey) {
+          clearTimers();
+          activeRef.current = nextItem;
+          setActive(nextItem);
+          setIsVisible(true);
+          if (nextItem.callback) {
+            callbackTimerRef.current = setTimeout(() => {
+              nextItem.callback?.();
+              callbackTimerRef.current = null;
+            }, nextItem.timeout);
+          }
+          dismissTimerRef.current = setTimeout(() => {
+            setIsVisible(false);
+            dismissTimerRef.current = null;
+            clearTimerRef.current = setTimeout(() => {
+              clearTimerRef.current = null;
+              advanceQueue();
+            }, EXIT_DURATION_MS);
+          }, nextItem.timeout);
+          return;
+        }
+      }
 
       // Deduplicate identical consecutive messages.
       const last = queueRef.current[queueRef.current.length - 1] ?? activeRef.current;
@@ -185,28 +218,18 @@ export const Toast = () => {
       role='status'
       aria-live='polite'
       data-capture-invalidating-overlay='true'
-      className={clsx(
-        'toast pointer-events-none z-[130] max-w-[min(var(--breakpoint-sm),calc(100vw-2rem))]',
-        isTopAnchored
-          ? 'toast-top toast-center sm:toast-end'
-          : 'toast-bottom toast-center sm:toast-end',
-        'not-eink:transition-all not-eink:duration-200 not-eink:ease-out motion-reduce:transition-none',
-        isVisible
-          ? 'translate-y-0 opacity-100'
-          : isTopAnchored
-            ? '-translate-y-2 opacity-0'
-            : 'translate-y-2 opacity-0',
-      )}
+      className='pointer-events-none fixed inset-x-4 z-[130] flex justify-center sm:inset-x-auto sm:end-4'
       style={{
         top: isTopAnchored
           ? `${(safeAreaInsets?.top || 0) + TOP_BAR_HEIGHT + TOAST_GAP}px`
           : undefined,
         bottom: !isTopAnchored
-          ? `calc(${safeAreaInsets?.bottom || 0}px + var(--now-playing-inset, 0px) + 5rem)`
+          ? `calc(${safeAreaInsets?.bottom || 0}px + var(--reader-bottom-overlay-inset, calc(var(--rf-bottom-bar-height, 0px) + var(--now-playing-inset, 0px))) + 0.75rem)`
           : undefined,
-        right: isSmViewport
-          ? getHorizontalInsetStyle(safeAreaInsets, isIPhoneDuo, TOAST_EDGE_GAP).paddingRight
-          : undefined,
+        insetInlineEnd:
+          isSmViewport && isIPhoneDuo
+            ? getHorizontalInsetStyle(safeAreaInsets, isIPhoneDuo, TOAST_EDGE_GAP).paddingRight
+            : undefined,
       }}
     >
       <div
@@ -223,9 +246,15 @@ export const Toast = () => {
           }
         }}
         className={clsx(
-          'alert pointer-events-auto flex min-h-0 items-center gap-2.5 rounded-2xl border px-4 py-3',
+          'alert pointer-events-auto flex min-h-0 max-w-[min(calc(100vw-2rem),26rem)] items-center gap-2.5 rounded-2xl border px-4 py-3',
           'not-eink:rf-surface-glass not-eink:border-[var(--border-subtle)] not-eink:shadow-[var(--shadow-float)] text-base-content',
+          'not-eink:transition-all not-eink:duration-200 not-eink:ease-out motion-reduce:transition-none',
           'eink:bg-base-100 eink:border-base-content eink:shadow-none',
+          isVisible
+            ? 'translate-y-0 opacity-100'
+            : isTopAnchored
+              ? '-translate-y-2 opacity-0'
+              : 'translate-y-2 opacity-0',
         )}
       >
         <div className='shrink-0'>{iconMap[active.type]}</div>
@@ -233,7 +262,7 @@ export const Toast = () => {
         <span
           className={clsx(
             'max-h-[40vh] flex-1 overflow-y-auto font-sans text-sm font-medium leading-snug',
-            'max-w-[72vw] whitespace-normal break-words sm:max-w-80',
+            'whitespace-normal break-words sm:max-w-80',
             active.className,
           )}
         >
@@ -264,7 +293,7 @@ export const Toast = () => {
             type='button'
             onClick={handleDismiss}
             className='text-base-content/55 hover:bg-base-200 hover:text-base-content shrink-0 rounded-lg p-1 transition-colors'
-            aria-label='Dismiss'
+            aria-label={_('Dismiss')}
           >
             <X size={14} weight='bold' />
           </button>

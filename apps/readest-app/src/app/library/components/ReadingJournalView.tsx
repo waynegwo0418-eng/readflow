@@ -13,6 +13,7 @@ import {
 } from '@/services/statistics/readingJournal';
 import type { ReadingMemoryItem } from '@/services/statistics/readingMemory';
 import { toDateKey } from '@/services/statistics/readingStats';
+import { formatSecondsAsMinutes } from '@/services/statistics/readingStats';
 import { formatDuration } from '@/utils/duration';
 import { getLocale } from '@/utils/misc';
 
@@ -103,7 +104,7 @@ export const ReadingJournalView: React.FC<ReadingJournalViewProps> = ({
     const book = bookMap.get(entry.bookMd5);
 
     if (entry.kind === 'session') {
-      const minutes = Math.max(1, Math.round(entry.durationSec / 60));
+      const minutes = formatSecondsAsMinutes(entry.durationSec);
       return (
         <button
           key={entry.id}
@@ -152,7 +153,7 @@ export const ReadingJournalView: React.FC<ReadingJournalViewProps> = ({
               'flex h-9 w-9 shrink-0 items-center justify-center rounded-xl',
               isFinished
                 ? 'bg-emerald-500/15 text-emerald-600 theme-dark:text-emerald-400'
-                : 'bg-sky-500/15 text-sky-600 theme-dark:text-sky-400',
+                : 'bg-blue-500/15 text-blue-600 theme-dark:text-blue-400',
             )}
           >
             {isFinished ? (
@@ -227,7 +228,7 @@ export const ReadingJournalView: React.FC<ReadingJournalViewProps> = ({
                 'shrink-0 rounded-full px-3.5 py-1.5 text-xs font-medium transition-colors',
                 filterKind === pill.id
                   ? 'bg-primary text-primary-content'
-                  : 'bg-base-100 text-base-content/75 border-base-content/10 border hover:bg-base-300/60',
+                  : 'bg-[var(--surface-elevated)] text-base-content/75 border-[var(--border-subtle)] border hover:bg-[var(--surface-subtle)]',
               )}
             >
               {pill.label}
@@ -268,11 +269,11 @@ export const ReadingJournalView: React.FC<ReadingJournalViewProps> = ({
                 </span>
                 {group.totalReadSec > 0 && (
                   <span className='text-base-content/55 text-[11px] tabular-nums'>
-                    {formatDuration(Math.max(1, Math.round(group.totalReadSec / 60)), _)}
+                    {formatDuration(formatSecondsAsMinutes(group.totalReadSec), _)}
                   </span>
                 )}
               </div>
-              <div className='bg-base-100 border-base-content/8 flex flex-col divide-y divide-base-content/6 rounded-2xl border p-1'>
+              <div className='bg-[var(--surface-elevated)] border-[var(--border-subtle)] flex flex-col divide-y divide-base-content/6 rounded-2xl border p-1'>
                 {group.entries.map(renderEntry)}
               </div>
             </div>

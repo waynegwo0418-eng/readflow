@@ -69,9 +69,11 @@ const AutoScrollControl: React.FC<AutoScrollControlProps> = ({
   const _ = useTranslation();
   const { appService } = useEnv();
   const isMobile = !!(appService?.isMobileApp || appService?.isMobile);
-  const { hoveredBookKey, viewStates } = useReaderStore();
+  const { hoveredBookKey, bottomBarTab, viewStates } = useReaderStore();
   const isTtsActive = !!viewStates?.[bookKey]?.ttsEnabled;
+  const isMobilePanelOpen = isMobile && hoveredBookKey === bookKey && !!bottomBarTab;
   const iconSize = useResponsiveSize(18);
+  const effectiveIconSize = isMobile ? 18 : iconSize;
 
   const [isBarVisible, setIsBarVisible] = useState(true);
   const hideTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -118,11 +120,47 @@ const AutoScrollControl: React.FC<AutoScrollControlProps> = ({
     }
   }, [speed, isMobile, startHideTimer]);
 
-  // Keep sleep timer & exit reachable whenever reader chrome is visible on mobile
-  const isVisible = isBarVisible || (isMobile && hoveredBookKey === bookKey);
+  // Keep sleep timer & exit reachable whenever reader chrome is visible on mobile,
+  // and tuck away when an expanded mobile footer panel (Font/Color/Progress) is open
+  // so the pill never covers sliders.
+  const isVisible =
+    !isMobilePanelOpen && (isBarVisible || (isMobile && hoveredBookKey === bookKey));
+  const isDesktopFooterShown = !isMobile && hoveredBookKey === bookKey;
+  const bottomClass = isTtsActive
+    ? isMobile && hoveredBookKey === bookKey
+      ? 'bottom-36'
+      : 'bottom-32'
+    : isMobile && hoveredBookKey === bookKey
+      ? 'bottom-20'
+      : isDesktopFooterShown
+        ? 'bottom-16'
+        : 'bottom-11';
+
+  // Publish active bottom overlay height so Toast floats cleanly above the pill.
+  useEffect(() => {
+    if (typeof document === 'undefined') return;
+    const root = document.documentElement;
+    if (!isVisible) {
+      root.style.removeProperty('--reader-bottom-overlay-inset');
+      return;
+    }
+    const insetPx = isTtsActive
+      ? isMobile && hoveredBookKey === bookKey
+        ? 196
+        : 178
+      : isMobile && hoveredBookKey === bookKey
+        ? 124
+        : isDesktopFooterShown
+          ? 112
+          : 92;
+    root.style.setProperty('--reader-bottom-overlay-inset', `${insetPx}px`);
+    return () => {
+      root.style.removeProperty('--reader-bottom-overlay-inset');
+    };
+  }, [isVisible, isTtsActive, isMobile, hoveredBookKey, isDesktopFooterShown]);
 
   const buttonClass = clsx(
-    'touch-target flex min-h-9 min-w-9 items-center justify-center rounded-full p-2',
+    'touch-target flex min-h-9 min-w-9 shrink-0 items-center justify-center rounded-full p-1.5',
     'transition-all duration-150 ease-out',
     'not-eink:hover:bg-base-200 active:scale-90',
   );
@@ -150,11 +188,7 @@ const AutoScrollControl: React.FC<AutoScrollControlProps> = ({
           // text it controls. Keep z-[35] below TTSMiniPlayer (z-40) and
           // unpinned SideBar/Notebook (z-[45]).
           'absolute left-1/2 z-[35] max-w-[calc(100%-1rem)] -translate-x-1/2',
-          isTtsActive
-            ? 'bottom-28'
-            : isMobile && hoveredBookKey === bookKey
-              ? 'bottom-24'
-              : 'bottom-9',
+          bottomClass,
           'transition-[opacity,transform] duration-200 ease-out',
           isVisible
             ? 'pointer-events-auto translate-y-0 scale-100 opacity-100'
@@ -198,7 +232,7 @@ const AutoScrollControl: React.FC<AutoScrollControlProps> = ({
         <div
           data-autoscroll-pill='true'
           className={clsx(
-            'text-base-content flex items-center gap-1 rounded-full px-3 py-1.5',
+            'text-base-content flex items-center gap-0.5 rounded-full px-2 py-1 sm:gap-1 sm:px-3 sm:py-1.5',
             'not-eink:bg-[var(--surface-elevated)] not-eink:border not-eink:border-[var(--border-subtle)] not-eink:shadow-lg eink-bordered eink:bg-base-100',
           )}
         >
@@ -209,11 +243,13 @@ const AutoScrollControl: React.FC<AutoScrollControlProps> = ({
             title={_('Slower')}
             aria-label={_('Slower')}
           >
-            <Minus size={iconSize} />
+            <Minus size={effectiveIconSize} className='shrink-0' />
           </button>
 
-          <div className='flex min-w-[3.5rem] items-center justify-center'>
-            <span className='text-sm font-medium tabular-nums'>{speed}%</span>
+          <div className='flex min-w-[2.75rem] shrink-0 items-center justify-center sm:min-w-[3.5rem]'>
+            <span className='whitespace-nowrap text-xs font-medium tabular-nums sm:text-sm'>
+              {speed}%
+            </span>
           </div>
 
           <button
@@ -223,10 +259,10 @@ const AutoScrollControl: React.FC<AutoScrollControlProps> = ({
             title={_('Faster')}
             aria-label={_('Faster')}
           >
-            <Plus size={iconSize} />
+            <Plus size={effectiveIconSize} className='shrink-0' />
           </button>
 
-          <div className='bg-base-content/10 mx-1 h-4 w-px' />
+          <div className='bg-base-content/10 mx-0.5 h-4 w-px shrink-0 sm:mx-1' />
 
           <button
             onClick={onTogglePause}
@@ -235,20 +271,20 @@ const AutoScrollControl: React.FC<AutoScrollControlProps> = ({
             aria-label={paused ? _('Play') : _('Pause')}
           >
             {paused ? (
-              <Play size={iconSize} weight='duotone' />
+              <Play size={effectiveIconSize} weight='duotone' className='shrink-0' />
             ) : (
-              <Pause size={iconSize} weight='duotone' />
+              <Pause size={effectiveIconSize} weight='duotone' className='shrink-0' />
             )}
           </button>
 
           {onCycleSleepTimer && (
             <>
-              <div className='bg-base-content/10 mx-1 h-4 w-px' />
+              <div className='bg-base-content/10 mx-0.5 h-4 w-px shrink-0 sm:mx-1' />
               <button
                 onClick={onCycleSleepTimer}
                 className={clsx(
                   buttonClass,
-                  'gap-1 px-2',
+                  'gap-1 whitespace-nowrap px-2',
                   sleepTimerMinutes ? 'text-primary' : 'text-base-content/80',
                 )}
                 title={
@@ -258,7 +294,11 @@ const AutoScrollControl: React.FC<AutoScrollControlProps> = ({
                 }
                 aria-label={_('Sleep Timer')}
               >
-                <Moon size={iconSize} weight={sleepTimerMinutes ? 'duotone' : 'regular'} />
+                <Moon
+                  size={effectiveIconSize}
+                  weight={sleepTimerMinutes ? 'duotone' : 'regular'}
+                  className='shrink-0'
+                />
                 {sleepDeadline !== null ? (
                   <SleepCountdown deadline={sleepDeadline} visible={isVisible} />
                 ) : (
@@ -272,7 +312,7 @@ const AutoScrollControl: React.FC<AutoScrollControlProps> = ({
             </>
           )}
 
-          <div className='bg-base-content/10 mx-1 h-4 w-px' />
+          <div className='bg-base-content/10 mx-0.5 h-4 w-px shrink-0 sm:mx-1' />
 
           <button
             onClick={onStop}
@@ -280,7 +320,7 @@ const AutoScrollControl: React.FC<AutoScrollControlProps> = ({
             title={_('Exit Auto Scroll')}
             aria-label={_('Exit Auto Scroll')}
           >
-            <X size={iconSize} />
+            <X size={effectiveIconSize} className='shrink-0' />
           </button>
         </div>
       </div>

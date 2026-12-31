@@ -164,7 +164,7 @@ const Reader: React.FC<{ ids?: string }> = ({ ids }) => {
       dismissSystemUI();
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [hoveredBookKey]);
+  }, [hoveredBookKey, settings.alwaysShowStatusBar, isDarkMode, systemUIAlwaysHidden]);
 
   const isWebPwa = appService?.appPlatform === 'web' && appService.hasSafeAreaInset;
 

@@ -175,7 +175,7 @@ const persistAmbientIsDarkMode = (isDark: boolean) => {
   }
 };
 
-const resolveThemePalette = (themeColor: string, isDarkMode: boolean): Palette => {
+export const resolveThemePalette = (themeColor: string, isDarkMode: boolean): Palette => {
   let matched = themes.find((theme) => theme.name === themeColor);
   if (!matched && typeof window !== 'undefined' && window.localStorage) {
     try {

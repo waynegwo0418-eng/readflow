@@ -29,6 +29,7 @@ import {
   SettingsSelect,
   SettingsSwitchRow,
 } from './primitives';
+import BaybookTTSSettingsCard from './BaybookTTSSettingsCard';
 import CustomTTSServices from './CustomTTSServices';
 import TTSVoicesPage from './TTSVoicesPage';
 import TTSHighlightStyleEditor, { TTSHighlightStyle } from './theme/TTSHighlightStyleEditor';
@@ -271,6 +272,8 @@ const TTSPanel: React.FC<SettingsPanelPanelProp> = ({ bookKey, onRegisterReset }
           data-setting-id='settings.tts.customServices'
         />
       </BoxedList>
+
+      {appService?.isAndroidApp && <BaybookTTSSettingsCard />}
 
       <TTSHighlightStyleEditor
         granularity={ttsHighlightGranularity}

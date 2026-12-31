@@ -550,9 +550,11 @@ const Dialog: React.FC<DialogProps> = ({
               ? `${Math.max(safeAreaInsets?.top || 0, systemUIVisible ? statusBarHeight : 0)}px`
               : '0px',
           paddingBottom:
-            appService?.hasSafeAreaInset && fullScreen
-              ? `${(safeAreaInsets?.bottom || 0) * 0.33}px`
-              : undefined,
+            appService?.hasSafeAreaInset && isMobile && keyboardInset === 0
+              ? `${Math.max(12, safeAreaInsets?.bottom || 0)}px`
+              : appService?.hasSafeAreaInset && fullScreen
+                ? `${(safeAreaInsets?.bottom || 0) * 0.33}px`
+                : undefined,
           // The mobile sheet is edge to edge; pad (not margin) it clear of a
           // side status strip / camera cutout (iPhone Duo, #6307).
           ...(isMobile ? getHorizontalInsetStyle(safeAreaInsets, isIPhoneDuo) : {}),

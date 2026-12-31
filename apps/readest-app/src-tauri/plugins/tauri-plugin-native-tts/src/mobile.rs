@@ -86,6 +86,63 @@ impl<R: Runtime> NativeTts<R> {
             .run_mobile_plugin("get_all_voices", ())
             .map_err(Into::into)
     }
+
+    pub fn baybook_status(&self) -> crate::Result<BaybookStatusResponse> {
+        self.0
+            .run_mobile_plugin("baybook_status", ())
+            .map_err(Into::into)
+    }
+
+    pub fn baybook_probe_sources(&self) -> crate::Result<BaybookProbeResponse> {
+        self.0
+            .run_mobile_plugin("baybook_probe_sources", ())
+            .map_err(Into::into)
+    }
+
+    pub fn baybook_download_model(
+        &self,
+        payload: BaybookDownloadArgs,
+    ) -> crate::Result<BaybookStatusResponse> {
+        self.0
+            .run_mobile_plugin("baybook_download_model", payload)
+            .map_err(Into::into)
+    }
+
+    pub fn baybook_cancel_download(&self) -> crate::Result<BaybookStatusResponse> {
+        self.0
+            .run_mobile_plugin("baybook_cancel_download", ())
+            .map_err(Into::into)
+    }
+
+    pub fn baybook_delete_model(&self) -> crate::Result<BaybookStatusResponse> {
+        self.0
+            .run_mobile_plugin("baybook_delete_model", ())
+            .map_err(Into::into)
+    }
+
+    pub fn baybook_set_npu(
+        &self,
+        payload: BaybookSetNpuArgs,
+    ) -> crate::Result<BaybookStatusResponse> {
+        self.0
+            .run_mobile_plugin("baybook_set_npu", payload)
+            .map_err(Into::into)
+    }
+
+    pub fn baybook_synthesize(
+        &self,
+        payload: BaybookSynthesizeArgs,
+    ) -> crate::Result<BaybookSynthesizeNativeResponse> {
+        self.0
+            .run_mobile_plugin("baybook_synthesize", payload)
+            .map_err(Into::into)
+    }
+
+    pub fn baybook_cancel_synth(&self) -> crate::Result<()> {
+        self.0
+            .run_mobile_plugin("baybook_cancel_synth", ())
+            .map_err(Into::into)
+    }
 }
 
 impl<R: Runtime> NativeTts<R> {

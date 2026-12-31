@@ -220,7 +220,7 @@ export const HomeTab: React.FC<HomeTabProps> = ({
           ref={titlebarRef}
           className={clsx(
             'titlebar z-20 flex h-10 w-full shrink-0 items-center justify-end pe-3 ps-4 sm:h-[44px] sm:pe-4',
-            isTrafficLightVisible && 'pl-16!',
+            isTrafficLightVisible && 'max-md:pl-16!',
           )}
         >
           {isActive && (
@@ -282,8 +282,9 @@ export const HomeTab: React.FC<HomeTabProps> = ({
           style={{ paddingTop: appService?.hasWindowBar ? '0px' : topSafePadding }}
         >
           <div
-            className='mx-auto flex w-full max-w-5xl flex-col gap-5 px-4 pb-8 pt-2 sm:px-6 lg:px-8'
+            className='mx-auto flex w-full max-w-6xl flex-col gap-5 px-4 pt-2 sm:px-6 lg:px-8'
             style={{
+              paddingBottom: 'calc(2rem + var(--now-playing-inset, 0px))',
               transform:
                 pullOffsetPx > 0 ? `translate3d(0, ${pullOffsetPx.toFixed(1)}px, 0)` : undefined,
               transition:
@@ -718,14 +719,14 @@ export const HomeTab: React.FC<HomeTabProps> = ({
                     <CaretRight size={14} className='rtl:-scale-x-100' />
                   </button>
                 </div>
-                <div className='grid grid-cols-3 gap-3.5 sm:grid-cols-6'>
+                <div className='flex flex-wrap gap-3.5'>
                   {finishedBooks.map((book) => (
                     <button
                       key={book.hash}
                       type='button'
                       onClick={() => onOpenBook(book)}
                       data-book-cover-hash={book.hash}
-                      className='flex flex-col text-start transition-transform duration-150 active:scale-[0.97]'
+                      className='flex w-[96px] shrink-0 flex-col text-start transition-transform duration-150 active:scale-[0.97] sm:w-[112px]'
                     >
                       <div className='aspect-2/3 w-full overflow-hidden rounded-lg shadow-sm'>
                         <BookCover

@@ -783,26 +783,26 @@ const ControlPanel: React.FC<SettingsPanelPanelProp> = ({ bookKey, onRegisterRes
             <div className='flex gap-4'>
               <div className='lg:tooltip lg:tooltip-bottom' data-tip={_('Auto')}>
                 <button
-                  className={`btn btn-ghost btn-circle btn-sm ${screenOrientation === 'auto' ? 'btn-active bg-base-300 eink-bordered' : ''}`}
+                  className={`btn btn-ghost btn-circle btn-sm touch-target ${screenOrientation === 'auto' ? 'btn-active bg-base-300 eink-bordered' : ''}`}
                   onClick={() => setScreenOrientation('auto')}
                 >
-                  <MdOutlineScreenRotation />
+                  <MdOutlineScreenRotation size={18} />
                 </button>
               </div>
               <div className='lg:tooltip lg:tooltip-bottom' data-tip={_('Portrait')}>
                 <button
-                  className={`btn btn-ghost btn-circle btn-sm ${screenOrientation === 'portrait' ? 'btn-active bg-base-300 eink-bordered' : ''}`}
+                  className={`btn btn-ghost btn-circle btn-sm touch-target ${screenOrientation === 'portrait' ? 'btn-active bg-base-300 eink-bordered' : ''}`}
                   onClick={() => setScreenOrientation('portrait')}
                 >
-                  <IoPhonePortraitOutline />
+                  <IoPhonePortraitOutline size={18} />
                 </button>
               </div>
               <div className='lg:tooltip lg:tooltip-bottom' data-tip={_('Landscape')}>
                 <button
-                  className={`btn btn-ghost btn-circle btn-sm ${screenOrientation === 'landscape' ? 'btn-active bg-base-300 eink-bordered' : ''}`}
+                  className={`btn btn-ghost btn-circle btn-sm touch-target ${screenOrientation === 'landscape' ? 'btn-active bg-base-300 eink-bordered' : ''}`}
                   onClick={() => setScreenOrientation('landscape')}
                 >
-                  <IoPhoneLandscapeOutline />
+                  <IoPhoneLandscapeOutline size={18} />
                 </button>
               </div>
             </div>

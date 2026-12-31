@@ -90,6 +90,7 @@ export const useAutoScroll = (
   const [sleepTimerMinutes, setSleepTimerMinutes] = useState<number | null>(null);
   const [sleepDeadline, setSleepDeadline] = useState<number | null>(null);
   const [remainingSleepSeconds, setRemainingSleepSeconds] = useState<number | null>(null);
+  const remainingSleepSecondsRef = useRef<number | null>(null);
   const sleepDeadlineRef = useRef<number | null>(null);
   const [wipe, setWipe] = useState(false);
   // The session's mode, for the scroller callbacks created once below.
@@ -139,6 +140,7 @@ export const useAutoScroll = (
     setActive(false);
     setPaused(false);
     sleepDeadlineRef.current = null;
+    remainingSleepSecondsRef.current = null;
     setSleepTimerMinutes(null);
     setSleepDeadline(null);
     setRemainingSleepSeconds(null);
@@ -452,14 +454,17 @@ export const useAutoScroll = (
     if (sleepDeadlineRef.current !== null) {
       const rem = Math.max(1, Math.ceil((sleepDeadlineRef.current - Date.now()) / 1000));
       sleepDeadlineRef.current = null;
+      remainingSleepSecondsRef.current = rem;
       setSleepDeadline(null);
       setRemainingSleepSeconds(rem);
     }
   };
   const resumeSleepTimer = () => {
-    if (remainingSleepSeconds !== null && remainingSleepSeconds > 0) {
-      const deadline = Date.now() + remainingSleepSeconds * 1000;
+    const rem = remainingSleepSecondsRef.current;
+    if (rem !== null && rem > 0) {
+      const deadline = Date.now() + rem * 1000;
       sleepDeadlineRef.current = deadline;
+      remainingSleepSecondsRef.current = null;
       setRemainingSleepSeconds(null);
       setSleepDeadline(deadline);
     }
@@ -547,6 +552,7 @@ export const useAutoScroll = (
   const setSleepTimer = useCallback((minutes: number | null) => {
     if (minutes === null || minutes <= 0) {
       sleepDeadlineRef.current = null;
+      remainingSleepSecondsRef.current = null;
       setSleepTimerMinutes(null);
       setSleepDeadline(null);
       setRemainingSleepSeconds(null);
@@ -556,11 +562,13 @@ export const useAutoScroll = (
     setSleepTimerMinutes(minutes);
     if (sessionPausedRef.current) {
       sleepDeadlineRef.current = null;
+      remainingSleepSecondsRef.current = secs;
       setSleepDeadline(null);
       setRemainingSleepSeconds(secs);
     } else {
       const deadline = Date.now() + secs * 1000;
       sleepDeadlineRef.current = deadline;
+      remainingSleepSecondsRef.current = null;
       setRemainingSleepSeconds(null);
       setSleepDeadline(deadline);
     }
@@ -579,6 +587,7 @@ export const useAutoScroll = (
     setSleepTimer(nextMinutes);
     eventDispatcher.dispatch('toast', {
       type: 'info',
+      replaceKey: 'autoscroll-sleep-timer',
       message: nextMinutes
         ? _('Sleep timer: {{minutes}} min', { minutes: nextMinutes })
         : _('Sleep timer off'),

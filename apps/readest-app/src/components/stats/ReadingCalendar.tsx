@@ -9,6 +9,7 @@ import type { ReadingSpeed } from '@/types/statistics';
 import type { StatisticsDb } from '@/services/statistics/statisticsDb';
 import {
   type BookReading,
+  formatSecondsAsMinutes,
   getCalendarDays,
   getDailyBookReadings,
   getDailyReadingSpeeds,
@@ -164,7 +165,7 @@ const ReadingCalendar: React.FC<ReadingCalendarProps> = ({ db, daily }) => {
   const selectedBooks = readings.get(selected) ?? [];
   const selectedSpeed = result?.month === month ? (result.speeds.get(selected) ?? []) : [];
   const speed = formatReadingSpeed(selectedSpeed, locale, _);
-  const time = (seconds: number) => formatDuration(Math.floor(seconds / 60), _);
+  const time = (seconds: number) => formatDuration(formatSecondsAsMinutes(seconds), _);
   const formatDay = (key: string) =>
     new Date(`${key}T00:00:00`).toLocaleDateString(locale, {
       year: 'numeric',

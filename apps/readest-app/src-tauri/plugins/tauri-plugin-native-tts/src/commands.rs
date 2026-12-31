@@ -96,6 +96,89 @@ pub(crate) async fn get_all_voices<R: Runtime>(
 }
 
 #[command]
+pub(crate) async fn baybook_status<R: Runtime>(
+    app: AppHandle<R>,
+) -> Result<BaybookStatusResponse> {
+    tauri::async_runtime::spawn_blocking(move || app.native_tts().baybook_status())
+        .await
+        .map_err(|error| crate::Error::NativeTTSError(error.to_string()))?
+}
+
+#[command]
+pub(crate) async fn baybook_probe_sources<R: Runtime>(
+    app: AppHandle<R>,
+) -> Result<BaybookProbeResponse> {
+    tauri::async_runtime::spawn_blocking(move || app.native_tts().baybook_probe_sources())
+        .await
+        .map_err(|error| crate::Error::NativeTTSError(error.to_string()))?
+}
+
+#[command]
+pub(crate) async fn baybook_download_model<R: Runtime>(
+    app: AppHandle<R>,
+    payload: Option<BaybookDownloadArgs>,
+) -> Result<BaybookStatusResponse> {
+    let payload = payload.unwrap_or_default();
+    tauri::async_runtime::spawn_blocking(move || app.native_tts().baybook_download_model(payload))
+        .await
+        .map_err(|error| crate::Error::NativeTTSError(error.to_string()))?
+}
+
+#[command]
+pub(crate) async fn baybook_cancel_download<R: Runtime>(
+    app: AppHandle<R>,
+) -> Result<BaybookStatusResponse> {
+    tauri::async_runtime::spawn_blocking(move || app.native_tts().baybook_cancel_download())
+        .await
+        .map_err(|error| crate::Error::NativeTTSError(error.to_string()))?
+}
+
+#[command]
+pub(crate) async fn baybook_delete_model<R: Runtime>(
+    app: AppHandle<R>,
+) -> Result<BaybookStatusResponse> {
+    tauri::async_runtime::spawn_blocking(move || app.native_tts().baybook_delete_model())
+        .await
+        .map_err(|error| crate::Error::NativeTTSError(error.to_string()))?
+}
+
+#[command]
+pub(crate) async fn baybook_set_npu<R: Runtime>(
+    app: AppHandle<R>,
+    payload: BaybookSetNpuArgs,
+) -> Result<BaybookStatusResponse> {
+    tauri::async_runtime::spawn_blocking(move || app.native_tts().baybook_set_npu(payload))
+        .await
+        .map_err(|error| crate::Error::NativeTTSError(error.to_string()))?
+}
+
+#[command]
+pub(crate) async fn baybook_synthesize<R: Runtime>(
+    app: AppHandle<R>,
+    payload: BaybookSynthesizeArgs,
+) -> Result<tauri::ipc::Response> {
+    let result = tauri::async_runtime::spawn_blocking(move || {
+        app.native_tts().baybook_synthesize(payload)
+    })
+    .await
+    .map_err(|error| crate::Error::NativeTTSError(error.to_string()))??;
+    if result.cancelled || result.path.is_empty() {
+        return Ok(tauri::ipc::Response::new(Vec::<u8>::new()));
+    }
+    let bytes = std::fs::read(&result.path)
+        .map_err(|error| crate::Error::NativeTTSError(error.to_string()))?;
+    let _ = std::fs::remove_file(&result.path);
+    Ok(tauri::ipc::Response::new(bytes))
+}
+
+#[command]
+pub(crate) async fn baybook_cancel_synth<R: Runtime>(app: AppHandle<R>) -> Result<()> {
+    tauri::async_runtime::spawn_blocking(move || app.native_tts().baybook_cancel_synth())
+        .await
+        .map_err(|error| crate::Error::NativeTTSError(error.to_string()))?
+}
+
+#[command]
 pub(crate) async fn set_media_session_active<R: Runtime>(
     app: AppHandle<R>,
     payload: SetMediaSessionActiveRequest,

@@ -23,12 +23,11 @@ const MobileFooterBar: React.FC<FooterBarChildProps> = ({
   const marginIconSize = useResponsiveSize(20);
   const isIPhoneDuo = useThemeStore((s) => s.isIPhoneDuo);
   // iPhone Duo's status-bar strip reports as a large left/right inset (#6307);
-  // the bases match the panels' px-4 and the bar's px-8.
+  // the bases match the panels' px-4 and the bar's px-6.
   const panelInsetStyle = getHorizontalInsetStyle(gridInsets, isIPhoneDuo, 16);
-  const barInsetStyle = getHorizontalInsetStyle(gridInsets, isIPhoneDuo, 32);
-  const bottomOffset = isMobile
-    ? `${Math.max(12, Math.round(gridInsets.bottom * 0.33 + 12)) + 52}px`
-    : '64px';
+  const barInsetStyle = getHorizontalInsetStyle(gridInsets, isIPhoneDuo, 24);
+  // Anchor slide-up panels flush to the top edge of NavigationBar (0px gap on every inset).
+  const bottomOffset = isMobile ? '100%' : '64px';
 
   return (
     <>

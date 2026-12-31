@@ -77,7 +77,7 @@ export const NavigationPanel: React.FC<NavigationPanelProps> = ({
   );
 
   const classes = clsx(
-    'footerbar-progress-mobile not-eink:bg-[var(--surface-elevated)] not-eink:border-t not-eink:border-[var(--border-subtle)] eink:bg-base-100 absolute flex w-full flex-col items-center gap-y-8 px-4 transition-transform duration-150',
+    'footerbar-progress-mobile not-eink:bg-[var(--surface-elevated)] not-eink:border-t not-eink:border-[var(--border-subtle)] eink:bg-base-100 absolute z-20 flex w-full flex-col items-center gap-y-8 px-4 transition-transform duration-150',
     'eink:border-base-content eink:border-t',
     !forceMobileLayout && 'sm:hidden',
     // Paddings stay constant in both states (the slide is transform-only) so

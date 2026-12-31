@@ -4,6 +4,7 @@ import { useSettingsStore } from '@/store/settingsStore';
 import type { CustomTTSService } from '@/types/customTTS';
 import { getAccessToken } from '@/utils/access';
 import { NativeTTSClient } from './NativeTTSClient';
+import { BAYBOOK_TTS_PROVIDER_ID, BaybookSpeechProvider } from './providers/baybook';
 import {
   CUSTOM_TTS_PROVIDER_ID,
   OpenAICompatibleSpeechProvider,
@@ -35,6 +36,7 @@ const PREVIEW_ENGINES = new Set([
   EDGE_TTS_ENGINE,
   READEST_TTS_ENGINE,
   CUSTOM_TTS_PROVIDER_ID,
+  BAYBOOK_TTS_PROVIDER_ID,
   WEB_SPEECH_ENGINE,
   NATIVE_TTS_ENGINE,
 ]);
@@ -206,6 +208,10 @@ export const playVoicePreview = async (
     data = await fetchReadestVoicePreview({ text, voice: voiceId, lang }, signal);
   } else if (engine === CUSTOM_TTS_PROVIDER_ID) {
     const provider = new OpenAICompatibleSpeechProvider(customServices, async () => true);
+    data = (await provider.synthesize({ lang, text, voice: voiceId, pitch: 1 }, signal)).audio;
+  } else if (engine === BAYBOOK_TTS_PROVIDER_ID) {
+    const provider = new BaybookSpeechProvider(true);
+    if (!(await provider.init())) throw new Error('Baybook voice model is not ready');
     data = (await provider.synthesize({ lang, text, voice: voiceId, pitch: 1 }, signal)).audio;
   } else {
     throw new Error(`No preview for ${engine}`);

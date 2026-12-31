@@ -53,6 +53,11 @@
         <meta-data android:name="io.sentry.environment" android:value="production" />
         <meta-data android:name="io.sentry.ndk.enable" android:value="false" />
 
+        <!-- Optional Qualcomm FastRPC library for Baybook Hexagon NPU voice acceleration -->
+        <uses-native-library
+            android:name="libcdsprpc.so"
+            android:required="false" />
+
         <activity
             android:configChanges="orientation|keyboardHidden|keyboard|navigation|screenSize|locale|smallestScreenSize|screenLayout|uiMode"
             android:launchMode="singleTask"

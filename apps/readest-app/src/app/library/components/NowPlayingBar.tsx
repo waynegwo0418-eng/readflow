@@ -171,16 +171,14 @@ const NowPlayingBar = ({ isSelectMode, hasBottomTabBar = false }: NowPlayingBarP
       role='status'
       aria-label={`${_('Reading aloud')}: ${title}`}
       className={clsx(
-        'pointer-events-none fixed bottom-0 start-1/2 z-40 -translate-x-1/2 rtl:translate-x-1/2',
+        'pointer-events-none fixed bottom-0 start-1/2 z-40 -translate-x-1/2 rtl:translate-x-1/2 md:start-[calc(50%+36px)] lg:start-[calc(50%+102px)]',
         'motion-safe:transition-opacity motion-safe:duration-150',
         entered ? 'opacity-100' : 'opacity-0',
       )}
       style={{
-        paddingBottom: `${
-          hasBottomTabBar && !isSelectMode
-            ? (safeAreaInsets?.bottom ?? 0) + 66
-            : (safeAreaInsets?.bottom ?? 0) + 16
-        }px`,
+        paddingBottom: hasBottomTabBar
+          ? `calc(${safeAreaInsets?.bottom ?? 0}px + var(--rf-bottom-bar-height, 0px) + 12px)`
+          : `${(safeAreaInsets?.bottom ?? 0) + 16}px`,
       }}
     >
       <div

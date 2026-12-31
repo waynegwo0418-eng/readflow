@@ -154,7 +154,7 @@ const LibraryHeader: React.FC<LibraryHeaderProps> = ({
           ref={titlebarRef}
           className={clsx(
             'titlebar z-20 flex h-10 w-full shrink-0 items-center justify-end pe-3 ps-4 sm:h-[44px] sm:pe-4',
-            isTrafficLightVisible && 'pl-16!',
+            isTrafficLightVisible && 'max-md:pl-16!',
           )}
         >
           {isActive && (
@@ -168,7 +168,7 @@ const LibraryHeader: React.FC<LibraryHeaderProps> = ({
         </div>
       )}
       <div
-        className='mx-auto flex w-full max-w-5xl flex-col justify-center gap-2 px-4 pb-2 pt-2 sm:px-6 lg:px-8'
+        className='mx-auto flex w-full max-w-6xl flex-col justify-center gap-2 px-4 pb-2 pt-2 sm:px-6 lg:px-8'
         style={{
           paddingTop:
             !appService?.hasWindowBar && appService?.hasSafeAreaInset
@@ -256,7 +256,7 @@ const LibraryHeader: React.FC<LibraryHeaderProps> = ({
               }
             }}
           >
-            <div className='relative flex h-9 w-full items-center'>
+            <div className='relative flex h-10 w-full items-center sm:h-9'>
               {/* The icon doubles as the mode indicator and toggle: magnifier
                 for book search, full-text glyph for content search. */}
               <div className='absolute inset-y-0 start-0 z-10 flex items-center'>
@@ -387,7 +387,7 @@ const LibraryHeader: React.FC<LibraryHeaderProps> = ({
                 id={historyId}
                 role='region'
                 aria-label={_('Search history')}
-                className='settings-content absolute start-4 end-0 top-full z-20 mt-2'
+                className='settings-content absolute inset-x-0 top-full z-20 mt-2'
               >
                 <BoxedList cardClassName='rounded-xl shadow-lg' innerClassName='ps-0!'>
                   <div className='flex min-h-11 items-center justify-between gap-2 px-3'>

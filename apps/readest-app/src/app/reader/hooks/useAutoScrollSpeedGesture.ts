@@ -65,25 +65,34 @@ export const useAutoScrollSpeedGesture = (autoScroll: AutoScrollState, bookKey?:
       // parent realm, so screen coordinates match the app viewport. The app
       // document's own client coordinates are that viewport already.
       const own = doc === document;
-      const pointOf = (t: Touch) => {
-        if (own) return { x: t.clientX, y: t.clientY };
+      const getBounds = () => {
+        if (own) return { left: 0, width: window.innerWidth, height: window.innerHeight };
         const frameRect = doc.defaultView?.frameElement?.getBoundingClientRect?.();
         if (frameRect && frameRect.width > 0) {
-          return { x: t.screenX - window.screenX, y: t.screenY - window.screenY };
+          return { left: frameRect.left, width: frameRect.width, height: window.innerHeight };
         }
-        return { x: t.screenX - window.screenX, y: t.screenY - window.screenY };
+        return { left: 0, width: window.innerWidth, height: window.innerHeight };
+      };
+      const pointOf = (t: Touch) => {
+        if (own) return { x: t.clientX, y: t.clientY };
+        const bounds = getBounds();
+        return {
+          x: t.screenX - window.screenX - bounds.left,
+          y: t.screenY - window.screenY,
+        };
       };
 
       const onTouchStart = (e: TouchEvent) => {
         resetGesture();
+        if (e.touches.length !== 1) return;
         if (!latestRef.current.active || !accept(e)) return;
         const selection = doc.getSelection?.();
         if (selection && !selection.isCollapsed) return; // don't hijack selection
         const t = e.touches[0];
         if (!t) return;
         const { x, y } = pointOf(t);
-        const viewWidth = window.innerWidth;
-        viewHeightRef.current = window.innerHeight;
+        const { width: viewWidth, height: viewHeight } = getBounds();
+        viewHeightRef.current = viewHeight;
         startXRef.current = x;
         startYRef.current = y;
         armedRef.current = isInRightEdge(
@@ -97,7 +106,7 @@ export const useAutoScrollSpeedGesture = (autoScroll: AutoScrollState, bookKey?:
 
       const onTouchMove = (e: TouchEvent) => {
         if (!armedRef.current) return;
-        if (!latestRef.current.active) {
+        if (e.touches.length !== 1 || !latestRef.current.active) {
           resetGesture();
           return;
         }

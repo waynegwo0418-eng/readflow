@@ -74,7 +74,9 @@ describe('Toast queue and surface', () => {
 
     const status = screen.getByRole('status');
     expect(status.className).toContain('pointer-events-none');
-    expect(status.className).toContain('toast-bottom');
+    expect(status.className).not.toContain('toast-center');
+    expect(status.className).toContain('inset-x-4');
+    expect(status.style.bottom).not.toBe('');
     expect(status.querySelector('.alert')?.className).toContain('pointer-events-auto');
     expect(screen.getByText('First toast')).toBeTruthy();
 
@@ -83,7 +85,7 @@ describe('Toast queue and surface', () => {
     });
 
     const secondStatus = screen.getByRole('status');
-    expect(secondStatus.className).toContain('toast-top');
+    expect(secondStatus.style.top).not.toBe('');
     expect(screen.getByText('Second toast')).toBeTruthy();
 
     act(() => {

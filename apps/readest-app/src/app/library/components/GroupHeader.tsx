@@ -73,7 +73,7 @@ const GroupHeader: React.FC<GroupHeaderProps> = ({
   };
 
   return (
-    <div className='flex items-center gap-2 px-4 py-2'>
+    <div className='mx-auto flex w-full max-w-6xl items-center gap-2 px-4 py-2 sm:px-6 lg:px-8'>
       <button
         onClick={handleBack}
         className='btn btn-ghost btn-sm h-8 min-h-8 px-2'

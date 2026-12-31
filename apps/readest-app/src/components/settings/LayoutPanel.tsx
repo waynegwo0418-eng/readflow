@@ -642,31 +642,31 @@ const LayoutPanel: React.FC<SettingsPanelPanelProp> = ({ bookKey, onRegisterRese
           <div className='flex gap-4'>
             <button
               title={_('Default')}
-              className={`btn btn-ghost btn-circle btn-sm ${writingMode === 'auto' ? 'btn-active bg-base-300 eink-bordered' : ''}`}
+              className={`btn btn-ghost btn-circle btn-sm touch-target ${writingMode === 'auto' ? 'btn-active bg-base-300 eink-bordered' : ''}`}
               onClick={() => setWritingMode('auto')}
             >
-              <MdOutlineAutoMode />
+              <MdOutlineAutoMode size={18} />
             </button>
 
             <button
               title={_('Horizontal Direction')}
-              className={`btn btn-ghost btn-circle btn-sm ${writingMode === 'horizontal-tb' ? 'btn-active bg-base-300 eink-bordered' : ''}`}
+              className={`btn btn-ghost btn-circle btn-sm touch-target ${writingMode === 'horizontal-tb' ? 'btn-active bg-base-300 eink-bordered' : ''}`}
               onClick={() => setWritingMode('horizontal-tb')}
             >
-              <MdOutlineTextRotationNone />
+              <MdOutlineTextRotationNone size={18} />
             </button>
 
             <button
               title={_('Vertical Direction')}
-              className={`btn btn-ghost btn-circle btn-sm ${writingMode === 'vertical-rl' ? 'btn-active bg-base-300 eink-bordered' : ''}`}
+              className={`btn btn-ghost btn-circle btn-sm touch-target ${writingMode === 'vertical-rl' ? 'btn-active bg-base-300 eink-bordered' : ''}`}
               onClick={() => setWritingMode('vertical-rl')}
             >
-              <MdTextRotateVertical />
+              <MdTextRotateVertical size={18} />
             </button>
 
             <button
               title={_('RTL Direction')}
-              className={`btn btn-ghost btn-circle btn-sm ${writingMode === 'horizontal-rl' ? 'btn-active bg-base-300 eink-bordered' : ''}`}
+              className={`btn btn-ghost btn-circle btn-sm touch-target ${writingMode === 'horizontal-rl' ? 'btn-active bg-base-300 eink-bordered' : ''}`}
               onClick={() => setWritingMode('horizontal-rl')}
             >
               <TbTextDirectionRtl />

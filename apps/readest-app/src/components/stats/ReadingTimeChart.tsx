@@ -1,5 +1,6 @@
 import clsx from 'clsx';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
+import tinycolor from 'tinycolor2';
 import {
   Bar,
   BarChart,
@@ -15,7 +16,7 @@ import { CaretLeft, CaretRight } from '@/components/icons';
 import SegmentedControl from '@/components/SegmentedControl';
 import { useTranslation } from '@/hooks/useTranslation';
 import { useSettingsStore } from '@/store/settingsStore';
-import { useThemeStore } from '@/store/themeStore';
+import { resolveThemePalette, useThemeStore } from '@/store/themeStore';
 import {
   formatSecondsAsMinutes,
   getAllTimeReadingBars,
@@ -71,7 +72,7 @@ const ReadingTimeChart: React.FC<ReadingTimeChartProps> = ({
 }) => {
   const _ = useTranslation();
   const { settings } = useSettingsStore();
-  const { isDarkMode } = useThemeStore();
+  const { themeColor, isDarkMode } = useThemeStore();
   const isEink = !!settings.globalViewSettings?.isEink;
   const [internalRange, setRange] = useState<ReadingRange>('week');
   const [internalPeriod, setPeriod] = useState(() => new Date());
@@ -142,7 +143,10 @@ const ReadingTimeChart: React.FC<ReadingTimeChartProps> = ({
         } else if (range === 'week') {
           label = item.date.toLocaleDateString(locale, { weekday: 'narrow' });
         } else {
-          label = idx % 5 === 0 || idx === bars.length - 1 ? String(item.date.getDate()) : '';
+          label =
+            (idx % 5 === 0 && bars.length - 1 - idx >= 3) || idx === bars.length - 1
+              ? String(item.date.getDate())
+              : '';
         }
         return {
           key: toDateKey(item.date),
@@ -200,14 +204,22 @@ const ReadingTimeChart: React.FC<ReadingTimeChartProps> = ({
     setSelectedIndex(null);
   };
 
+  const activePalette = useMemo(
+    () => resolveThemePalette(themeColor, isDarkMode),
+    [themeColor, isDarkMode],
+  );
   const selectedBar = selectedIndex !== null ? chartData[selectedIndex] : undefined;
   const barFill = isEink ? (isDarkMode ? '#FFFFFF' : '#000000') : 'var(--color-primary)';
   const gridStroke = isEink
     ? 'var(--color-base-content)'
-    : isDarkMode
-      ? 'rgba(255,255,255,0.08)'
-      : 'rgba(28,25,23,0.08)';
-  const axisTickColor = isDarkMode ? 'rgba(236,231,223,0.58)' : 'rgba(28,25,23,0.55)';
+    : tinycolor(activePalette['base-content'])
+        .setAlpha(isDarkMode ? 0.1 : 0.08)
+        .toRgbString();
+  const axisTickColor = isEink
+    ? activePalette['base-content']
+    : tinycolor(activePalette['base-content'])
+        .setAlpha(isDarkMode ? 0.62 : 0.56)
+        .toRgbString();
 
   return (
     <div className='flex flex-col gap-3'>
@@ -236,7 +248,7 @@ const ReadingTimeChart: React.FC<ReadingTimeChartProps> = ({
                 aria-label={previousLabel}
                 disabled={toDateKey(start) <= firstKey}
                 onClick={() => changePeriod(-1)}
-                className='btn btn-ghost btn-circle text-base-content/80 h-8 min-h-8 w-8 p-0 disabled:bg-transparent disabled:text-base-content/35 disabled:opacity-100'
+                className='btn btn-ghost btn-circle touch-target text-base-content/80 h-9 min-h-9 w-9 p-0 disabled:bg-transparent disabled:text-base-content/35 disabled:opacity-100'
               >
                 <CaretLeft size={18} className='rtl:-scale-x-100' />
               </button>
@@ -245,7 +257,7 @@ const ReadingTimeChart: React.FC<ReadingTimeChartProps> = ({
                 aria-label={nextLabel}
                 disabled={isCurrent}
                 onClick={() => changePeriod(1)}
-                className='btn btn-ghost btn-circle text-base-content/80 h-8 min-h-8 w-8 p-0 disabled:bg-transparent disabled:text-base-content/35 disabled:opacity-100'
+                className='btn btn-ghost btn-circle touch-target text-base-content/80 h-9 min-h-9 w-9 p-0 disabled:bg-transparent disabled:text-base-content/35 disabled:opacity-100'
               >
                 <CaretRight size={18} className='rtl:-scale-x-100' />
               </button>

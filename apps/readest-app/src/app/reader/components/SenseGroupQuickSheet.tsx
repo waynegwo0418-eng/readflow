@@ -174,7 +174,7 @@ const SenseGroupQuickSheet: React.FC<SenseGroupQuickSheetProps> = ({
   const cascadeRhythm: CascadeRhythm = viewSettings?.cascadeRhythm || 'balanced';
   const cascadeIndent = viewSettings?.cascadeIndent !== false;
   const paraMarkerStyle: ParaMarkerStyle = viewSettings?.paraMarkerStyle || 'bar';
-  const doubleClickSaveQuote = !!viewSettings?.doubleClickSaveQuote;
+  const doubleClickSaveQuote = viewSettings?.doubleClickSaveQuote !== false;
 
   const isEnglishPreview = /^en\b/i.test(bookData?.book?.primaryLanguage ?? '');
   const previewSegments = buildReflowPreviewSegments(reflowMode, cascadeRhythm, isEnglishPreview);

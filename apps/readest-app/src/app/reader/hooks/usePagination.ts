@@ -16,6 +16,7 @@ import {
   KeyCandidate,
 } from '@/utils/keybinding';
 import { getCachedEinkRefreshSupported, refreshEinkScreen } from '@/utils/bridge';
+import i18n from '@/i18n/i18n';
 import { getReadingRulerMoveDirection } from '../utils/readingRuler';
 import { isPageOverflowing } from '../utils/pageOverflow';
 import { isDragPastPanEdge } from '../utils/turnGestureArena';
@@ -352,7 +353,7 @@ export const viewPagination = (
           if (targetBookKey) {
             eventDispatcher.dispatch('hint', {
               bookKey: targetBookKey,
-              message: goingBack ? 'Beginning of book' : 'End of book',
+              message: i18n.t(goingBack ? 'Beginning of book' : 'End of book'),
               timeout: 1200,
             });
           }

@@ -59,7 +59,12 @@ export const getContrastHex = (hexColor: string): string => {
 const contentColorFor = (hexColor: string): string => {
   const towardWhite =
     tinycolor.readability(hexColor, '#000000') < tinycolor.readability(hexColor, '#ffffff');
-  return tinycolor.mix(hexColor, towardWhite ? '#ffffff' : '#000000', 80).toHexString();
+  const target = towardWhite ? '#ffffff' : '#000000';
+  const mixed = tinycolor.mix(hexColor, target, 80).toHexString();
+  if (tinycolor.readability(hexColor, mixed) >= 4.5) return mixed;
+  const stronger = tinycolor.mix(hexColor, target, 90).toHexString();
+  if (tinycolor.readability(hexColor, stronger) >= 4.5) return stronger;
+  return target;
 };
 
 // daisyUI 4's defaults for themes that leave the state colors unset, and the
@@ -109,22 +114,29 @@ export const themeVariables = (palette: Palette, scheme: ColorScheme): Record<st
   '--depth': '0',
   '--noise': '0',
   '--surface-canvas': palette['base-100'],
-  '--surface-elevated':
-    scheme === 'dark'
-      ? palette['base-100'].toLowerCase() === '#000000'
-        ? '#141416'
-        : tinycolor(palette['base-100']).lighten(6).toHexString()
-      : '#FFFDF9',
+  '--surface-elevated': (() => {
+    const bg = palette['base-100'];
+    const isBlack = tinycolor(bg).getLuminance() === 0;
+    if (scheme === 'dark') {
+      if (isBlack) return '#141416';
+      const isSolarized = bg.toLowerCase() === '#002b36';
+      return tinycolor(bg)
+        .lighten(isSolarized ? 4 : 6)
+        .toHexString();
+    }
+    if (bg.toUpperCase() === '#F6F3EC') return '#FFFDF9';
+    return tinycolor(bg).getLuminance() > 0.92 ? '#FFFFFF' : tinycolor(bg).lighten(4).toHexString();
+  })(),
   '--surface-subtle':
-    scheme === 'dark' && palette['base-100'].toLowerCase() === '#000000'
-      ? '#1E1E22'
+    scheme === 'dark' && tinycolor(palette['base-100']).getLuminance() === 0
+      ? '#18181C'
       : palette['base-200'],
   '--border-subtle':
     scheme === 'dark'
-      ? palette['base-100'].toLowerCase() === '#000000'
+      ? tinycolor(palette['base-100']).getLuminance() === 0
         ? 'rgba(255, 255, 255, 0.13)'
         : 'rgba(255, 255, 255, 0.11)'
-      : 'rgba(28, 25, 23, 0.08)',
+      : 'rgba(28, 25, 23, 0.09)',
   '--shadow-card':
     scheme === 'dark'
       ? '0 1px 2px rgba(0, 0, 0, 0.45), 0 6px 20px rgba(0, 0, 0, 0.25)'
@@ -257,7 +269,7 @@ export const themes = [
     name: 'sunset',
     label: _('Sunset'),
     colors: {
-      light: generateLightPalette({ fg: '#423126', bg: '#fff7f0', primary: '#fe6b64' }),
+      light: generateLightPalette({ fg: '#423126', bg: '#fff7f0', primary: '#d94a43' }),
       dark: generateDarkPalette({ fg: '#f6e1d7', bg: '#3c2b25', primary: '#ff9c94' }),
     },
   },

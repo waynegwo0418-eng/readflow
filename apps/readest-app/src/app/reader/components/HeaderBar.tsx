@@ -334,9 +334,11 @@ const HeaderBar: React.FC<HeaderBarProps> = ({
           isDropdownOpen && 'header-bar-pinned',
         )}
         style={{
-          marginTop: systemUIVisible
-            ? `${Math.max(insets.top, statusBarHeight)}px`
-            : `${insets.top}px`,
+          marginTop: appService?.hasSafeAreaInset
+            ? undefined
+            : systemUIVisible
+              ? `${Math.max(insets.top, statusBarHeight)}px`
+              : `${insets.top}px`,
           // iPhone Duo's status-bar strip reports as a large left/right inset
           // (#6307); clear it without losing the header's own ps-4/pr-4 padding.
           ...getHorizontalInsetStyle(insets, isIPhoneDuo, 16),
@@ -350,8 +352,8 @@ const HeaderBar: React.FC<HeaderBarProps> = ({
           }
         }}
       >
-        <div className='header-tools-start bg-base-100 sidebar-bookmark-toggler z-20 flex h-full min-w-0 items-center gap-x-1 pe-1 sm:gap-x-3 sm:pe-2'>
-          <div className='no-scrollbar flex h-full min-w-0 items-center gap-x-1 overflow-x-auto px-1 sm:gap-x-3 sm:px-1.5'>
+        <div className='header-tools-start bg-base-100 sidebar-bookmark-toggler z-20 flex h-full min-w-0 items-center gap-x-2 pe-1 sm:gap-x-3 sm:pe-2'>
+          <div className='no-scrollbar flex h-full min-w-0 items-center gap-x-2 overflow-x-auto px-1 sm:gap-x-3 sm:px-1.5'>
             {/* Tablets keep the toggle top-left in every orientation, where
                 it sits on desktop, so it is not mistaken for Go to Library
                 (#7292). Phones are hidden by `sm:`; iPhone Duo keeps the
@@ -380,7 +382,11 @@ const HeaderBar: React.FC<HeaderBarProps> = ({
                     />
                   }
                   label={_('Scrolled Mode')}
-                  className={clsx('hidden sm:inline-flex', isScrolledMode && 'bg-base-300/50')}
+                  className={clsx(
+                    'hidden',
+                    !forceMobileLayout && 'sm:inline-flex',
+                    isScrolledMode && 'bg-base-300/50',
+                  )}
                   onClick={handleToggleScrolledMode}
                 />
                 <Button
@@ -456,7 +462,8 @@ const HeaderBar: React.FC<HeaderBarProps> = ({
           role='contentinfo'
           aria-label={_('Title') + ' - ' + bookTitle}
           className={clsx(
-            'header-title z-15 bg-base-100 pointer-events-none hidden flex-1 items-center justify-center sm:flex',
+            'header-title z-15 bg-base-100 pointer-events-none hidden flex-1 items-center justify-center',
+            !forceMobileLayout && 'sm:flex',
             !windowButtonVisible && 'absolute inset-0',
             isHeaderCompact && 'hidden!',
           )}
@@ -475,7 +482,7 @@ const HeaderBar: React.FC<HeaderBarProps> = ({
 
         <div className='header-tools-end bg-base-100 z-20 ms-auto flex h-full min-w-max items-center gap-x-2 ps-2 sm:gap-x-3 max-[350px]:gap-x-1'>
           {/* Desktop 1-tap Appearance Quick Popover (Aa) */}
-          <div className='hidden sm:flex'>
+          <div className={clsx('hidden', !forceMobileLayout && 'sm:flex')}>
             <Dropdown
               label={_('Font & Appearance')}
               containerClassName='h-8'
@@ -594,7 +601,10 @@ const HeaderBar: React.FC<HeaderBarProps> = ({
             title={isDarkMode ? _('Light Mode') : _('Dark Mode')}
             aria-label={isDarkMode ? _('Light Mode') : _('Dark Mode')}
             data-testid='header-theme-mode-toggle'
-            className='btn btn-ghost hidden h-8 min-h-8 w-8 p-0 transition-transform duration-150 active:scale-95 sm:flex'
+            className={clsx(
+              'btn btn-ghost hidden h-8 min-h-8 w-8 p-0 transition-transform duration-150 active:scale-95',
+              !forceMobileLayout && 'sm:flex',
+            )}
             onClick={() => setThemeMode(isDarkMode ? 'light' : 'dark')}
           >
             {isDarkMode ? <Sun size={iconSize18} /> : <Moon size={iconSize18} />}
@@ -626,30 +636,33 @@ const HeaderBar: React.FC<HeaderBarProps> = ({
               />
             </ModalPortal>
           )}
-          <SenseGroupQuickSheet
-            isOpen={isReflowSheetOpen}
-            bookKey={bookKey}
-            onClose={() => setIsReflowSheetOpen(false)}
-          />
-          <WindowButtons
-            className='window-buttons flex items-center'
-            headerRef={headerRef}
-            showMinimize={
-              (bookKeys.length === 1 || bookKeys[bookKeys.length - 1] === bookKey) &&
-              windowButtonVisible
-            }
-            showMaximize={
-              (bookKeys.length === 1 || bookKeys[bookKeys.length - 1] === bookKey) &&
-              windowButtonVisible
-            }
-            closeButtonLabel={_('Close Book')}
-            onClose={() => {
-              setHoveredBookKey(null);
-              onCloseBook(bookKey);
-            }}
-          />
+          {(windowButtonVisible || bookKeys.length > 1) && (
+            <WindowButtons
+              className='window-buttons flex items-center'
+              headerRef={headerRef}
+              showMinimize={
+                (bookKeys.length === 1 || bookKeys[bookKeys.length - 1] === bookKey) &&
+                windowButtonVisible
+              }
+              showMaximize={
+                (bookKeys.length === 1 || bookKeys[bookKeys.length - 1] === bookKey) &&
+                windowButtonVisible
+              }
+              showClose={windowButtonVisible || bookKeys.length > 1}
+              closeButtonLabel={_('Close Book')}
+              onClose={() => {
+                setHoveredBookKey(null);
+                onCloseBook(bookKey);
+              }}
+            />
+          )}
         </div>
       </div>
+      <SenseGroupQuickSheet
+        isOpen={isReflowSheetOpen}
+        bookKey={bookKey}
+        onClose={() => setIsReflowSheetOpen(false)}
+      />
     </div>
   );
 };

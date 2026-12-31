@@ -22,6 +22,12 @@ android {
         // The BOOX Pen SDK and its mmkv dependency both bundle libc++_shared.
         packaging.jniLibs.pickFirsts.add("lib/*/libc++_shared.so")
     }
+    // Baybook Hexagon DSP skel libs must stay extracted as real files on disk so
+    // Qualcomm FastRPC can dlopen them, and keep their ELF sections intact.
+    packaging {
+        jniLibs.useLegacyPackaging = true
+        jniLibs.keepDebugSymbols.add("**/libggml-htp-*.so")
+    }
     val keystorePropertiesFile = rootProject.file("keystore.properties")
     val keystoreProperties = Properties()
     if (keystorePropertiesFile.exists()) {
@@ -146,8 +152,10 @@ fun findLlvmStrip(): File {
 }
 
 // The BOOX Pen SDK's prebuilt libraries ship stripped, and llvm-strip rejects them.
+// Baybook Hexagon DSP skel libs and prebuilt JNI runtime must remain intact.
 val prestrippedLibs =
-    if (project.findProperty("penFlavor") == "booxPen") listOf("libneo_pen.so", "libc++.so") else emptyList()
+    listOf("libbaybook_tts.so", "libggml-htp-*.so") +
+        if (project.findProperty("penFlavor") == "booxPen") listOf("libneo_pen.so", "libc++.so") else emptyList()
 
 tasks.configureEach {
     if (!name.startsWith("strip") || !name.endsWith("ReleaseDebugSymbols")) return@configureEach

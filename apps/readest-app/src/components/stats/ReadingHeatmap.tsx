@@ -1,10 +1,11 @@
 import clsx from 'clsx';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { ActivityCalendar, type Activity } from 'react-activity-calendar';
+import tinycolor from 'tinycolor2';
 import { BookOpen, CaretLeft, CaretRight } from '@/components/icons';
 import { useTranslation } from '@/hooks/useTranslation';
 import { useSettingsStore } from '@/store/settingsStore';
-import { useThemeStore } from '@/store/themeStore';
+import { resolveThemePalette, useThemeStore } from '@/store/themeStore';
 import type { JournalSession } from '@/services/statistics/readingJournal';
 import { formatSecondsAsMinutes, toDateKey } from '@/services/statistics/readingStats';
 import { formatDuration } from '@/utils/duration';
@@ -77,11 +78,12 @@ const ReadingHeatmap: React.FC<ReadingHeatmapProps> = ({
 }) => {
   const _ = useTranslation();
   const { settings } = useSettingsStore();
-  const { isDarkMode } = useThemeStore();
+  const { themeColor, isDarkMode } = useThemeStore();
   const isEink = !!settings.globalViewSettings?.isEink;
   const currentYear = new Date().getFullYear();
   const [year, setYear] = useState(currentYear);
   const [selected, setSelected] = useState<string | null>(null);
+  const [hasLeftOverflow, setHasLeftOverflow] = useState(false);
   const scrollWrapRef = useRef<HTMLDivElement>(null);
   const pointerDownRef = useRef(false);
 
@@ -138,10 +140,14 @@ const ReadingHeatmap: React.FC<ReadingHeatmapProps> = ({
   // Auto-scroll horizontal strip to show the latest months for the active year.
   useEffect(() => {
     const el = scrollWrapRef.current;
-    if (!el || year !== currentYear) return;
-    requestAnimationFrame(() => {
-      el.scrollLeft = el.scrollWidth;
+    if (!el) return;
+    const raf = requestAnimationFrame(() => {
+      if (year === currentYear && el.scrollWidth > el.clientWidth + 2) {
+        el.scrollLeft = el.scrollWidth;
+      }
+      setHasLeftOverflow(el.scrollLeft > 2);
     });
+    return () => cancelAnimationFrame(raf);
   }, [year, currentYear]);
 
   const selectedDayBooks = useMemo(() => {
@@ -167,19 +173,38 @@ const ReadingHeatmap: React.FC<ReadingHeatmapProps> = ({
       day: 'numeric',
     });
 
-  const theme = useMemo(
-    () =>
-      isEink
-        ? {
-            light: ['#F5F5F5', '#C8C8C8', '#909090', '#505050', '#000000'],
-            dark: ['#1A1A1A', '#505050', '#909090', '#C8C8C8', '#FFFFFF'],
-          }
-        : {
-            light: ['#ECE7DD', '#F3D3C2', '#E2A483', '#CB744A', '#A84B28'],
-            dark: ['#2E2A26', '#4E2E21', '#82462E', '#C06A43', '#E89566'],
-          },
-    [isEink],
+  const activePalette = useMemo(
+    () => resolveThemePalette(themeColor, isDarkMode),
+    [themeColor, isDarkMode],
   );
+  // Dynamically derive a 5-step concrete-hex color ramp from the active theme
+  // (avoids color-mix() for Chromium 109 e-ink compatibility).
+  const theme = useMemo(() => {
+    if (isEink) {
+      return {
+        light: ['#F5F5F5', '#C8C8C8', '#909090', '#505050', '#000000'],
+        dark: ['#1A1A1A', '#505050', '#909090', '#C8C8C8', '#FFFFFF'],
+      };
+    }
+    const buildRamp = (dark: boolean) => {
+      const p = resolveThemePalette(themeColor, dark);
+      const isBlack = tinycolor(p['base-100']).getLuminance() === 0;
+      const empty = dark
+        ? isBlack
+          ? '#1E1E22'
+          : tinycolor(p['base-100']).lighten(14).toHexString()
+        : tinycolor(p['base-100']).darken(6).toHexString();
+      const accent = p.primary;
+      const pcts = dark ? [0, 28, 52, 76, 100] : [0, 26, 48, 74, 100];
+      return pcts.map((pct) =>
+        pct === 0 ? empty : tinycolor.mix(empty, accent, pct).toHexString(),
+      );
+    };
+    return {
+      light: buildRamp(false),
+      dark: buildRamp(true),
+    };
+  }, [isEink, themeColor]);
 
   const monthLabels = useMemo(
     () =>
@@ -221,7 +246,7 @@ const ReadingHeatmap: React.FC<ReadingHeatmapProps> = ({
             aria-label={_('Previous Year')}
             disabled={year <= firstYear}
             onClick={() => changeYear(-1)}
-            className='btn btn-ghost btn-circle text-base-content/80 h-8 min-h-8 w-8 p-0 disabled:bg-transparent disabled:text-base-content/35 disabled:opacity-100'
+            className='btn btn-ghost btn-circle touch-target text-base-content/80 h-9 min-h-9 w-9 p-0 disabled:bg-transparent disabled:text-base-content/35 disabled:opacity-100'
           >
             <CaretLeft size={18} className='rtl:-scale-x-100' />
           </button>
@@ -230,7 +255,7 @@ const ReadingHeatmap: React.FC<ReadingHeatmapProps> = ({
             aria-label={_('Next Year')}
             disabled={year >= currentYear}
             onClick={() => changeYear(1)}
-            className='btn btn-ghost btn-circle text-base-content/80 h-8 min-h-8 w-8 p-0 disabled:bg-transparent disabled:text-base-content/35 disabled:opacity-100'
+            className='btn btn-ghost btn-circle touch-target text-base-content/80 h-9 min-h-9 w-9 p-0 disabled:bg-transparent disabled:text-base-content/35 disabled:opacity-100'
           >
             <CaretRight size={18} className='rtl:-scale-x-100' />
           </button>
@@ -241,7 +266,7 @@ const ReadingHeatmap: React.FC<ReadingHeatmapProps> = ({
       <div className='flex items-start gap-1.5'>
         <div
           aria-hidden='true'
-          className='text-base-content/55 flex shrink-0 flex-col gap-[4px] pt-[19px] text-[10px] leading-[13px] select-none'
+          className='text-base-content/75 flex shrink-0 flex-col gap-[4px] pt-[21px] text-[10px] leading-[13px] select-none'
         >
           {mondayFirstRailLabels.map((lbl, i) => (
             <span key={i} className='flex h-[13px] w-4 items-center justify-end'>
@@ -268,8 +293,16 @@ const ReadingHeatmap: React.FC<ReadingHeatmapProps> = ({
               setSelected(defaultFocusKey);
             }
           }}
+          onScroll={(e) => {
+            const next = e.currentTarget.scrollLeft > 2;
+            if (next !== hasLeftOverflow) setHasLeftOverflow(next);
+          }}
           onKeyDownCapture={handleGroupKeyDown}
-          className='min-w-0 flex-1 overflow-x-auto px-1 pb-1 outline-none focus-visible:ring-2 focus-visible:ring-[var(--color-primary)]/40 focus-visible:rounded-lg [scrollbar-width:thin] [mask-image:linear-gradient(to_right,transparent_0px,black_10px,black_100%)]'
+          className={clsx(
+            'min-w-0 flex-1 overflow-x-auto px-1 pb-1 outline-none focus-visible:ring-2 focus-visible:ring-[var(--color-primary)]/40 focus-visible:rounded-lg [scrollbar-width:thin]',
+            hasLeftOverflow &&
+              '[mask-image:linear-gradient(to_right,transparent_0px,black_10px,black_100%)]',
+          )}
         >
           <div className='min-w-max'>
             <ActivityCalendar
@@ -293,11 +326,7 @@ const ReadingHeatmap: React.FC<ReadingHeatmapProps> = ({
                     cursor: 'pointer',
                     opacity: activity.date > todayKey ? 0.35 : 1,
                     stroke:
-                      selected === activity.date
-                        ? isDarkMode
-                          ? '#FFFFFF'
-                          : '#1C1917'
-                        : 'transparent',
+                      selected === activity.date ? activePalette['base-content'] : 'transparent',
                     strokeWidth: selected === activity.date ? 1.5 : 0,
                   },
                   onClick: () => {
@@ -320,9 +349,9 @@ const ReadingHeatmap: React.FC<ReadingHeatmapProps> = ({
         </span>
         <div className='flex shrink-0 items-center gap-1'>
           <span>{_('Less')}</span>
-          {(isDarkMode ? theme.dark : theme.light).map((color) => (
+          {(isDarkMode ? theme.dark : theme.light).map((color, idx) => (
             <span
-              key={color}
+              key={idx}
               aria-hidden='true'
               className='h-2.5 w-2.5 rounded-[2px] border border-[var(--border-subtle)]'
               style={{ backgroundColor: color }}

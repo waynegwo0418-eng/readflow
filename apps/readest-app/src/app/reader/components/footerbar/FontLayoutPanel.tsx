@@ -114,7 +114,7 @@ export const FontLayoutPanel: React.FC<FontLayoutPanelProps> = ({
   }, []);
 
   const classes = clsx(
-    'footerbar-font-mobile not-eink:bg-[var(--surface-elevated)] not-eink:border-t not-eink:border-[var(--border-subtle)] eink:bg-base-100 absolute flex w-full flex-col items-center gap-y-8 px-4 transition-transform duration-150',
+    'footerbar-font-mobile not-eink:bg-[var(--surface-elevated)] not-eink:border-t not-eink:border-[var(--border-subtle)] eink:bg-base-100 absolute z-20 flex w-full flex-col items-center gap-y-8 px-4 transition-transform duration-150',
     'eink:border-base-content eink:border-t',
     !forceMobileLayout && 'sm:hidden',
     // Paddings stay constant in both states (the slide is transform-only) so
@@ -177,7 +177,7 @@ export const FontLayoutPanel: React.FC<FontLayoutPanelProps> = ({
           tucked closer. `self-end` follows `dir`, so it mirrors in RTL. */}
       <button
         type='button'
-        className='btn btn-ghost btn-sm text-base-content/70 -mt-4 h-8 min-h-8 gap-1.5 self-end px-2 font-normal'
+        className='btn btn-ghost btn-sm touch-target text-base-content/70 -mt-4 h-9 min-h-9 gap-1.5 self-end px-2 font-normal'
         onClick={handleOpenSettings}
       >
         <GearSix size={16} />

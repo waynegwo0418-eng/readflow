@@ -18,7 +18,7 @@ import EmptyState, { LoadingSkeleton } from '@/components/EmptyState';
 import type { Book } from '@/types/book';
 import BookCover from '@/components/BookCover';
 import WindowButtons from '@/components/WindowButtons';
-import { BoxedList, NavigationRow } from '@/components/settings/primitives';
+import { BoxedList } from '@/components/settings/primitives';
 import SubPageHeader from '@/components/settings/SubPageHeader';
 import BookStatsList from '@/components/stats/BookStatsList';
 import ReadingCalendar from '@/components/stats/ReadingCalendar';
@@ -244,7 +244,7 @@ export const StatsTab: React.FC<StatsTabProps> = ({
             ref={titlebarRef}
             className={clsx(
               'titlebar z-20 flex h-10 w-full shrink-0 items-center justify-end pe-3 ps-4 sm:h-[44px] sm:pe-4',
-              isTrafficLightVisible && 'pl-16!',
+              isTrafficLightVisible && 'max-md:pl-16!',
             )}
           >
             {isActive && (
@@ -428,7 +428,7 @@ export const StatsTab: React.FC<StatsTabProps> = ({
           ref={titlebarRef}
           className={clsx(
             'titlebar z-20 flex h-10 w-full shrink-0 items-center justify-end pe-3 ps-4 sm:h-[44px] sm:pe-4',
-            isTrafficLightVisible && 'pl-16!',
+            isTrafficLightVisible && 'max-md:pl-16!',
           )}
         >
           {isActive && (
@@ -451,7 +451,10 @@ export const StatsTab: React.FC<StatsTabProps> = ({
         className='min-h-0 flex-1 overflow-y-auto'
         style={{ paddingTop: appService?.hasWindowBar ? '0px' : topSafePadding }}
       >
-        <div className='mx-auto flex w-full max-w-5xl flex-col gap-5 px-4 pb-10 pt-2 sm:px-6 lg:px-8'>
+        <div
+          className='mx-auto flex w-full max-w-6xl flex-col gap-5 px-4 pt-2 sm:px-6 lg:px-8'
+          style={{ paddingBottom: 'calc(2.5rem + var(--now-playing-inset, 0px))' }}
+        >
           {/* Unified Main Page Header (56px rhythm) */}
           <header className='flex h-14 items-center justify-between gap-3'>
             <h1 className='text-base-content truncate text-2xl font-bold tracking-tight'>
@@ -483,56 +486,58 @@ export const StatsTab: React.FC<StatsTabProps> = ({
             </div>
           </header>
 
-          {/* Zone 1: Scope Capsule + Period Stepper + 3-Tile KPI Row */}
+          {/* Zone 1: Scope Capsule + Period Stepper (single balanced row) + 3-Tile KPI Row */}
           <div className='flex flex-col gap-3'>
-            <div className='bg-[var(--surface-elevated)] border-[var(--border-subtle)] mx-auto grid w-full max-w-md grid-cols-4 rounded-full border p-1 lg:mx-0'>
-              {SCOPE_OPTIONS.map((opt) => {
-                const active = scope === opt.id;
-                return (
-                  <button
-                    key={opt.id}
-                    type='button'
-                    onClick={() => {
-                      setScope(opt.id);
-                      setAnchorDate(new Date());
-                    }}
-                    className={clsx(
-                      'rounded-full py-1.5 text-xs font-semibold transition-colors active:scale-[0.97]',
-                      active
-                        ? 'bg-primary text-primary-content'
-                        : 'text-base-content/65 hover:text-base-content',
-                    )}
-                  >
-                    {_(opt.labelKey)}
-                  </button>
-                );
-              })}
-            </div>
-
-            {scope !== 'all' && (
-              <div className='flex items-center justify-between px-1'>
-                <button
-                  type='button'
-                  onClick={() => setAnchorDate((d) => shiftPeriod(scope as ReadingRange, d, -1))}
-                  aria-label={_('Previous')}
-                  className='btn btn-ghost btn-xs btn-circle text-base-content/80 disabled:bg-transparent disabled:text-base-content/35 disabled:opacity-100'
-                >
-                  <CaretLeft size={18} className='rtl:-scale-x-100' />
-                </button>
-                <span className='text-base-content text-xs font-semibold tabular-nums'>
-                  {periodLabel}
-                </span>
-                <button
-                  type='button'
-                  disabled={!canShiftForward}
-                  onClick={() => setAnchorDate((d) => shiftPeriod(scope as ReadingRange, d, 1))}
-                  aria-label={_('Next')}
-                  className='btn btn-ghost btn-xs btn-circle text-base-content/80 disabled:bg-transparent disabled:text-base-content/35 disabled:opacity-100'
-                >
-                  <CaretRight size={18} className='rtl:-scale-x-100' />
-                </button>
+            <div className='flex flex-col gap-2.5 sm:flex-row sm:items-center sm:justify-between'>
+              <div className='bg-[var(--surface-elevated)] border-[var(--border-subtle)] grid w-full grid-cols-4 rounded-full border p-1 sm:w-auto sm:min-w-[280px]'>
+                {SCOPE_OPTIONS.map((opt) => {
+                  const active = scope === opt.id;
+                  return (
+                    <button
+                      key={opt.id}
+                      type='button'
+                      onClick={() => {
+                        setScope(opt.id);
+                        setAnchorDate(new Date());
+                      }}
+                      className={clsx(
+                        'rounded-full px-3 py-1.5 text-xs font-semibold transition-colors active:scale-[0.97]',
+                        active
+                          ? 'bg-primary text-primary-content'
+                          : 'text-base-content/65 hover:text-base-content',
+                      )}
+                    >
+                      {_(opt.labelKey)}
+                    </button>
+                  );
+                })}
               </div>
-            )}
+
+              {scope !== 'all' && (
+                <div className='bg-[var(--surface-elevated)] border-[var(--border-subtle)] flex items-center justify-between gap-2 rounded-full border px-1.5 py-1 sm:min-w-[220px]'>
+                  <button
+                    type='button'
+                    onClick={() => setAnchorDate((d) => shiftPeriod(scope as ReadingRange, d, -1))}
+                    aria-label={_('Previous')}
+                    className='btn btn-ghost btn-xs btn-circle touch-target text-base-content/80 h-7 w-7 disabled:bg-transparent disabled:text-base-content/35 disabled:opacity-100'
+                  >
+                    <CaretLeft size={16} className='rtl:-scale-x-100' />
+                  </button>
+                  <span className='text-base-content px-2 text-xs font-semibold tabular-nums'>
+                    {periodLabel}
+                  </span>
+                  <button
+                    type='button'
+                    disabled={!canShiftForward}
+                    onClick={() => setAnchorDate((d) => shiftPeriod(scope as ReadingRange, d, 1))}
+                    aria-label={_('Next')}
+                    className='btn btn-ghost btn-xs btn-circle touch-target text-base-content/80 h-7 w-7 disabled:bg-transparent disabled:text-base-content/35 disabled:opacity-100'
+                  >
+                    <CaretRight size={16} className='rtl:-scale-x-100' />
+                  </button>
+                </div>
+              )}
+            </div>
 
             {statsFailed && (
               <EmptyState
@@ -553,7 +558,7 @@ export const StatsTab: React.FC<StatsTabProps> = ({
             )}
 
             <section className='grid grid-cols-3 gap-2.5 sm:gap-3'>
-              <div className='rf-card min-w-0 rounded-2xl p-3 sm:p-4'>
+              <div className='rf-card flex min-w-0 flex-col justify-between rounded-2xl p-3 sm:p-4'>
                 <div className='text-base-content/60 flex items-center gap-1 text-xs font-medium sm:gap-1.5'>
                   <Clock size={14} weight='duotone' className='text-primary shrink-0' />
                   <span className='truncate'>{_('Reading Time')}</span>
@@ -565,9 +570,12 @@ export const StatsTab: React.FC<StatsTabProps> = ({
                     formatKpiTime(insights.totalSeconds)
                   )}
                 </p>
+                <p className='text-base-content/55 mt-0.5 truncate text-[11px] font-medium tabular-nums'>
+                  {_('Finished')}: {insights.finishedBooksInRangeCount}
+                </p>
               </div>
 
-              <div className='rf-card min-w-0 rounded-2xl p-3 sm:p-4'>
+              <div className='rf-card flex min-w-0 flex-col justify-between rounded-2xl p-3 sm:p-4'>
                 <div className='text-base-content/60 flex items-center gap-1 text-xs font-medium sm:gap-1.5'>
                   <Flame size={14} weight='duotone' className='shrink-0 text-amber-500' />
                   <span className='truncate'>{_('Active days')}</span>
@@ -580,7 +588,7 @@ export const StatsTab: React.FC<StatsTabProps> = ({
                 </p>
               </div>
 
-              <div className='rf-card min-w-0 rounded-2xl p-3 sm:p-4'>
+              <div className='rf-card flex min-w-0 flex-col justify-between rounded-2xl p-3 sm:p-4'>
                 <div className='text-base-content/60 flex items-center gap-1 text-xs font-medium sm:gap-1.5'>
                   <BookOpen size={14} weight='duotone' className='shrink-0 text-emerald-500' />
                   <span className='truncate'>{_('Daily Avg')}</span>
@@ -588,23 +596,24 @@ export const StatsTab: React.FC<StatsTabProps> = ({
                 <p className='text-base-content mt-1.5 whitespace-nowrap text-[15px] font-bold leading-snug tracking-tight tabular-nums sm:text-xl'>
                   {formatKpiTime(insights.activeDailyAverageSeconds)}
                 </p>
+                <p className='text-base-content/55 mt-0.5 truncate text-[11px] font-medium tabular-nums'>
+                  {_('Daily goal')}: {formatDuration(dailyGoalMinutes, _)}
+                </p>
               </div>
             </section>
           </div>
 
-          {/* Zones 2 & 3: Recharts Trend Chart + GitHub Activity Heatmap (2-col on desktop) */}
-          <div className='grid grid-cols-1 gap-4 lg:grid-cols-12'>
+          {/* Zone 2: Middle Bento Row — Reading Trend (7) + Top Books (5), equal height */}
+          <div className='grid grid-cols-1 gap-4 lg:grid-cols-12 lg:items-stretch'>
             <section
               className={clsx(
-                'rounded-2xl p-4 sm:p-5 lg:col-span-7',
+                'flex flex-col rounded-2xl p-4 sm:p-5 lg:col-span-7',
                 isEink ? 'bg-base-100 border-base-content border' : 'rf-card',
               )}
             >
               <div className='mb-2 flex items-baseline justify-between gap-2'>
                 <h2 className='text-base-content text-base font-semibold'>{_('Reading Trend')}</h2>
-                <span className='text-base-content/55 text-xs tabular-nums'>
-                  {_('Finished')}: {insights.finishedBooksInRangeCount}
-                </span>
+                <span className='text-base-content/55 text-xs tabular-nums'>{periodLabel}</span>
               </div>
               <ReadingTimeChart
                 daily={daily}
@@ -617,28 +626,7 @@ export const StatsTab: React.FC<StatsTabProps> = ({
 
             <section
               className={clsx(
-                'rounded-2xl p-4 sm:p-5 lg:col-span-5',
-                isEink ? 'bg-base-100 border-base-content border' : 'rf-card',
-              )}
-            >
-              <h2 className='text-base-content mb-2 text-base font-semibold'>{_('Activity')}</h2>
-              <ReadingHeatmap
-                daily={daily}
-                dailyGoalMinutes={dailyGoalMinutes}
-                sessions={sessions}
-                onOpenBookHash={(hash) => {
-                  const book = activeBooksByHash.get(hash);
-                  if (book) onOpenBook(book);
-                }}
-              />
-            </section>
-          </div>
-
-          {/* Zone 4: Top 5 Books + 3-Row Drill-Down Navigation */}
-          <div className='grid grid-cols-1 gap-4 lg:grid-cols-12 lg:items-start'>
-            <section
-              className={clsx(
-                'rounded-2xl p-4 sm:p-5 lg:col-span-7',
+                'flex flex-col rounded-2xl p-4 sm:p-5 lg:col-span-5',
                 isEink ? 'bg-base-100 border-base-content border' : 'rf-card',
               )}
             >
@@ -660,13 +648,15 @@ export const StatsTab: React.FC<StatsTabProps> = ({
               </div>
 
               {topBooksSlice.length === 0 ? (
-                <EmptyState
-                  compact
-                  icon={<BookOpen size={22} weight='duotone' />}
-                  title={_('No reading statistics yet')}
-                />
+                <div className='flex flex-1 items-center justify-center py-4'>
+                  <EmptyState
+                    compact
+                    icon={<BookOpen size={22} weight='duotone' />}
+                    title={_('No reading statistics yet')}
+                  />
+                </div>
               ) : (
-                <div className='flex flex-col gap-2.5'>
+                <div className='flex flex-1 flex-col justify-center gap-2'>
                   {topBooksSlice.map((entry) => {
                     const book = activeBooksByHash.get(entry.bookMd5);
                     const pct = Math.max(6, Math.round((entry.seconds / topBookMaxSeconds) * 100));
@@ -712,49 +702,106 @@ export const StatsTab: React.FC<StatsTabProps> = ({
                 </div>
               )}
             </section>
-
-            <section
-              className={clsx(
-                'rounded-2xl p-4 sm:p-5 lg:col-span-5',
-                isEink ? 'bg-base-100 border-base-content border' : 'rf-card',
-              )}
-            >
-              <h2 className='text-base-content mb-3 text-base font-semibold'>{_('More')}</h2>
-              <BoxedList className='!border-0 !bg-transparent !shadow-none' innerClassName='!p-0'>
-                <NavigationRow
-                  title={_('Reading Journal')}
-                  icon={ClockCounterClockwise}
-                  onClick={() => setSubView('journal')}
-                  className='pe-2 text-start'
-                />
-                <NavigationRow
-                  title={_('Reading Memory')}
-                  icon={Quotes}
-                  onClick={() => setSubView('memory')}
-                  className='pe-2 text-start'
-                />
-                {stats && (
-                  <NavigationRow
-                    title={_('Reading Calendar')}
-                    icon={CalendarBlank}
-                    onClick={() => setSubView('calendar')}
-                    className='pe-2 text-start'
-                  />
-                )}
-                {stats && speedLanguages.length > 0 && (
-                  <NavigationRow
-                    title={_('Reading Speed')}
-                    icon={Gauge}
-                    onClick={() => {
-                      setSpeedKey(speedLanguages[0]?.key ?? '');
-                      setSubView('speed');
-                    }}
-                    className='pe-2 text-start'
-                  />
-                )}
-              </BoxedList>
-            </section>
           </div>
+
+          {/* Zone 3: Full-Width 52-Week Activity Heatmap */}
+          <section
+            className={clsx(
+              'rounded-2xl p-4 sm:p-5',
+              isEink ? 'bg-base-100 border-base-content border' : 'rf-card',
+            )}
+          >
+            <h2 className='text-base-content mb-2 text-base font-semibold'>{_('Activity')}</h2>
+            <ReadingHeatmap
+              daily={daily}
+              dailyGoalMinutes={dailyGoalMinutes}
+              sessions={sessions}
+              onOpenBookHash={(hash) => {
+                const book = activeBooksByHash.get(hash);
+                if (book) onOpenBook(book);
+              }}
+            />
+          </section>
+
+          {/* Zone 4: Drill-Down Action Grid (single border per tile, no nested card border) */}
+          <section>
+            <h2 className='text-base-content mb-2.5 px-1 text-base font-semibold'>{_('More')}</h2>
+            {(() => {
+              const moreItems = [
+                {
+                  key: 'journal',
+                  title: _('Reading Journal'),
+                  icon: ClockCounterClockwise,
+                  onClick: () => setSubView('journal'),
+                  show: true,
+                },
+                {
+                  key: 'memory',
+                  title: _('Reading Memory'),
+                  icon: Quotes,
+                  onClick: () => setSubView('memory'),
+                  show: true,
+                },
+                {
+                  key: 'calendar',
+                  title: _('Reading Calendar'),
+                  icon: CalendarBlank,
+                  onClick: () => setSubView('calendar'),
+                  show: !!stats,
+                },
+                {
+                  key: 'speed',
+                  title: _('Reading Speed'),
+                  icon: Gauge,
+                  onClick: () => {
+                    setSpeedKey(speedLanguages[0]?.key ?? '');
+                    setSubView('speed');
+                  },
+                  show: !!stats && speedLanguages.length > 0,
+                },
+              ].filter((item) => item.show);
+              return (
+                <div
+                  className={clsx(
+                    'grid grid-cols-1 gap-3 sm:grid-cols-2',
+                    moreItems.length >= 4
+                      ? 'lg:grid-cols-4'
+                      : moreItems.length === 3
+                        ? 'lg:grid-cols-3'
+                        : 'lg:grid-cols-2',
+                  )}
+                >
+                  {moreItems.map((item) => {
+                    const Icon = item.icon;
+                    return (
+                      <button
+                        key={item.key}
+                        type='button'
+                        onClick={item.onClick}
+                        className={clsx(
+                          'group flex items-center gap-3 rounded-2xl px-4 py-3.5 text-start transition-colors active:scale-[0.98]',
+                          isEink
+                            ? 'bg-base-100 border-base-content border'
+                            : 'rf-card hover:bg-[var(--surface-subtle)]',
+                        )}
+                      >
+                        <span className='bg-[var(--surface-subtle)] text-primary flex h-9 w-9 shrink-0 items-center justify-center rounded-xl'>
+                          <Icon size={18} weight='duotone' />
+                        </span>
+                        <span className='text-base-content min-w-0 flex-1 truncate text-sm font-semibold'>
+                          {item.title}
+                        </span>
+                        <CaretRight
+                          size={15}
+                          className='text-base-content/45 group-hover:text-base-content/75 shrink-0 transition-colors rtl:-scale-x-100'
+                        />
+                      </button>
+                    );
+                  })}
+                </div>
+              );
+            })()}
+          </section>
         </div>
       </div>
 

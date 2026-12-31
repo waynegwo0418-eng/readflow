@@ -43,7 +43,6 @@ export const ColorPanel: React.FC<ColorPanelProps> = ({
     () => themes.concat((customThemes ?? []).map(customThemeToTheme)),
     [customThemes],
   );
-  const currentTheme = allThemes.find((t) => t.name === themeColor) || themes[0]!;
 
   const [screenBrightnessValue, setScreenBrightnessValue] = useState(
     settings.screenBrightness >= 0 ? settings.screenBrightness : SCREEN_BRIGHTNESS_LIMITS.DEFAULT,
@@ -87,7 +86,7 @@ export const ColorPanel: React.FC<ColorPanelProps> = ({
   };
 
   const classes = clsx(
-    'footerbar-color-mobile not-eink:bg-[var(--surface-elevated)] not-eink:border-t not-eink:border-[var(--border-subtle)] eink:bg-base-100 absolute flex w-full flex-col items-center gap-y-8 px-4 transition-transform duration-150',
+    'footerbar-color-mobile not-eink:bg-[var(--surface-elevated)] not-eink:border-t not-eink:border-[var(--border-subtle)] eink:bg-base-100 absolute z-20 flex w-full flex-col items-center gap-y-8 px-4 transition-transform duration-150',
     'eink:border-base-content eink:border-t',
     !forceMobileLayout && 'sm:hidden',
     // Paddings stay constant in both states (the slide is transform-only) so
@@ -145,7 +144,7 @@ export const ColorPanel: React.FC<ColorPanelProps> = ({
             aria-label={_('Theme Mode')}
             data-testid='color-panel-theme-mode-toggle'
             className={clsx(
-              'eink-bordered border-base-content/15 bg-base-100/90 text-base-content hover:bg-base-300/60',
+              'eink-bordered touch-target border-base-content/15 bg-base-100/90 text-base-content hover:bg-base-300/60',
               'flex min-h-8 items-center gap-1.5 rounded-full border px-3 py-1 text-xs font-medium transition-all active:scale-95',
             )}
           >
@@ -193,32 +192,6 @@ export const ColorPanel: React.FC<ColorPanelProps> = ({
               <span className='text-xs font-medium'>{_(label)}</span>
             </button>
           ))}
-          <button
-            onClick={() => cycleThemeMode()}
-            className={clsx(
-              // Previews the dark palette in every mode, but e-ink forces the
-              // icon to the current base-content: flatten it so the icon shows.
-              'eink-bordered flex shrink-0 flex-col items-center justify-center rounded-lg p-3 transition-all',
-              'h-[40px] min-w-[80px]',
-              themeMode === 'dark'
-                ? 'ring-primary ring-offset-base-200 ring-2 ring-offset-2'
-                : 'hover:opacity-80',
-            )}
-            style={{
-              backgroundColor: currentTheme.colors.dark['base-100'],
-              color: currentTheme.colors.dark['base-content'],
-            }}
-          >
-            {themeMode === 'light' ? (
-              <Sun size={20} />
-            ) : themeMode === 'dark' ? (
-              <Moon size={20} />
-            ) : themeMode === 'ambient' ? (
-              <Broadcast size={20} />
-            ) : (
-              <SunDim size={20} />
-            )}
-          </button>
         </div>
       </div>
     </div>

@@ -103,7 +103,7 @@ const NumberInput: React.FC<NumberInputProps> = ({
           disabled={currentNumericValue <= min || disabled}
           aria-label={_('Decrease')}
           onClick={decrement}
-          className={`btn btn-circle btn-sm ${currentNumericValue <= min || disabled ? 'btn-disabled bg-neutral/5!' : 'eink-bordered'}`}
+          className={`btn btn-circle btn-sm touch-target ${currentNumericValue <= min || disabled ? 'btn-disabled bg-neutral/5!' : 'eink-bordered'}`}
         >
           <FiMinus className='h-4 w-4' />
         </button>
@@ -113,7 +113,7 @@ const NumberInput: React.FC<NumberInputProps> = ({
           disabled={currentNumericValue >= max || disabled}
           aria-label={_('Increase')}
           onClick={increment}
-          className={`btn btn-circle btn-sm ${currentNumericValue >= max || disabled ? 'btn-disabled bg-neutral/5!' : 'eink-bordered'}`}
+          className={`btn btn-circle btn-sm touch-target ${currentNumericValue >= max || disabled ? 'btn-disabled bg-neutral/5!' : 'eink-bordered'}`}
         >
           <FiPlus className='h-4 w-4' />
         </button>

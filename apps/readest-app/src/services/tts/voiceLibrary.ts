@@ -1,5 +1,6 @@
 import type { AppService } from '@/types/system';
 import type { CustomTTSService } from '@/types/customTTS';
+import { BAYBOOK_TTS_PROVIDER_ID, BaybookSpeechProvider } from './providers/baybook';
 import { EdgeSpeechProvider } from './providers/edge';
 import {
   CUSTOM_TTS_PROVIDER_ID,
@@ -34,15 +35,19 @@ export const loadVoiceLibrary = async ({
   const edge = new EdgeSpeechProvider();
   const readest = new ReadestVoiceProvider();
   const custom = new OpenAICompatibleSpeechProvider(customServices, async () => customAllowed);
+  const baybook = appService?.isAndroidApp ? new BaybookSpeechProvider(true) : null;
   const web = new WebSpeechClient();
   const native =
     appService?.isAndroidApp || appService?.isIOSApp || appService?.isLinuxApp
       ? getNativeClient()
       : null;
-  const [edgeVoices, readestVoices, customVoices] = await Promise.all([
+  const [edgeVoices, readestVoices, customVoices, baybookVoices] = await Promise.all([
     edge.getAllVoices(),
     readest.getAllVoices().catch(() => [] as TTSVoice[]),
     custom.getAllVoices().catch(() => [] as TTSVoice[]),
+    baybook
+      ? baybook.getAllVoices().catch(() => [] as TTSVoice[])
+      : Promise.resolve([] as TTSVoice[]),
     web.init(),
     native && !native.initialized ? native.init().catch(() => false) : null,
   ]);
@@ -51,7 +56,7 @@ export const loadVoiceLibrary = async ({
     ...(native?.initialized ? await native.getAllVoices() : []),
   ];
   const languages = new Set(
-    [...customVoices, ...readestVoices, ...edgeVoices, ...systemVoices]
+    [...customVoices, ...readestVoices, ...baybookVoices, ...edgeVoices, ...systemVoices]
       .map((voice) => voice.lang.split('-')[0]!.toLowerCase())
       .filter((lang) => lang && lang !== MULTILINGUAL_LANG),
   );
@@ -61,6 +66,7 @@ export const loadVoiceLibrary = async ({
       [
         ...group(custom, CUSTOM_TTS_PROVIDER_ID, customVoices, lang, false),
         ...group(readest, READEST_TTS_ENGINE, readestVoices, lang, false),
+        ...(baybook ? group(baybook, BAYBOOK_TTS_PROVIDER_ID, baybookVoices, lang, false) : []),
         ...group(edge, edge.id, edgeVoices, lang, false),
         ...(native?.initialized ? await native.getVoices(lang) : []),
         ...(await web.getVoices(lang)),

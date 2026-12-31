@@ -88,6 +88,24 @@ class SetVoiceArgs(
 )
 
 @InvokeArg
+class BaybookDownloadArgs {
+    var source: String? = null
+}
+
+@InvokeArg
+class BaybookSetNpuArgs {
+    var enabled: Boolean? = true
+}
+
+@InvokeArg
+class BaybookSynthesizeArgs {
+    var text: String? = ""
+    var voice: String? = "zh_female_1"
+    var lang: String? = "zh"
+    var seed: Long? = 0L
+}
+
+@InvokeArg
 class UpdateMediaSessionMetadataArgs {
   var sessionId: String? = null
   var title: String? = null
@@ -267,6 +285,11 @@ class NativeTTSPlugin(private val activity: Activity) : Plugin(activity) {
     private val eventChannels = ConcurrentHashMap<String, Channel<TTSMessageEvent>>()
     private val speakingJobs = ConcurrentHashMap<String, Job>()
     private val coroutineScope = CoroutineScope(Dispatchers.Main + SupervisorJob())
+    private val baybookManager by lazy {
+        BaybookTtsManager(activity.applicationContext) { eventName, data ->
+            trigger(eventName, data)
+        }
+    }
 
     private val idleHandler = Handler(Looper.getMainLooper())
     private val idleShutdownRunnable = Runnable {
@@ -601,6 +624,98 @@ class NativeTTSPlugin(private val activity: Activity) : Plugin(activity) {
             } catch (e: Exception) {
                 invoke.reject("Exception getting voices: ${e.message}")
             }
+        }
+    }
+
+    @Command
+    fun baybook_status(invoke: Invoke) {
+        coroutineScope.launch(Dispatchers.IO) {
+            try {
+                invoke.resolve(baybookManager.getStatus())
+            } catch (e: Exception) {
+                invoke.reject("Failed to get Baybook status: ${e.message}")
+            }
+        }
+    }
+
+    @Command
+    fun baybook_probe_sources(invoke: Invoke) {
+        coroutineScope.launch(Dispatchers.IO) {
+            try {
+                invoke.resolve(baybookManager.probeSources())
+            } catch (e: Exception) {
+                invoke.reject("Failed to probe Baybook sources: ${e.message}")
+            }
+        }
+    }
+
+    @Command
+    fun baybook_download_model(invoke: Invoke) {
+        val args = invoke.parseArgs(BaybookDownloadArgs::class.java)
+        coroutineScope.launch(Dispatchers.IO) {
+            try {
+                invoke.resolve(baybookManager.startDownload(args.source))
+            } catch (e: Exception) {
+                invoke.reject("Failed to start Baybook download: ${e.message}")
+            }
+        }
+    }
+
+    @Command
+    fun baybook_cancel_download(invoke: Invoke) {
+        try {
+            invoke.resolve(baybookManager.cancelDownload())
+        } catch (e: Exception) {
+            invoke.reject("Failed to cancel Baybook download: ${e.message}")
+        }
+    }
+
+    @Command
+    fun baybook_delete_model(invoke: Invoke) {
+        coroutineScope.launch(Dispatchers.IO) {
+            try {
+                invoke.resolve(baybookManager.deleteModels())
+            } catch (e: Exception) {
+                invoke.reject("Failed to delete Baybook model: ${e.message}")
+            }
+        }
+    }
+
+    @Command
+    fun baybook_set_npu(invoke: Invoke) {
+        val args = invoke.parseArgs(BaybookSetNpuArgs::class.java)
+        coroutineScope.launch(Dispatchers.IO) {
+            try {
+                invoke.resolve(baybookManager.setUseNpu(args.enabled ?: true))
+            } catch (e: Exception) {
+                invoke.reject("Failed to update Baybook NPU setting: ${e.message}")
+            }
+        }
+    }
+
+    @Command
+    fun baybook_synthesize(invoke: Invoke) {
+        val args = invoke.parseArgs(BaybookSynthesizeArgs::class.java)
+        val text = args.text ?: ""
+        val voice = args.voice ?: "zh_female_1"
+        val lang = args.lang ?: "zh"
+        val seed = args.seed ?: 0L
+        coroutineScope.launch(Dispatchers.IO) {
+            try {
+                invoke.resolve(baybookManager.synthesize(text, voice, lang, seed))
+            } catch (e: Exception) {
+                invoke.reject("Baybook synthesis failed: ${e.message}")
+            }
+        }
+    }
+
+    @Command
+    fun baybook_cancel_synth(invoke: Invoke) {
+        try {
+            baybookManager.cancelSynth()
+            invoke.resolve()
+        } catch (e: Exception) {
+            invoke.reject("Failed to cancel Baybook synthesis: ${e.message}")
         }
     }
 
@@ -1058,6 +1173,9 @@ class NativeTTSPlugin(private val activity: Activity) : Plugin(activity) {
             speakingJobs.clear()
             playoutPlayer?.release()
             playoutPlayer = null
+            try {
+                baybookManager.destroy()
+            } catch (_: Throwable) {}
 
             Log.d(TAG, "Plugin destroyed successfully")
         } catch (e: Exception) {

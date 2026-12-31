@@ -22,7 +22,7 @@ export const THEME_PRE_HYDRATION_SCRIPT = `(() => {
       : (localStorage.getItem('libraryThemeMode') || localStorage.getItem('themeMode'))) || 'auto';
     var color = (isReader
       ? localStorage.getItem('themeColor')
-      : (localStorage.getItem('libraryThemeColor') || localStorage.getItem('themeColor'))) || 'default';
+      : (localStorage.getItem('libraryThemeColor') || localStorage.getItem('themeColor'))) || (window.__READEST_IS_EINK ? 'contrast' : 'default');
     var isDark = mode === 'dark'
       ? true
       : mode === 'light'

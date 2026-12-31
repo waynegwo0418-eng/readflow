@@ -101,7 +101,7 @@ export const ReadingGoalSheet: React.FC<ReadingGoalSheetProps> = ({
             const raw = e.target.value;
             setCustomInput(raw);
             const parsed = Number.parseInt(raw, 10);
-            if (Number.isFinite(parsed) && parsed >= 1 && parsed <= 600) {
+            if (Number.isFinite(parsed) && parsed >= 5 && parsed <= 600) {
               setMinutes(parsed);
             }
           }}
@@ -116,8 +116,12 @@ export const ReadingGoalSheet: React.FC<ReadingGoalSheetProps> = ({
         </button>
         <button
           type='button'
+          disabled={(() => {
+            const p = Number.parseInt(customInput, 10);
+            return customInput.trim() === '' || !Number.isFinite(p) || p < 5 || p > 600;
+          })()}
           onClick={() => void handleConfirm()}
-          className='btn btn-primary btn-sm rounded-full px-5'
+          className='btn btn-primary btn-sm rounded-full px-5 disabled:opacity-40'
         >
           {_('Save')}
         </button>

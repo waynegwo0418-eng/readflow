@@ -66,8 +66,13 @@ export const MainTabBar: React.FC<MainTabBarProps> = ({ activeTab, onChange, hid
       setKeyboardOpen(heightShrunk || (focusedEditable && currentHeight < baselineHeight * 0.92));
     };
 
+    let orientTimer: ReturnType<typeof setTimeout> | null = null;
+    let blurTimer: ReturnType<typeof setTimeout> | null = null;
+
     const handleOrientation = () => {
-      setTimeout(() => {
+      if (orientTimer) clearTimeout(orientTimer);
+      orientTimer = setTimeout(() => {
+        orientTimer = null;
         baselineHeight = Math.max(window.innerHeight, window.visualViewport?.height ?? 0);
         updateKeyboardState();
       }, 250);
@@ -82,7 +87,11 @@ export const MainTabBar: React.FC<MainTabBarProps> = ({ activeTab, onChange, hid
 
     const handleFocusOut = () => {
       focusedEditable = false;
-      setTimeout(updateKeyboardState, 120);
+      if (blurTimer) clearTimeout(blurTimer);
+      blurTimer = setTimeout(() => {
+        blurTimer = null;
+        updateKeyboardState();
+      }, 120);
     };
 
     window.visualViewport?.addEventListener('resize', updateKeyboardState);
@@ -92,6 +101,8 @@ export const MainTabBar: React.FC<MainTabBarProps> = ({ activeTab, onChange, hid
     document.addEventListener('focusout', handleFocusOut);
 
     return () => {
+      if (orientTimer) clearTimeout(orientTimer);
+      if (blurTimer) clearTimeout(blurTimer);
       window.visualViewport?.removeEventListener('resize', updateKeyboardState);
       window.removeEventListener('resize', updateKeyboardState);
       window.removeEventListener('orientationchange', handleOrientation);
@@ -116,6 +127,7 @@ export const MainTabBar: React.FC<MainTabBarProps> = ({ activeTab, onChange, hid
       )}
       style={{
         paddingBottom: bottomInset > 0 ? `${bottomInset}px` : undefined,
+        paddingTop: appService?.hasTrafficLight ? '38px' : undefined,
       }}
     >
       {/* Brand header shown only on tablet rail / desktop sidebar */}
@@ -149,12 +161,7 @@ export const MainTabBar: React.FC<MainTabBarProps> = ({ activeTab, onChange, hid
                   : 'text-base-content/60 hover:text-base-content md:hover:bg-base-200/70 font-medium',
               )}
             >
-              <span
-                className={clsx(
-                  'flex h-7 w-12 items-center justify-center rounded-full md:h-auto md:w-auto md:rounded-none md:bg-transparent',
-                  active && !isEink && 'bg-primary/12 md:bg-transparent',
-                )}
-              >
+              <span className={clsx('rf-nav-icon-pill', active && !isEink && 'bg-primary/12')}>
                 <Icon size={20} weight={active ? 'duotone' : 'regular'} />
               </span>
               <span className='rf-nav-label truncate'>{_(tab.labelKey)}</span>

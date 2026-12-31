@@ -68,6 +68,78 @@ pub struct GetVoicesResponse {
     pub voices: Vec<TTSVoice>,
 }
 
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct BaybookStatusResponse {
+    pub supported: bool,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub unsupported_reason: Option<String>,
+    pub downloaded: bool,
+    pub downloading: bool,
+    pub download_state: String,
+    #[serde(default)]
+    pub download_file: String,
+    pub downloaded_bytes: u64,
+    pub total_bytes: u64,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub error: Option<String>,
+    pub source: String,
+    pub use_npu: bool,
+    pub npu_generation: i32,
+    pub on_npu: bool,
+    pub threads: i32,
+    pub model_loaded: bool,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct BaybookSourceProbeEntry {
+    pub ok: bool,
+    pub latency_ms: i64,
+    #[serde(default)]
+    pub bytes_per_sec: u64,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct BaybookProbeResponse {
+    pub best: String,
+    pub sources: std::collections::HashMap<String, BaybookSourceProbeEntry>,
+}
+
+#[derive(Debug, Default, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct BaybookDownloadArgs {
+    #[serde(default)]
+    pub source: Option<String>,
+}
+
+#[derive(Debug, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct BaybookSetNpuArgs {
+    pub enabled: bool,
+}
+
+#[derive(Debug, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct BaybookSynthesizeArgs {
+    pub text: String,
+    pub voice: String,
+    pub lang: String,
+    #[serde(default)]
+    pub seed: Option<i64>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct BaybookSynthesizeNativeResponse {
+    pub path: String,
+    pub duration_ms: u64,
+    pub on_npu: bool,
+    #[serde(default)]
+    pub cancelled: bool,
+}
+
 #[derive(Debug, Deserialize, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct SetMediaSessionActiveRequest {

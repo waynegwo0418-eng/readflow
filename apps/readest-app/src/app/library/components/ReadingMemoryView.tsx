@@ -30,8 +30,8 @@ const HIGHLIGHT_BORDER_MAP: Record<string, string> = {
   red: 'border-rose-500',
   yellow: 'border-amber-400',
   green: 'border-emerald-500',
-  blue: 'border-sky-500',
-  violet: 'border-violet-500',
+  blue: 'border-blue-500',
+  violet: 'border-purple-500',
 };
 
 export const ReadingMemoryView: React.FC<ReadingMemoryViewProps> = ({
@@ -180,7 +180,7 @@ export const ReadingMemoryView: React.FC<ReadingMemoryViewProps> = ({
             value={query}
             onChange={(e) => setQuery(e.target.value)}
             placeholder={_('Search highlights, notes, or books...')}
-            className='input input-sm bg-base-100 border-base-content/10 w-full rounded-full pe-9 ps-9 text-xs'
+            className='input input-sm bg-[var(--surface-elevated)] border-[var(--border-subtle)] w-full rounded-full pe-9 ps-9 text-xs'
           />
           {query && (
             <button
@@ -212,7 +212,7 @@ export const ReadingMemoryView: React.FC<ReadingMemoryViewProps> = ({
                   'shrink-0 rounded-full px-3 py-1 text-xs font-medium transition-colors',
                   typeFilter === pill.id
                     ? 'bg-primary text-primary-content'
-                    : 'bg-base-100 text-base-content/75 border-base-content/10 border',
+                    : 'bg-[var(--surface-elevated)] text-base-content/75 border-[var(--border-subtle)] border',
                 )}
               >
                 {pill.label}
@@ -225,7 +225,7 @@ export const ReadingMemoryView: React.FC<ReadingMemoryViewProps> = ({
               aria-label={_('Filter by book')}
               value={bookFilter}
               onChange={(e) => setBookFilter(e.target.value)}
-              className='select select-xs bg-base-100 border-base-content/10 max-w-44 rounded-full'
+              className='select select-xs bg-[var(--surface-elevated)] border-[var(--border-subtle)] max-w-44 rounded-full'
             >
               <option value='all'>{_('All Books')}</option>
               {booksWithNotes.map((b) => (

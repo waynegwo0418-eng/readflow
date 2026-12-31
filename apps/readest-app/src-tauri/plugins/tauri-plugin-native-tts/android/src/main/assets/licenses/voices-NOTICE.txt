@@ -1,0 +1,30 @@
+Voices (assets/voices/*.npy)
+
+Each file is a ZONOS3 speaker embedding: 192 float32 numbers, no audio.
+
+zh_male_1, zh_male_2, zh_female_1, zh_female_2
+  Computed with ZONOS3-Mini's speaker encoder from recordings of speakers male005,
+  male004, female005 and female004 in the CSEMOTIONS dataset
+  (https://huggingface.co/datasets/ATH-MaaS/CSEMOTIONS), Apache License 2.0.
+
+en_rupert, en_wyatt, en_imogen, en_savannah
+  The preset voices Rupert_en-British_M_1, Wyatt_en-American_M_1,
+  Imogen_en-British_F_1 and Savannah_en-American_F_1 shipped with ZONOS3-Mini
+  (https://huggingface.co/Zyphra/ZONOS3-Mini, revision 8843977b), Apache License 2.0.
+
+Speech engine
+  ZONOS3-Mini model weights: Zyphra, Apache License 2.0 (downloaded on first use).
+  ZONOS3-Mini runtime (https://github.com/Zyphra/ZONOS3-Mini, servers/ggml,
+  commit 77a3baf) with ggml (https://github.com/ggml-org/ggml): Zyphra and the
+  ggml authors, Apache License 2.0 and MIT License. Includes LMDB (OpenLDAP
+  Public License 2.8).
+  zyphra-textnorm (https://github.com/Zyphra/zyphra-textnorm, commit bc3157c),
+  the number and symbol reader: Zyphra, Apache License 2.0. Built with the Rust
+  crates regex, regex-syntax, regex-automata, aho-corasick, memchr (MIT or
+  Apache 2.0; memchr and aho-corasick also Unlicense), fancy-regex, bit-set and
+  bit-vec (MIT or Apache 2.0).
+
+Translator
+  Hy-MT3-1.8B model weights: Tencent, Apache License 2.0 (downloaded on first use).
+  llama.cpp (https://github.com/ggml-org/llama.cpp, build b13455): the ggml authors,
+  MIT License.

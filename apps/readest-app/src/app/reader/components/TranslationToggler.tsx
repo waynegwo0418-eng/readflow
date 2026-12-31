@@ -15,7 +15,7 @@ const TranslationToggler = ({ bookKey }: { bookKey: string }) => {
   const { envConfig, appService } = useEnv();
   const { getViewSettings, setViewSettings, setHoveredBookKey } = useReaderStore();
 
-  const iconSize20 = useResponsiveSize(20);
+  const iconSize18 = useResponsiveSize(18);
   const bookData = useBookData(bookKey);
   const viewSettings = getViewSettings(bookKey)!;
   const [translationEnabled, setTranslationEnabled] = useState(viewSettings.translationEnabled!);
@@ -50,7 +50,7 @@ const TranslationToggler = ({ bookKey }: { bookKey: string }) => {
       icon={
         <RiTranslate2
           className={translationEnabled ? 'text-blue-500' : 'text-base-content'}
-          size={iconSize20}
+          size={iconSize18}
         />
       }
       aria-label={_('Toggle Translation')}

@@ -1303,7 +1303,7 @@ const Bookshelf: React.FC<BookshelfProps> = ({
       {visibleBooks.length > 0 && !queryTerm && !groupId && !contentSearch?.query.trim() && (
         <div
           data-testid='library-quick-bar'
-          className='flex shrink-0 items-center px-4 pt-1 pb-2 sm:px-6'
+          className='mx-auto flex w-full max-w-6xl shrink-0 items-center px-4 pt-1 pb-2 sm:px-6 lg:px-8'
         >
           <div className='no-scrollbar flex w-full items-center gap-2 overflow-x-auto'>
             {(
