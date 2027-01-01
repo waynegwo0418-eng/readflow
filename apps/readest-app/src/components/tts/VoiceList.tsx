@@ -6,9 +6,11 @@ import { BoxedList, SettingLabel } from '@/components/settings/primitives';
 import { useTranslation } from '@/hooks/useTranslation';
 import type { VoicePreviewStatus } from '@/hooks/useVoicePreview';
 import { MEDIA_OVERLAY_VOICE_ID } from '@/services/tts/mediaOverlay';
+import { BAYBOOK_TTS_PROVIDER_ID } from '@/services/tts/providers/baybook';
 import type { TTSVoice, TTSVoicesGroup } from '@/services/tts/types';
 import { TTSUtils } from '@/services/tts/TTSUtils';
 import { canPreviewEngine } from '@/services/tts/voicePreview';
+import { eventDispatcher } from '@/utils/event';
 import { getLanguageName } from '@/utils/lang';
 import { getLocale } from '@/utils/misc';
 
@@ -117,6 +119,7 @@ const VoiceList: React.FC<VoiceListProps> = ({
       (!selected.engine || selected.engine === group.engine);
     // A voice the plan lacks stays tappable: it leads to the upgrade.
     const locked = !!voice.disabled && !!voice.tier;
+    const isBaybookNotDownloaded = !!voice.disabled && engineOf(group) === BAYBOOK_TTS_PROVIDER_ID;
     const status = preview.statusOf(group, voice);
     const canPreview = canPreviewEngine(group.engine) && (!voice.disabled || locked);
     const isFavorite = favorites.includes(favoriteKeyOf(group, voice));
@@ -153,10 +156,21 @@ const VoiceList: React.FC<VoiceListProps> = ({
         )}
         <button
           type='button'
-          disabled={voice.disabled && !locked}
+          disabled={voice.disabled && !locked && !isBaybookNotDownloaded}
           // The Favorites copy shows the check too, but only one row is current.
           aria-current={(isSelected && section !== 'favorites') || undefined}
-          onClick={() => (locked ? onUpgrade() : onSelect(group, voice))}
+          onClick={() => {
+            if (isBaybookNotDownloaded) {
+              eventDispatcher.dispatch('toast', {
+                type: 'info',
+                timeout: 3500,
+                message: _('Download the Baybook voice model in Settings → Read Aloud first.'),
+              });
+              return;
+            }
+            if (locked) onUpgrade();
+            else onSelect(group, voice);
+          }}
           className='flex min-w-0 flex-1 items-center gap-2 self-stretch py-2 text-start disabled:cursor-not-allowed'
         >
           <span className='flex min-w-0 flex-1 flex-col gap-0.5'>
@@ -186,6 +200,9 @@ const VoiceList: React.FC<VoiceListProps> = ({
             <span className='badge badge-sm badge-ghost shrink-0'>
               {voice.tier === 'pro' ? _('Pro') : _('Plus')}
             </span>
+          )}
+          {isBaybookNotDownloaded && (
+            <span className='badge badge-sm badge-ghost shrink-0'>{_('Not downloaded')}</span>
           )}
           <span className='flex w-5 shrink-0 justify-center'>
             {isSelected && <MdCheck className='h-5 w-5' aria-hidden='true' />}

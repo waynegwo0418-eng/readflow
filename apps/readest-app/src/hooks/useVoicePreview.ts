@@ -1,17 +1,13 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { useAuth } from '@/context/AuthContext';
-import { useAppRouter } from '@/hooks/useAppRouter';
 import { useTranslation } from '@/hooks/useTranslation';
 import { getEnabledCustomTTSServices } from '@/store/customTTSStore';
 import type { TTSVoice, TTSVoicesGroup } from '@/services/tts/types';
 import {
   playVoicePreview,
   primeVoicePreview,
-  READEST_TTS_ENGINE,
   suspendReadingForPreview,
 } from '@/services/tts/voicePreview';
 import { eventDispatcher } from '@/utils/event';
-import { navigateToLogin } from '@/utils/nav';
 
 export type VoicePreviewStatus = 'loading' | 'playing';
 
@@ -20,15 +16,12 @@ const previewKey = (group: TTSVoicesGroup, voice: TTSVoice) => `${group.engine}\
 // One preview at a time: starting another, or tapping the playing one, stops
 // it, and so does leaving the list. A reading session playing at the time is
 // stopped first; `pausedReading` says whether a preview did that since reading
-// last played (the caller clears it with `clearPausedReading`). `onLeave` runs
-// just before a preview leaves for sign-in instead of playing.
+// last played (the caller clears it with `clearPausedReading`).
 export const useVoicePreview = (
   getText: (voice: TTSVoice) => { text: string; lang: string },
-  onLeave?: () => void,
+  _onLeave?: () => void,
 ) => {
   const _ = useTranslation();
-  const router = useAppRouter();
-  const { user } = useAuth();
   const [active, setActive] = useState<{ key: string; status: VoicePreviewStatus } | null>(null);
   const [pausedReading, setPausedReading] = useState(false);
   const abortRef = useRef<AbortController | null>(null);
@@ -46,12 +39,6 @@ export const useVoicePreview = (
     const wasActive = active?.key === key;
     stop();
     if (wasActive || !group.engine) return;
-    // Readest Voice previews are synthesized for the reader's account.
-    if (group.engine === READEST_TTS_ENGINE && !user) {
-      onLeave?.();
-      navigateToLogin(router);
-      return;
-    }
     primeVoicePreview();
     const controller = new AbortController();
     abortRef.current = controller;

@@ -30,7 +30,7 @@ const EXIT_DURATION_MS = 220;
 
 export const Toast = () => {
   const _ = useTranslation();
-  const { safeAreaInsets, isIPhoneDuo } = useThemeStore();
+  const { safeAreaInsets, systemUIVisible, statusBarHeight, isIPhoneDuo } = useThemeStore();
   const [active, setActive] = useState<ToastItem | null>(null);
   const [isVisible, setIsVisible] = useState(false);
   const [isSmViewport, setIsSmViewport] = useState(
@@ -221,7 +221,7 @@ export const Toast = () => {
       className='pointer-events-none fixed inset-x-4 z-[130] flex justify-center sm:inset-x-auto sm:end-4'
       style={{
         top: isTopAnchored
-          ? `${(safeAreaInsets?.top || 0) + TOP_BAR_HEIGHT + TOAST_GAP}px`
+          ? `${Math.max(safeAreaInsets?.top || 0, systemUIVisible ? statusBarHeight : 0) + TOP_BAR_HEIGHT + TOAST_GAP}px`
           : undefined,
         bottom: !isTopAnchored
           ? `calc(${safeAreaInsets?.bottom || 0}px + var(--reader-bottom-overlay-inset, calc(var(--rf-bottom-bar-height, 0px) + var(--now-playing-inset, 0px))) + 0.75rem)`
@@ -247,7 +247,7 @@ export const Toast = () => {
         }}
         className={clsx(
           'alert pointer-events-auto flex min-h-0 max-w-[min(calc(100vw-2rem),26rem)] items-center gap-2.5 rounded-2xl border px-4 py-3',
-          'not-eink:rf-surface-glass not-eink:border-[var(--border-subtle)] not-eink:shadow-[var(--shadow-float)] text-base-content',
+          'not-eink:rf-surface-glass not-eink:bg-[var(--surface-elevated)]! not-eink:border-[var(--border-subtle)] not-eink:shadow-[var(--shadow-float)] text-base-content',
           'not-eink:transition-all not-eink:duration-200 not-eink:ease-out motion-reduce:transition-none',
           'eink:bg-base-100 eink:border-base-content eink:shadow-none',
           isVisible

@@ -3,14 +3,11 @@ import React, { useCallback, useEffect, useRef, useState } from 'react';
 import {
   ArrowsVertical,
   Books,
-  Minus,
   Moon,
   PauseCircle,
   PlayCircle,
-  Plus,
   SlidersHorizontal,
   Sun,
-  TextAa,
   TextAlignLeft,
 } from '@/components/icons';
 
@@ -82,7 +79,7 @@ const HeaderBar: React.FC<HeaderBarProps> = ({
   const { isTrafficLightVisible } = useTrafficLight(headerRef);
   const { trafficLightInFullscreen, setTrafficLightVisibility } = useTrafficLightStore();
   const { bookKeys, hoveredBookKey } = useReaderStore();
-  const { isDarkMode, systemUIVisible, statusBarHeight, isIPhoneDuo, setThemeColor, setThemeMode } =
+  const { isDarkMode, systemUIVisible, statusBarHeight, isIPhoneDuo, setThemeMode } =
     useThemeStore();
   const { isSideBarVisible, getIsSideBarVisible } = useSidebarStore();
   const { isNotebookVisible, getIsNotebookVisible } = useNotebookStore();
@@ -258,9 +255,6 @@ const HeaderBar: React.FC<HeaderBarProps> = ({
             ? 'absolute z-[55]'
             : 'absolute',
       )}
-      style={{
-        paddingTop: appService?.hasSafeAreaInset ? `${insets.top}px` : '0px',
-      }}
     >
       {/*
         Hover trigger area. Mobile has no hover and toggles the bars by tapping
@@ -334,11 +328,9 @@ const HeaderBar: React.FC<HeaderBarProps> = ({
           isDropdownOpen && 'header-bar-pinned',
         )}
         style={{
-          marginTop: appService?.hasSafeAreaInset
-            ? undefined
-            : systemUIVisible
-              ? `${Math.max(insets.top, statusBarHeight)}px`
-              : `${insets.top}px`,
+          marginTop: systemUIVisible
+            ? `${Math.max(insets.top, statusBarHeight)}px`
+            : `${insets.top}px`,
           // iPhone Duo's status-bar strip reports as a large left/right inset
           // (#6307); clear it without losing the header's own ps-4/pr-4 padding.
           ...getHorizontalInsetStyle(insets, isIPhoneDuo, 16),
@@ -464,7 +456,7 @@ const HeaderBar: React.FC<HeaderBarProps> = ({
           className={clsx(
             'header-title z-15 bg-base-100 pointer-events-none hidden flex-1 items-center justify-center',
             !forceMobileLayout && 'sm:flex',
-            !windowButtonVisible && 'absolute inset-0',
+            windowButtonVisible ? 'md:absolute md:inset-0' : 'absolute inset-0',
             isHeaderCompact && 'hidden!',
           )}
           {...getBookDataAttributes(bookTitle, bookData?.book?.metadata)}
@@ -473,7 +465,7 @@ const HeaderBar: React.FC<HeaderBarProps> = ({
             aria-hidden='true'
             className={clsx(
               'line-clamp-1 text-center text-xs font-semibold',
-              !windowButtonVisible && 'max-w-[50%]',
+              windowButtonVisible ? 'md:max-w-[min(46%,calc(100%-30rem))]' : 'max-w-[50%]',
             )}
           >
             {bookTitle}
@@ -481,120 +473,6 @@ const HeaderBar: React.FC<HeaderBarProps> = ({
         </div>
 
         <div className='header-tools-end bg-base-100 z-20 ms-auto flex h-full min-w-max items-center gap-x-2 ps-2 sm:gap-x-3 max-[350px]:gap-x-1'>
-          {/* Desktop 1-tap Appearance Quick Popover (Aa) */}
-          <div className={clsx('hidden', !forceMobileLayout && 'sm:flex')}>
-            <Dropdown
-              label={_('Font & Appearance')}
-              containerClassName='h-8'
-              className='exclude-title-bar-mousedown dropdown-bottom dropdown-end'
-              buttonClassName='btn btn-ghost h-8 min-h-8 w-8 p-0 mt-0 transition-transform duration-150 active:scale-95'
-              toggleButton={<TextAa size={iconSize18} />}
-              onToggle={handleToggleDropdown}
-            >
-              <div className='flex w-56 flex-col gap-3 p-1.5 font-sans'>
-                <div className='flex items-center justify-between'>
-                  <span className='text-base-content/70 text-xs font-semibold'>
-                    {_('Font Size')}
-                  </span>
-                  <div className='flex items-center gap-1'>
-                    <button
-                      type='button'
-                      aria-label={_('Decrease font size')}
-                      className='btn btn-ghost btn-xs border-base-content/15 h-7 min-h-7 w-7 rounded-full border p-0 active:scale-95'
-                      onClick={() => {
-                        const cur = viewSettings?.defaultFontSize ?? 16;
-                        void saveViewSettings(
-                          envConfig,
-                          bookKey,
-                          'defaultFontSize',
-                          Math.max(10, cur - 1),
-                        );
-                      }}
-                    >
-                      <Minus size={13} />
-                    </button>
-                    <span className='min-w-[2.5rem] text-center text-xs font-medium tabular-nums'>
-                      {viewSettings?.defaultFontSize ?? 16}
-                    </span>
-                    <button
-                      type='button'
-                      aria-label={_('Increase font size')}
-                      className='btn btn-ghost btn-xs border-base-content/15 h-7 min-h-7 w-7 rounded-full border p-0 active:scale-95'
-                      onClick={() => {
-                        const cur = viewSettings?.defaultFontSize ?? 16;
-                        void saveViewSettings(
-                          envConfig,
-                          bookKey,
-                          'defaultFontSize',
-                          Math.min(48, cur + 1),
-                        );
-                      }}
-                    >
-                      <Plus size={13} />
-                    </button>
-                  </div>
-                </div>
-                <div className='flex items-center justify-between'>
-                  <span className='text-base-content/70 text-xs font-semibold'>
-                    {_('Line Height')}
-                  </span>
-                  <div className='flex items-center gap-1'>
-                    <button
-                      type='button'
-                      aria-label={_('Decrease line height')}
-                      className='btn btn-ghost btn-xs border-base-content/15 h-7 min-h-7 w-7 rounded-full border p-0 active:scale-95'
-                      onClick={() => {
-                        const cur = viewSettings?.lineHeight ?? 1.6;
-                        const next = Math.max(1.0, Math.round((cur - 0.1) * 10) / 10);
-                        void saveViewSettings(envConfig, bookKey, 'lineHeight', next);
-                      }}
-                    >
-                      <Minus size={13} />
-                    </button>
-                    <span className='min-w-[2.5rem] text-center text-xs font-medium tabular-nums'>
-                      {(viewSettings?.lineHeight ?? 1.6).toFixed(1)}
-                    </span>
-                    <button
-                      type='button'
-                      aria-label={_('Increase line height')}
-                      className='btn btn-ghost btn-xs border-base-content/15 h-7 min-h-7 w-7 rounded-full border p-0 active:scale-95'
-                      onClick={() => {
-                        const cur = viewSettings?.lineHeight ?? 1.6;
-                        const next = Math.min(3.0, Math.round((cur + 0.1) * 10) / 10);
-                        void saveViewSettings(envConfig, bookKey, 'lineHeight', next);
-                      }}
-                    >
-                      <Plus size={13} />
-                    </button>
-                  </div>
-                </div>
-                <div className='flex items-center justify-between gap-1.5 pt-0.5'>
-                  {[
-                    { name: 'default', bg: '#FAF7F0', fg: '#1F1B18', label: 'Paper' },
-                    { name: 'sepia', bg: '#F1E8D0', fg: '#5B4636', label: 'Sepia' },
-                    { name: 'grass', bg: '#D7DBBD', fg: '#232C16', label: 'Grass' },
-                    { name: 'nord', bg: '#2E3440', fg: '#D8DEE9', label: 'Nord' },
-                    { name: 'oled', bg: '#000000', fg: '#D2CFC7', label: 'OLED' },
-                  ].map((sw) => (
-                    <button
-                      key={sw.name}
-                      type='button'
-                      title={_(sw.label)}
-                      aria-label={_(sw.label)}
-                      onClick={() => {
-                        setThemeColor(sw.name);
-                        if (sw.name === 'oled' || sw.name === 'nord') setThemeMode('dark');
-                      }}
-                      className='border-base-content/20 h-7 flex-1 rounded-lg border text-[10px] font-medium transition-transform active:scale-95'
-                      style={{ backgroundColor: sw.bg, color: sw.fg }}
-                    >
-                      Aa
-                    </button>
-                  ))}
-                </div>
-              </div>
-            </Dropdown>
-          </div>
           {/* 1-tap Light / Dark toggle */}
           <button
             type='button'

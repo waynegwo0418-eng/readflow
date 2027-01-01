@@ -8,7 +8,7 @@ const Spinner: React.FC<{
   className?: string;
 }> = ({ loading, className }) => {
   const _ = useTranslation();
-  const { safeAreaInsets } = useThemeStore();
+  const { safeAreaInsets, systemUIVisible, statusBarHeight } = useThemeStore();
   if (!loading) return null;
 
   return (
@@ -17,14 +17,14 @@ const Spinner: React.FC<{
         'pointer-events-none absolute left-1/2 top-4 -translate-x-1/2 transform text-center',
       )}
       style={{
-        paddingTop: `${(safeAreaInsets?.top || 0) + 64}px`,
+        paddingTop: `${Math.max(safeAreaInsets?.top || 0, systemUIVisible ? statusBarHeight : 0) + 64}px`,
       }}
       role='status'
     >
       <div
         className={clsx(
           'inline-flex items-center justify-center rounded-full border border-[var(--border-subtle)] px-4 py-2',
-          'not-eink:rf-surface-glass eink:bg-base-100 eink:border-base-content not-eink:shadow-sm',
+          'not-eink:rf-surface-glass not-eink:bg-[var(--surface-elevated)] eink:bg-base-100 eink:border-base-content not-eink:shadow-sm',
         )}
       >
         <span

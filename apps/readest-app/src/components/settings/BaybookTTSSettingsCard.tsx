@@ -15,6 +15,9 @@ import {
   type BaybookProbeResult,
   type BaybookStatus,
 } from '@/services/tts/providers/baybook';
+import Alert from '@/components/Alert';
+import ModalPortal from '@/components/ModalPortal';
+import { Overlay } from '@/components/Overlay';
 import { BoxedList, SettingsRow, SettingsSelect, SettingsSwitchRow } from './primitives';
 
 const formatMB = (bytes: number) => `${Math.max(0, bytes / (1024 * 1024)).toFixed(0)} MB`;
@@ -26,6 +29,7 @@ const BaybookTTSSettingsCard: React.FC = () => {
   const [probe, setProbe] = useState<BaybookProbeResult | null>(null);
   const [probing, setProbing] = useState(false);
   const [busy, setBusy] = useState(false);
+  const [showDeleteConfirm, setShowDeleteConfirm] = useState(false);
 
   const refresh = useCallback(async () => {
     try {
@@ -117,8 +121,12 @@ const BaybookTTSSettingsCard: React.FC = () => {
     }
   };
 
-  const handleDelete = async () => {
-    if (!window.confirm(_('Delete downloaded Baybook voice model (~1.06 GB)?'))) return;
+  const handleDelete = () => {
+    setShowDeleteConfirm(true);
+  };
+
+  const confirmDelete = async () => {
+    setShowDeleteConfirm(false);
     setBusy(true);
     try {
       setStatus(await deleteBaybookModel());
@@ -278,6 +286,24 @@ const BaybookTTSSettingsCard: React.FC = () => {
             </button>
           </div>
         </>
+      )}
+      {showDeleteConfirm && (
+        <ModalPortal showOverlay={false}>
+          <Overlay className='z-0 bg-black/45' onDismiss={() => setShowDeleteConfirm(false)} />
+          <div className='pointer-events-none fixed inset-0 z-10 flex items-end justify-center pb-6 sm:items-center sm:pb-0'>
+            <div className='pointer-events-auto w-full'>
+              <Alert
+                variant='danger'
+                title={_('Delete Model')}
+                message={_('Delete downloaded Baybook voice model (~1.06 GB)?')}
+                confirmLabel={_('Delete')}
+                confirmButtonClassName='btn-error'
+                onCancel={() => setShowDeleteConfirm(false)}
+                onConfirm={confirmDelete}
+              />
+            </div>
+          </div>
+        </ModalPortal>
       )}
     </BoxedList>
   );

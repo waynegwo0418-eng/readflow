@@ -255,6 +255,22 @@
   }
 }
 
+/* Warm Paper (Apple Books / Craft) elevation utilities.
+   Defined with @utility so Tailwind v4 supports variant prefixes such as
+   `not-eink:rf-surface-glass` and `not-eink:rf-card`. */
+@utility rf-card {
+  background-color: var(--surface-elevated, var(--color-base-100));
+  border: 1px solid var(--border-subtle, rgba(31, 27, 24, 0.08));
+  box-shadow: var(--shadow-card, none);
+}
+
+@utility rf-surface-glass {
+  background-color: var(--surface-elevated, var(--color-base-100));
+  border: 1px solid var(--border-subtle, rgba(28, 25, 23, 0.1));
+  box-shadow: var(--shadow-float, none);
+  backdrop-filter: none;
+}
+
 /* Everything below competes with Tailwind's utilities inside the `utilities`
    layer, the way it did under Tailwind 3: a utility on the element still wins
    by specificity/order, while daisyUI's components (nested `daisyui.*`
@@ -318,24 +334,11 @@
       var(--range-fill-x) var(--range-fill-y) 0 var(--range-fill-spread);
   }
 
-  /* Warm Paper (Apple Books / Craft) elevation and loading utilities */
-  .rf-card {
-    background-color: var(--surface-elevated, var(--color-base-100));
-    border: 1px solid var(--border-subtle, rgba(31, 27, 24, 0.08));
-    box-shadow: var(--shadow-card, none);
-  }
-
+  /* Warm Paper (Apple Books / Craft) e-ink overrides */
   html[data-eink='true'] .rf-card {
     background-color: var(--color-base-100);
     border-color: var(--color-base-content);
     box-shadow: none;
-  }
-
-  .rf-surface-glass {
-    background-color: var(--surface-elevated, var(--color-base-100));
-    border: 1px solid var(--border-subtle, rgba(28, 25, 23, 0.1));
-    box-shadow: var(--shadow-float, none);
-    backdrop-filter: none;
   }
 
   html[data-eink='true'] .rf-surface-glass {

@@ -85,7 +85,7 @@ export const XRayUpdateButton: React.FC<{ bookKey: string }> = ({ bookKey }) => 
     <div className='flex flex-col items-center gap-2'>
       <button
         type='button'
-        className='btn btn-sm btn-contrast'
+        className='btn btn-sm btn-primary rounded-full px-4 eink:btn-outline eink:border-base-content'
         onClick={() => (update?.running ? stopXRayUpdate(bookKey) : void updateXRay(bookKey))}
       >
         {update?.running && <span className='loading loading-spinner loading-xs eink:hidden' />}

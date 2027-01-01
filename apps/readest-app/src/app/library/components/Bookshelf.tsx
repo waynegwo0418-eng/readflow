@@ -1483,29 +1483,33 @@ const Bookshelf: React.FC<BookshelfProps> = ({
               setShowDeleteAlert(false);
               setShowSelectModeActions(true);
             }}
-            className='z-0 bg-black/35'
+            className='z-0 bg-black/45'
           />
           <div
-            className={clsx('delete-alert fixed bottom-0 left-0 right-0 z-10 flex justify-center')}
+            className={clsx(
+              'delete-alert pointer-events-none fixed inset-0 z-10 flex items-end justify-center sm:items-center sm:pb-0!',
+            )}
             style={{
               paddingBottom: `${(safeAreaInsets?.bottom || 0) + 16}px`,
             }}
           >
-            <DeleteConfirmAlert
-              title={_('Confirm Deletion')}
-              message={_('Are you sure to delete {{count}} selected book(s)?', {
-                count: getBooksToDelete().length,
-              })}
-              showPurgeToggle
-              deviceOnlyCount={getBooksToDelete().filter(canRemoveFromDeviceOnly).length}
-              onCancel={() => {
-                deletionRunRef.current++;
-                setShowDeleteAlert(false);
-                setShowSelectModeActions(true);
-              }}
-              onConfirm={confirmDelete}
-              onConfirmDeviceOnly={confirmDeleteLocalCopies}
-            />
+            <div className='pointer-events-auto w-full'>
+              <DeleteConfirmAlert
+                title={_('Confirm Deletion')}
+                message={_('Are you sure to delete {{count}} selected book(s)?', {
+                  count: getBooksToDelete().length,
+                })}
+                showPurgeToggle
+                deviceOnlyCount={getBooksToDelete().filter(canRemoveFromDeviceOnly).length}
+                onCancel={() => {
+                  deletionRunRef.current++;
+                  setShowDeleteAlert(false);
+                  setShowSelectModeActions(true);
+                }}
+                onConfirm={confirmDelete}
+                onConfirmDeviceOnly={confirmDeleteLocalCopies}
+              />
+            </div>
           </div>
         </ModalPortal>
       )}
@@ -1516,7 +1520,7 @@ const Bookshelf: React.FC<BookshelfProps> = ({
               setShowStatusAlert(false);
               setShowSelectModeActions(true);
             }}
-            className='z-0 bg-black/35'
+            className='z-0 bg-black/45'
           />
           <div className='relative z-10'>
             <SetStatusAlert

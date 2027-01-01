@@ -6,16 +6,15 @@ import {
   CUSTOM_TTS_PROVIDER_ID,
   OpenAICompatibleSpeechProvider,
 } from './providers/openaiCompatible';
-import { ReadestVoiceProvider } from './providers/readest';
 import { MULTILINGUAL_LANG, type TTSVoice, type TTSVoicesGroup } from './types';
 import { groupProviderVoices as group } from './voiceGroups';
-import { getNativeClient, READEST_TTS_ENGINE } from './voicePreview';
+import { getNativeClient } from './voicePreview';
 import { WebSpeechClient } from './WebSpeechClient';
 
 // Every voice this device can read with, for choosing a language's default
 // voice outside a reading session (Settings opened from the library). Groups
-// come in the reading picker's order: custom services, Readest Voice, Edge,
-// then the system voices.
+// come in the reading picker's order: custom services, Baybook Neural Voice,
+// Edge, then the system voices.
 
 export interface VoiceLibrary {
   // Primary language codes with at least one voice, multilingual ones aside.
@@ -33,7 +32,6 @@ export const loadVoiceLibrary = async ({
   customAllowed: boolean;
 }): Promise<VoiceLibrary> => {
   const edge = new EdgeSpeechProvider();
-  const readest = new ReadestVoiceProvider();
   const custom = new OpenAICompatibleSpeechProvider(customServices, async () => customAllowed);
   const baybook = appService?.isAndroidApp ? new BaybookSpeechProvider(true) : null;
   const web = new WebSpeechClient();
@@ -41,9 +39,8 @@ export const loadVoiceLibrary = async ({
     appService?.isAndroidApp || appService?.isIOSApp || appService?.isLinuxApp
       ? getNativeClient()
       : null;
-  const [edgeVoices, readestVoices, customVoices, baybookVoices] = await Promise.all([
+  const [edgeVoices, customVoices, baybookVoices] = await Promise.all([
     edge.getAllVoices(),
-    readest.getAllVoices().catch(() => [] as TTSVoice[]),
     custom.getAllVoices().catch(() => [] as TTSVoice[]),
     baybook
       ? baybook.getAllVoices().catch(() => [] as TTSVoice[])
@@ -56,7 +53,7 @@ export const loadVoiceLibrary = async ({
     ...(native?.initialized ? await native.getAllVoices() : []),
   ];
   const languages = new Set(
-    [...customVoices, ...readestVoices, ...baybookVoices, ...edgeVoices, ...systemVoices]
+    [...customVoices, ...baybookVoices, ...edgeVoices, ...systemVoices]
       .map((voice) => voice.lang.split('-')[0]!.toLowerCase())
       .filter((lang) => lang && lang !== MULTILINGUAL_LANG),
   );
@@ -65,7 +62,6 @@ export const loadVoiceLibrary = async ({
     getVoices: async (lang) =>
       [
         ...group(custom, CUSTOM_TTS_PROVIDER_ID, customVoices, lang, false),
-        ...group(readest, READEST_TTS_ENGINE, readestVoices, lang, false),
         ...(baybook ? group(baybook, BAYBOOK_TTS_PROVIDER_ID, baybookVoices, lang, false) : []),
         ...group(edge, edge.id, edgeVoices, lang, false),
         ...(native?.initialized ? await native.getVoices(lang) : []),

@@ -9,7 +9,6 @@ import {
   CUSTOM_TTS_PROVIDER_ID,
   OpenAICompatibleSpeechProvider,
 } from './providers/openaiCompatible';
-import { fetchReadestVoicePreview } from './providers/readest';
 import { asTTSController, ttsSessionManager } from './TTSSessionManager';
 
 // Voice previews: a short passage spoken by one voice, straight from its
@@ -34,7 +33,6 @@ const NATIVE_TTS_ENGINE = 'native-tts';
 
 const PREVIEW_ENGINES = new Set([
   EDGE_TTS_ENGINE,
-  READEST_TTS_ENGINE,
   CUSTOM_TTS_PROVIDER_ID,
   BAYBOOK_TTS_PROVIDER_ID,
   WEB_SPEECH_ENGINE,
@@ -181,8 +179,7 @@ export const getNativeClient = (): NativeTTSClient => {
 };
 
 // Plays the preview until it ends or `signal` aborts, calling `onStart` as it
-// becomes audible; throws the engine's error (for Readest Voice, the route's
-// code, e.g. DAILY_QUOTA_EXCEEDED).
+// becomes audible; throws the engine's error code.
 export const playVoicePreview = async (
   preview: VoicePreview,
   signal: AbortSignal,
@@ -204,8 +201,6 @@ export const playVoicePreview = async (
   let data: ArrayBuffer;
   if (engine === EDGE_TTS_ENGINE) {
     data = await synthesizeEdge(preview);
-  } else if (engine === READEST_TTS_ENGINE) {
-    data = await fetchReadestVoicePreview({ text, voice: voiceId, lang }, signal);
   } else if (engine === CUSTOM_TTS_PROVIDER_ID) {
     const provider = new OpenAICompatibleSpeechProvider(customServices, async () => true);
     data = (await provider.synthesize({ lang, text, voice: voiceId, pitch: 1 }, signal)).audio;

@@ -403,18 +403,22 @@ const BookDetailModal: React.FC<BookDetailModalProps> = ({
 
         {activeDeleteAction && currentDeleteConfig && (
           <div
-            className={clsx('fixed bottom-0 left-0 right-0 z-50 flex justify-center')}
+            className={clsx(
+              'pointer-events-none fixed inset-0 z-50 flex items-end justify-center sm:items-center sm:pb-0!',
+            )}
             style={{
               paddingBottom: `${(safeAreaInsets?.bottom || 0) + 16}px`,
             }}
           >
-            <DeleteConfirmAlert
-              title={currentDeleteConfig.title}
-              message={currentDeleteConfig.message}
-              showPurgeToggle={currentDeleteConfig.showPurgeToggle}
-              onCancel={cancelDeleteAction}
-              onConfirm={confirmDeleteAction}
-            />
+            <div className='pointer-events-auto w-full'>
+              <DeleteConfirmAlert
+                title={currentDeleteConfig.title}
+                message={currentDeleteConfig.message}
+                showPurgeToggle={currentDeleteConfig.showPurgeToggle}
+                onCancel={cancelDeleteAction}
+                onConfirm={confirmDeleteAction}
+              />
+            </div>
           </div>
         )}
       </div>

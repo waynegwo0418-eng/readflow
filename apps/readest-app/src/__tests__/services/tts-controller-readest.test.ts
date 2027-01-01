@@ -5,20 +5,13 @@ import type { TTSGranularity, TTSVoice } from '@/services/tts/types';
 import type { FoliateView } from '@/types/view';
 import type { AppService } from '@/types/system';
 
-// Controller wiring of Readest Voice: a BufferedTTSClient over the Readest
-// provider, sharing Edge's per-book cache store, registered everywhere the
-// controller used to know only Edge.
+// Verifies Readest Voice is completely removed from TTSController (including
+// safe fallback for any persisted 'readest-tts' preference) while custom TTS
+// services continue to share the per-book cache store.
 
 const h = vi.hoisted(() => ({
   edgeArgs: [] as unknown[][],
-  bufferedArgs: [] as unknown[][],
-  readestClient: null as Record<string, unknown> | null,
-  warmup: vi.fn(),
   store: { get: async () => null, put: async () => {} },
-  readestInit: true,
-  // The Readest server never answers (init and voice list hang).
-  readestHang: false,
-  readestVoices: [] as TTSVoice[],
   customClient: null as Record<string, unknown> | null,
   customInit: true,
   customVoices: null as TTSVoice[] | null,
@@ -76,7 +69,6 @@ vi.mock('@/services/tts/WebSpeechClient', () => ({
   }),
 }));
 vi.mock('@/services/tts/EdgeTTSClient', () => ({
-  // constants.ts imports this from here (circular import in production code).
   DEFAULT_SENTENCE_GAP_SEC: 0.15,
   EdgeTTSClient: vi.fn().mockImplementation(function (
     this: Record<string, unknown>,
@@ -97,43 +89,22 @@ vi.mock('@/services/tts/BufferedTTSClient', () => ({
     this: Record<string, unknown>,
     ...args: unknown[]
   ) {
-    if ((args[0] as { id: string }).id === 'custom-tts') {
-      Object.assign(this, mockClient('custom-tts'), bufferedExtras());
-      (this['init'] as ReturnType<typeof vi.fn>).mockImplementation(async function (this: {
-        initialized: boolean;
-      }) {
-        this.initialized = h.customInit;
-        return h.customInit;
-      });
-      (this['getAllVoices'] as ReturnType<typeof vi.fn>).mockImplementation(
-        async () => h.customVoices ?? CUSTOM_VOICES,
-      );
-      this['refreshVoices'] = this['getAllVoices'];
-      (this['getVoices'] as ReturnType<typeof vi.fn>).mockResolvedValue([
-        { id: 'custom-tts:svc', name: 'My TTS', voices: CUSTOM_VOICES },
-      ]);
-      h.customClient = this;
-      h.customArgs = args;
-      return;
-    }
-    h.bufferedArgs.push(args);
-    Object.assign(this, mockClient('readest-tts'), bufferedExtras());
+    Object.assign(this, mockClient('custom-tts'), bufferedExtras());
     (this['init'] as ReturnType<typeof vi.fn>).mockImplementation(async function (this: {
       initialized: boolean;
     }) {
-      if (h.readestHang) return new Promise<boolean>(() => {});
-      this.initialized = h.readestInit;
-      return h.readestInit;
+      this.initialized = h.customInit;
+      return h.customInit;
     });
-    (this['getAllVoices'] as ReturnType<typeof vi.fn>).mockImplementation(() =>
-      h.readestHang ? new Promise(() => {}) : Promise.resolve(h.readestVoices),
+    (this['getAllVoices'] as ReturnType<typeof vi.fn>).mockImplementation(
+      async () => h.customVoices ?? CUSTOM_VOICES,
     );
-    h.readestClient = this;
-  }),
-}));
-vi.mock('@/services/tts/providers/readest', () => ({
-  ReadestVoiceProvider: vi.fn().mockImplementation(function (this: Record<string, unknown>) {
-    Object.assign(this, { id: 'readest-tts', warmup: h.warmup });
+    this['refreshVoices'] = this['getAllVoices'];
+    (this['getVoices'] as ReturnType<typeof vi.fn>).mockResolvedValue([
+      { id: 'custom-tts:svc', name: 'My TTS', voices: CUSTOM_VOICES },
+    ]);
+    h.customClient = this;
+    h.customArgs = args;
   }),
 }));
 vi.mock('@/services/tts/providers/openaiCompatible', () => ({
@@ -168,7 +139,6 @@ const CUSTOM_VOICES = [
   { id: 'svc:nova', name: 'nova', lang: 'mul' },
   { id: 'kok:af_heart', name: 'af_heart', lang: 'en-US' },
 ];
-const READEST_VOICES = [{ id: 'kokoro:af_heart', name: 'Heart', lang: 'en-US' }];
 const view = {
   renderer: { primaryIndex: 0, getContents: vi.fn().mockReturnValue([]) },
   book: { sections: [] },
@@ -178,18 +148,12 @@ const view = {
 const appService = { isAndroidApp: false, isIOSApp: false } as unknown as AppService;
 
 let controller: TTSController;
-const readest = () => h.readestClient as unknown as TTSClient & ReturnType<typeof bufferedExtras>;
 const custom = () => h.customClient as unknown as TTSClient & ReturnType<typeof bufferedExtras>;
-const edge = () => controller.ttsEdgeClient as unknown as ReturnType<typeof bufferedExtras>;
 
 beforeEach(() => {
   h.edgeArgs = [];
-  h.bufferedArgs = [];
-  h.readestInit = true;
-  h.readestVoices = READEST_VOICES;
   h.customInit = true;
   h.customVoices = null;
-  h.warmup.mockReset();
   vi.mocked(TTSUtils.getPreferredClient).mockReturnValue(null);
   vi.mocked(TTSUtils.getPreferredClientForLang).mockReturnValue(null);
   vi.mocked(createBookTTSCacheStore).mockClear();
@@ -198,208 +162,26 @@ beforeEach(() => {
 
 afterEach(() => vi.clearAllMocks());
 
-describe('construction', () => {
-  test('Edge and Readest share one per-book cache store', () => {
-    expect(createBookTTSCacheStore).toHaveBeenCalledTimes(1);
-    expect(h.edgeArgs[0]![2]).toBe(h.store);
-    const provider = h.bufferedArgs[0]![0];
-    expect(provider).toBeInstanceOf(CachingProvider);
-    expect((provider as CachingProvider).id).toBe('readest-tts');
-  });
-
-  test('without a cache store the provider is used directly', () => {
-    vi.mocked(createBookTTSCacheStore).mockReturnValueOnce(null);
-    h.bufferedArgs = [];
-    new TTSController(appService, view, true);
-    expect(h.bufferedArgs[0]![0]).not.toBeInstanceOf(CachingProvider);
-  });
-});
-
-describe('init', () => {
-  test('an engine that never answers does not hold up init or the other engines', async () => {
-    vi.useFakeTimers();
-    h.readestHang = true;
-    try {
-      vi.mocked(TTSUtils.getPreferredClient).mockReturnValue('readest-tts');
-      let done = false;
-      void controller.init().then(() => (done = true));
-      await vi.advanceTimersByTimeAsync(14_000);
-      expect(done).toBe(false);
-      await vi.advanceTimersByTimeAsync(2_000);
-      expect(done).toBe(true);
-      // Readest Voice is unavailable this session; Edge reads.
-      expect(controller.ttsClient.name).toBe('edge-tts');
-    } finally {
-      h.readestHang = false;
-      vi.useRealTimers();
-    }
-  });
-
-  test('Readest Voice is available but Edge stays the default engine', async () => {
-    await controller.init();
-    expect(readest().init).toHaveBeenCalled();
-    expect(controller.ttsClient.name).toBe('edge-tts');
-    expect(controller.ttsReadestVoices).toEqual(READEST_VOICES);
-  });
-
-  test('a remembered Readest preference selects it', async () => {
+describe('Readest Voice removal', () => {
+  test('never registers readest-tts and falls back cleanly when previously persisted', async () => {
     vi.mocked(TTSUtils.getPreferredClient).mockReturnValue('readest-tts');
+    vi.mocked(TTSUtils.getPreferredClientForLang).mockReturnValue('readest-tts');
     await controller.init();
-    expect(controller.ttsClient).toBe(readest());
-  });
-});
-
-describe('voices', () => {
-  test('lists the Readest group after native and before Edge, and warms the worker', async () => {
-    h.customInit = false;
-    await controller.init();
-    vi.mocked(readest().getVoices).mockResolvedValue([
-      { id: 'readest-tts', name: 'Readest Voice', voices: READEST_VOICES },
-    ]);
+    expect(controller.ttsClient.name).toBe('edge-tts');
+    await controller.setLang('en-US');
+    expect(controller.ttsClient.name).toBe('edge-tts');
     vi.mocked(controller.ttsEdgeClient.getVoices).mockResolvedValue([
       { id: 'edge-tts', name: 'Edge TTS', voices: [] },
     ]);
     const groups = await controller.getVoices('en');
-    expect(groups.map((g) => g.id)).toEqual(['readest-tts', 'edge-tts']);
-    expect(h.warmup).toHaveBeenCalledTimes(1);
-  });
-
-  test('shows the Readest group greyed out to readers whose plan lacks it', async () => {
-    h.readestVoices = READEST_VOICES.map((voice) => ({ ...voice, disabled: true }));
-    await controller.init();
-    const locked = READEST_VOICES.map((voice) => ({ ...voice, disabled: true }));
-    vi.mocked(readest().getVoices).mockResolvedValue([
-      { id: 'readest-tts', name: 'Readest Voice', voices: locked, disabled: true },
-    ]);
-    const groups = await controller.getVoices('en');
-    expect(groups.find((g) => g.id === 'readest-tts')?.voices).toEqual(locked);
-    expect(h.warmup).not.toHaveBeenCalled();
-  });
-});
-
-describe('book language', () => {
-  test('a remembered Readest choice yields to Edge for a language it has no voice for', async () => {
-    vi.mocked(TTSUtils.getPreferredClient).mockReturnValue('readest-tts');
-    await controller.init();
-    expect(controller.ttsClient).toBe(readest());
-    await controller.setLang('de');
-    expect(controller.ttsClient.name).toBe('edge-tts');
-    // The choice itself is kept for books Readest Voice can read.
-    expect(TTSUtils.setPreferredClient).not.toHaveBeenCalled();
-  });
-
-  test('a remembered Readest choice yields to Edge when the plan lacks every voice', async () => {
-    h.readestVoices = READEST_VOICES.map((voice) => ({ ...voice, disabled: true }));
-    vi.mocked(TTSUtils.getPreferredClient).mockReturnValue('readest-tts');
-    await controller.init();
-    await controller.setLang('en-US');
-    expect(controller.ttsClient.name).toBe('edge-tts');
-  });
-
-  test('keeps Readest Voice for a language it can voice', async () => {
-    vi.mocked(TTSUtils.getPreferredClient).mockReturnValue('readest-tts');
-    await controller.init();
-    await controller.setLang('en-GB');
-    expect(controller.ttsClient).toBe(readest());
-  });
-
-  test('the picker hides an empty Readest group', async () => {
-    await controller.init();
-    vi.mocked(readest().getVoices).mockResolvedValue([
-      { id: 'readest-tts', name: 'Readest Voice', voices: [], disabled: true },
-    ]);
-    const groups = await controller.getVoices('de');
     expect(groups.map((g) => g.id)).not.toContain('readest-tts');
-    expect(h.warmup).not.toHaveBeenCalled();
-  });
-});
-
-describe('default voice per language', () => {
-  test("the engine chosen for the book's language wins over the global one", async () => {
-    vi.mocked(TTSUtils.getPreferredClientForLang).mockImplementation((lang) =>
-      lang.startsWith('en') ? 'readest-tts' : null,
-    );
-    await controller.init();
-    expect(controller.ttsClient.name).toBe('edge-tts');
-    await controller.setLang('en-US');
-    expect(controller.ttsClient).toBe(readest());
-    await controller.setLang('de');
-    expect(controller.ttsClient.name).toBe('edge-tts');
-  });
-
-  test('an engine that failed to start is passed over', async () => {
-    h.readestInit = false;
-    vi.mocked(TTSUtils.getPreferredClientForLang).mockReturnValue('readest-tts');
-    await controller.init();
-    await controller.setLang('en');
-    expect(controller.ttsClient.name).toBe('edge-tts');
-  });
-
-  test("picking a voice remembers its engine for the book's language", async () => {
-    await controller.init();
-    await controller.setLang('en-GB');
-    await controller.setVoice('kokoro:af_heart', 'en-US');
-    expect(TTSUtils.setPreferredClient).toHaveBeenCalledWith('readest-tts', 'en-GB');
-  });
-});
-
-describe('setVoice', () => {
-  test("the engine-default voice ('') never selects Readest Voice", async () => {
-    await controller.init();
-    await controller.setVoice('', 'en');
-    expect(controller.ttsClient.name).toBe('edge-tts');
-  });
-
-  test('a Readest voice selects the Readest client', async () => {
-    await controller.init();
-    await controller.setVoice('kokoro:af_heart', 'en');
-    expect(controller.ttsClient).toBe(readest());
-    expect(TTSUtils.setPreferredClient).toHaveBeenCalledWith('readest-tts', '');
-    expect(readest().setVoice).toHaveBeenCalledWith('kokoro:af_heart');
-  });
-
-  test('a voice the plan lacks never selects Readest Voice', async () => {
-    h.readestVoices = [
-      ...READEST_VOICES,
-      { id: 'omnivoice:clara', name: 'Clara', lang: 'en-US', disabled: true },
-    ];
-    await controller.init();
-    await controller.setVoice('omnivoice:clara', 'en');
-    expect(controller.ttsClient).not.toBe(readest());
-  });
-});
-
-describe('settings fan out to the Readest client', () => {
-  test('primary language, gaps and shutdown', async () => {
-    await controller.init();
-    await controller.setPrimaryLang('en');
-    controller.setSentenceGap(0.2);
-    controller.setParagraphGap(0.5);
-    await controller.shutdown();
-    expect(readest().setPrimaryLang).toHaveBeenCalledWith('en');
-    expect(readest().setSentenceGap).toHaveBeenCalledWith(0.2);
-    expect(readest().setParagraphGap).toHaveBeenCalledWith(0.5);
-    expect(readest().shutdown).toHaveBeenCalled();
-  });
-});
-
-describe('downloads follow the active synthetic engine', () => {
-  test('Edge by default, Readest Voice when it is the active client', async () => {
-    await controller.init();
-    await controller.clearDownloads();
-    expect(edge().clearDownloads).toHaveBeenCalledTimes(1);
-    await controller.setVoice('kokoro:af_heart', 'en');
-    await controller.clearDownloads();
-    await controller.beginDownloadSections([1]);
-    expect(readest().clearDownloads).toHaveBeenCalledTimes(1);
-    expect(readest().beginDownloadSections).toHaveBeenCalledWith([1]);
-    expect(controller.canDownload()).toBe(true);
-    expect(readest().canDownload).toHaveBeenCalled();
   });
 });
 
 describe('custom TTS services', () => {
   test('share the per-book cache store and are never the default engine', async () => {
+    expect(createBookTTSCacheStore).toHaveBeenCalledTimes(1);
+    expect(h.edgeArgs[0]![2]).toBe(h.store);
     expect(controller.ttsCustomClient).toBe(custom());
     expect(h.customArgs[0]).toBeInstanceOf(CachingProvider);
     expect((h.customArgs[0] as CachingProvider).id).toBe('custom-tts');
@@ -413,14 +195,11 @@ describe('custom TTS services', () => {
 
   test('list their groups right after narration, for any language', async () => {
     await controller.init();
-    vi.mocked(readest().getVoices).mockResolvedValue([
-      { id: 'readest-tts', name: 'Readest Voice', voices: READEST_VOICES },
-    ]);
     vi.mocked(controller.ttsEdgeClient.getVoices).mockResolvedValue([
       { id: 'edge-tts', name: 'Edge TTS', voices: [] },
     ]);
     const groups = await controller.getVoices('de');
-    expect(groups.map((g) => g.id)).toEqual(['custom-tts:svc', 'readest-tts', 'edge-tts']);
+    expect(groups.map((g) => g.id)).toEqual(['custom-tts:svc', 'edge-tts']);
   });
 
   test('are hidden when unavailable (free plan, no services)', async () => {

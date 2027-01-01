@@ -110,7 +110,7 @@ const SelectModeActions: React.FC<SelectModeActionsProps> = ({
       <div
         className={clsx(
           'text-base-content text-xs shadow-[var(--shadow-float)]',
-          'not-eink:rf-surface-glass eink:bg-base-100 border border-[var(--border-subtle)] eink:border-base-content',
+          'not-eink:rf-surface-glass not-eink:bg-[var(--surface-elevated)] eink:bg-base-100 border border-[var(--border-subtle)] eink:border-base-content',
           'mx-auto w-fit max-w-[calc(100vw-1rem)] rounded-2xl p-4',
           'flex flex-wrap items-center justify-center gap-x-6 gap-y-3',
           'max-[500px]:grid max-[500px]:grid-cols-4 max-[500px]:gap-x-6 max-[500px]:gap-y-3',

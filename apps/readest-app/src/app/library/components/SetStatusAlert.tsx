@@ -51,16 +51,18 @@ const SetStatusAlert: React.FC<SetStatusAlertProps> = ({
   return (
     <div
       ref={divRef}
-      className={clsx('status-alert fixed bottom-0 left-0 right-0 z-50 flex justify-center')}
+      className={clsx(
+        'status-alert pointer-events-none fixed inset-0 z-50 flex items-end justify-center sm:items-center sm:pb-0!',
+      )}
       style={{
         paddingBottom: `${safeAreaBottom + 16}px`,
       }}
     >
       <div
         className={clsx(
-          'flex w-auto max-w-[90vw] flex-col gap-3',
-          'border-base-content/10 bg-base-200/95 rounded-2xl border p-4',
-          'shadow-lg backdrop-blur-xs',
+          'pointer-events-auto flex w-auto max-w-[90vw] flex-col gap-3',
+          'border-[var(--border-subtle)] not-eink:bg-[var(--surface-elevated)] eink:bg-base-100 eink:border-base-content rounded-2xl border p-4',
+          'shadow-[var(--shadow-float)]',
         )}
       >
         {/* Header with close button for small screens */}

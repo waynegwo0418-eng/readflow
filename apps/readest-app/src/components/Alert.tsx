@@ -34,7 +34,7 @@ const Alert: React.FC<{
       <Warning
         size={22}
         weight='duotone'
-        className='text-amber-600 dark:text-amber-400 eink:text-base-content'
+        className='text-amber-600 theme-dark:text-amber-400 eink:text-base-content'
       />
     ) : (
       <Info size={22} weight='duotone' className='text-primary eink:text-base-content' />
@@ -57,7 +57,7 @@ const Alert: React.FC<{
         role='alert'
         className={clsx(
           'rf-popup-enter flex flex-col gap-3',
-          'not-eink:rf-surface-glass eink:bg-base-100 rounded-2xl border border-[var(--border-subtle)] eink:border-base-content p-5 shadow-[var(--shadow-float)]',
+          'not-eink:rf-surface-glass not-eink:bg-[var(--surface-elevated)] eink:bg-base-100 rounded-2xl border border-[var(--border-subtle)] eink:border-base-content p-5 shadow-[var(--shadow-float)]',
           'w-full max-w-md sm:max-w-lg md:max-w-xl',
         )}
       >

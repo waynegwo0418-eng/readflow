@@ -19,14 +19,14 @@ const OptionRow: React.FC<{
         'eink-bordered flex cursor-pointer items-center gap-3 rounded-lg border p-3 transition-colors',
         danger
           ? 'not-eink:border-error/40 not-eink:bg-error/10'
-          : 'not-eink:border-base-content/10 not-eink:bg-base-100/60',
+          : 'not-eink:border-base-content/10 not-eink:bg-[var(--surface-subtle)]',
       )}
     >
       <div className='flex min-w-0 flex-1 flex-col gap-0.5'>
         <span className={clsx('text-sm font-medium', danger && 'not-eink:text-error')}>
           {label}
         </span>
-        <span id={descriptionId} className='text-neutral-content text-xs'>
+        <span id={descriptionId} className='text-base-content/70 text-xs'>
           {description}
         </span>
       </div>

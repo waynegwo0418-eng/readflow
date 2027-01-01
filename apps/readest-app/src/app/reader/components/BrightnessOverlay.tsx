@@ -42,7 +42,7 @@ const BrightnessOverlay: React.FC<BrightnessOverlayProps> = ({ visible, level })
       <div
         className={clsx(
           'eink-bordered flex flex-col items-center gap-2 rounded-full border border-[var(--border-subtle)] px-2 py-3',
-          'not-eink:rf-surface-glass eink:bg-base-100 not-eink:shadow-[var(--shadow-float)]',
+          'not-eink:rf-surface-glass not-eink:bg-[var(--surface-elevated)] eink:bg-base-100 not-eink:shadow-[var(--shadow-float)]',
         )}
       >
         <span className='text-base-content text-[11px] font-medium tabular-nums'>

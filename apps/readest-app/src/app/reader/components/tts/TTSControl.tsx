@@ -19,7 +19,7 @@ interface TTSControlProps {
 
 const TTSControl: React.FC<TTSControlProps> = ({ bookKey, gridInsets }) => {
   const _ = useTranslation();
-  const { safeAreaInsets } = useThemeStore();
+  const { safeAreaInsets, systemUIVisible, statusBarHeight } = useThemeStore();
   const { getViewSettings } = useReaderStore();
   const { settings } = useSettingsStore();
 
@@ -114,7 +114,7 @@ const TTSControl: React.FC<TTSControlProps> = ({ bookKey, gridInsets }) => {
             safeAreaInsets?.top ? '' : 'py-1',
           )}
           style={{
-            top: `${safeAreaInsets?.top || 0}px`,
+            top: `${Math.max(safeAreaInsets?.top || 0, systemUIVisible ? statusBarHeight : 0) + 4}px`,
           }}
         >
           <button

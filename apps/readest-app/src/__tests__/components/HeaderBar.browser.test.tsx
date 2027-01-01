@@ -211,3 +211,30 @@ it('keeps the desktop menu aligned with its toggle', async () => {
   const menu = container.querySelector('.view-menu') as HTMLElement;
   expect(menu.getBoundingClientRect().right).toBe(toggle.getBoundingClientRect().right);
 });
+
+it('pushes the Android header bar below the system status bar when hasSafeAreaInset is true', async () => {
+  statusBarHeight = 36;
+  useEnvMock.mockReturnValue({
+    envConfig: {},
+    appService: { isMobile: true, isAndroidApp: true, hasSafeAreaInset: true },
+  });
+  await page.viewport(390, 844);
+  const { container } = render(
+    <DropdownProvider>
+      <div className='relative h-screen w-full'>
+        <HeaderBar
+          bookKey='book-1'
+          bookTitle='Book'
+          isTopLeft={false}
+          isHoveredAnim={false}
+          gridInsets={{ top: 36, right: 0, bottom: 0, left: 0 }}
+          screenInsets={{ top: 36, right: 0, bottom: 0, left: 0 }}
+          onCloseBook={vi.fn()}
+          onGoToLibrary={vi.fn()}
+        />
+      </div>
+    </DropdownProvider>,
+  );
+  const header = container.querySelector('.header-bar') as HTMLElement;
+  expect(header.getBoundingClientRect().top).toBeGreaterThanOrEqual(36);
+});

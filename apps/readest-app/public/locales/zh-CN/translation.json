@@ -3203,5 +3203,7 @@
   "Downloading voice model…": "正在下载语音模型…",
   "Verifying voice model…": "正在校验语音模型…",
   "Model file checksum mismatch": "模型文件校验和不匹配",
-  "Insufficient storage space": "存储空间不足"
+  "Insufficient storage space": "存储空间不足",
+  "Download the Baybook voice model in Settings → Read Aloud first.": "请先在「设置 → 朗读 → Baybook 离线神经语音」中下载语音模型。",
+  "Not downloaded": "未下载"
 }
